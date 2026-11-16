@@ -35,3 +35,15 @@ Docker self-hosted credit card lifecycle tracker. Tracks openings, closings, pro
 - Card details vault (optional): full PAN, security code, cardholder and billing postcode in `card_secrets`, AES-256-GCM with AAD bound to `(table, column, card_id)`. Key is HKDF-derived from `/data/.encryption_key` — the same file OAuth secrets use, but a separate key. Plaintext leaves the server only from `POST /api/card-secrets/{id}/reveal`; it is never on `CardOut` and never in the JSON export.
 - SQLite DB persisted via Docker volume at `/data/cards.db`. **Backups do not contain `/data/.encryption_key`** — restoring onto a fresh volume leaves card details and OAuth secrets undecryptable.
 - Runtime API URL injection via `/__env.js` for non-localhost Docker deployments
+
+## Skill routing
+
+When the user's request matches an available skill, invoke it via the Skill tool. Route only to skills in the session's available-skills list; answer directly for quick questions or small scoped edits.
+
+Key routing rules:
+- Product ideas/brainstorming → invoke /office-hours
+- QA/testing site behavior → invoke /qa
+- Code review/diff check → invoke /review
+- Ship/deploy/PR → invoke /ship
+
+Do not suggest or auto-invoke other gstack skills: they run when the user types them, or when a running skill hands off to them (`gstack-config set proactive all` routes every skill).
