@@ -47,7 +47,7 @@ docker compose start
 
 Note that `docker compose down -v` destroys the volume, which includes the database, the signing key, and the OAuth encryption key.
 
-The JSON import/export in the profile menu is a separate, portable per-profile format — useful for moving cards between profiles or instances, but it is not a full backup.
+The JSON import/export in the profile menu is a separate, portable per-profile format — useful for moving cards between profiles or instances, but it is not a full backup. It covers cards only: bank accounts are not in the JSON export, so use the database backup for those.
 
 ## Features
 
@@ -55,6 +55,7 @@ The JSON import/export in the profile menu is a separate, portable per-profile f
 - **5/24 counter** — per-profile tracking with projected drop-off dates
 - **Benefits & credits tracking** — statement credits, spend thresholds, and usage per reset period
 - **Multiple profiles** — track cards for household members separately
+- **Bank accounts & opening bonuses** — per-profile accounts with bonus requirement, deadline countdown, and safe-to-close date
 - **Three views** — list, calendar, and timeline
 - **Product change history** — full chain of product changes with event tracking
 - **Import / export** — back up and restore your data as JSON
@@ -118,6 +119,11 @@ bun run dev
 ```bash
 cd backend
 CARD_TEMPLATES_DIR=../card_templates DATABASE_URL=sqlite:///test.db RATE_LIMIT_ENABLED=false pytest tests/ -v
+```
+
+```bash
+cd frontend
+bun run test
 ```
 
 ## License
