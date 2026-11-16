@@ -1,7 +1,7 @@
 # CreditCardTracker
 
 ## Project Overview
-Docker self-hosted credit card lifecycle tracker. Tracks openings, closings, product changes, benefits, annual fee dates, and issuer application rules like Chase 5/24.
+Docker self-hosted credit card lifecycle tracker. Tracks openings, closings, product changes, benefits, annual fee dates, and issuer application rules like Chase 5/24. Also tracks per-profile bank accounts and their opening bonuses.
 
 ## Tech Stack
 - **Frontend**: Next.js (App Router) + TypeScript + Tailwind CSS + shadcn/ui
@@ -14,10 +14,11 @@ Docker self-hosted credit card lifecycle tracker. Tracks openings, closings, pro
 - Backend dev: `cd backend && pip install -r requirements-dev.txt && uvicorn app.main:app --reload`
 - Frontend dev: `cd frontend && bun install && bun run dev`
 - Backend tests: `cd backend && CARD_TEMPLATES_DIR=../card_templates DATABASE_URL=sqlite:///test.db RATE_LIMIT_ENABLED=false pytest tests/ -v`
+- Frontend tests: `cd frontend && bun run test` (vitest + Testing Library, jsdom; test files sit next to the code as `*.test.tsx`)
 
 ## Project Structure
 - `backend/app/` — FastAPI application
-  - `routers/` — auth, cards, card_secrets, events, profiles, benefits, bonuses, bonus_categories, templates, settings, setup, admin, oauth, users, alerts
+  - `routers/` — auth, cards, card_secrets, events, profiles, benefits, bonuses, bonus_categories, templates, settings, setup, admin, oauth, users, alerts, bank_accounts
   - `models/` — SQLAlchemy models (card, profile, user, oauth_provider, oauth_account, etc.)
   - `schemas/` — Pydantic request/response schemas
   - `services/` — Business logic (card_service, auth_service, oauth_service, etc.)
@@ -33,5 +34,18 @@ Docker self-hosted credit card lifecycle tracker. Tracks openings, closings, pro
 - OAuth state stored in DB (`oauth_states` table), not in-memory
 - Rate limiting on auth endpoints via slowapi (disabled in tests via `RATE_LIMIT_ENABLED=false`)
 - Card details vault (optional): full PAN, security code, cardholder and billing postcode in `card_secrets`, AES-256-GCM with AAD bound to `(table, column, card_id)`. Key is HKDF-derived from `/data/.encryption_key` — the same file OAuth secrets use, but a separate key. Plaintext leaves the server only from `POST /api/card-secrets/{id}/reveal`; it is never on `CardOut` and never in the JSON export.
+- Bank accounts: `bank_accounts` table (migration `d1a7c3e9f042`), one row per account with its opening bonus stored inline, `profile_id` FK with `ON DELETE CASCADE`. API is `GET/POST /api/bank-accounts` and `PUT/DELETE /api/bank-accounts/{id}`; the page is `/bank-accounts`. Bank accounts are not in the per-profile JSON export, only in the full database backup.
 - SQLite DB persisted via Docker volume at `/data/cards.db`. **Backups do not contain `/data/.encryption_key`** — restoring onto a fresh volume leaves card details and OAuth secrets undecryptable.
 - Runtime API URL injection via `/__env.js` for non-localhost Docker deployments
+
+## Skill routing
+
+When the user's request matches an available skill, invoke it via the Skill tool. Route only to skills in the session's available-skills list; answer directly for quick questions or small scoped edits.
+
+Key routing rules:
+- Product ideas/brainstorming → invoke /office-hours
+- QA/testing site behavior → invoke /qa
+- Code review/diff check → invoke /review
+- Ship/deploy/PR → invoke /ship
+
+Do not suggest or auto-invoke other gstack skills: they run when the user types them, or when a running skill hands off to them (`gstack-config set proactive all` routes every skill).

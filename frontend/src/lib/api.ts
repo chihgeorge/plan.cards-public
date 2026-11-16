@@ -27,6 +27,8 @@ import type {
   CardSecretMasked,
   CardSecretRevealed,
   CardSecretInput,
+  BankAccount,
+  BankAccountInput,
 } from "@/types";
 
 export const API_BASE =
@@ -670,3 +672,12 @@ export const revealCardSecret = (cardId: number) =>
   apiFetch<CardSecretRevealed>(`/api/card-secrets/${cardId}/reveal`, { method: "POST" });
 export const deleteCardSecret = (cardId: number) =>
   apiFetch<void>(`/api/card-secrets/${cardId}`, { method: "DELETE" });
+
+// Bank accounts
+export const getBankAccounts = () => apiFetch<BankAccount[]>("/api/bank-accounts");
+export const createBankAccount = (data: BankAccountInput) =>
+  apiFetch<BankAccount>("/api/bank-accounts", { method: "POST", body: JSON.stringify(data) });
+export const updateBankAccount = (id: number, data: BankAccountInput) =>
+  apiFetch<BankAccount>(`/api/bank-accounts/${id}`, { method: "PUT", body: JSON.stringify(data) });
+export const deleteBankAccount = (id: number) =>
+  apiFetch<void>(`/api/bank-accounts/${id}`, { method: "DELETE" });

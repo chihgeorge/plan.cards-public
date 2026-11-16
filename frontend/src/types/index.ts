@@ -426,3 +426,28 @@ export interface CardSecretInput {
   billing_zip?: string | null;
   network?: string | null;
 }
+
+export interface BankAccount {
+  id: number;
+  profile_id: number;
+  bank: string;
+  account_name: string;
+  account_type: "checking" | "savings" | "brokerage" | "other";
+  last_digits: string | null;
+  status: "open" | "closed";
+  open_date: string | null;
+  close_date: string | null;
+  monthly_fee: number | null;
+  fee_waiver_notes: string | null;
+  bonus_amount: number | null;
+  bonus_requirement: string | null;
+  bonus_deadline: string | null;
+  bonus_earned: boolean;
+  bonus_missed: boolean;
+  bonus_received_date: string | null;
+  earliest_close_date: string | null;
+  notes: string | null;
+  created_at: string;
+}
+
+export type BankAccountInput = Partial<Omit<BankAccount, "id" | "created_at">>;

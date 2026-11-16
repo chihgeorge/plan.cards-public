@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, CreditCard, Lock } from "lucide-react";
+import { LayoutDashboard, CreditCard, Lock, Landmark } from "lucide-react";
 
 // Labels must match TopNav's navLinks and each route's own h1 verbatim — the
 // same page called "Details" here and "Card details" on desktop reads as two
@@ -11,6 +11,7 @@ const tabs = [
   { href: "/summary", label: "Summary", icon: LayoutDashboard },
   { href: "/cards", label: "Cards", icon: CreditCard },
   { href: "/card-details", label: "Card details", icon: Lock },
+  { href: "/bank-accounts", label: "Bank accounts", icon: Landmark },
 ];
 
 export function BottomTabs() {

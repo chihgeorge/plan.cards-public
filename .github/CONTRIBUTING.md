@@ -55,7 +55,7 @@ tags:
 1. Fork the repo
 2. Create a feature branch
 3. Make your changes
-4. Run tests: `cd backend && pytest` and `cd frontend && bun run build`
+4. Run tests: `cd backend && pytest` and `cd frontend && bun run test && bun run build`
 5. Submit a pull request
 
 ### Development Setup
