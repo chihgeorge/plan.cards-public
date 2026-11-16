@@ -132,6 +132,7 @@ export function TopNav() {
     { href: "/summary", label: "Summary" },
     { href: "/cards", label: "Cards" },
     { href: "/card-details", label: "Card details" },
+    { href: "/bank-accounts", label: "Bank accounts" },
   ];
 
   // Opened from the overflow menu below xl, so the menu has to close first —
