@@ -2455,3 +2455,23 @@ def test_malformed_encryption_key_fails_with_a_clear_error(monkeypatch):
 
     with pytest.raises(RuntimeError, match="ENCRYPTION_KEY"):
         crypto.encrypt_value("x")
+
+
+# Value: protects=with OWNER_EMAIL set, only that verified email can become the first account and admin; fails_when=the owner check is dropped, so whoever signs in first after setup takes the instance; why_new=first-user tests never set an owner; seam=none; no_claim=the setup wizard itself, which is open until completed
+def test_owner_email_reserves_the_first_admin(db_session, monkeypatch):
+    from app.config import settings
+    from app.models.user import User
+
+    monkeypatch.setattr(settings, "owner_email", "Owner@Example.com")
+
+    assert _oauth_login(db_session, "stranger", "stranger@example.com") is None
+    assert db_session.query(User).count() == 0
+
+    owner = _oauth_login(db_session, "owner", "owner@example.com")
+    assert owner is not None and owner.role == "admin"
+    # Once the owner exists, later sign-ins follow the normal registration rules.
+    assert _oauth_login(db_session, "friend", "friend@example.com").role == "user"
+
+
+def test_without_owner_email_the_first_sign_in_is_still_the_admin(db_session):
+    assert _oauth_login(db_session, "first", "first@example.com").role == "admin"

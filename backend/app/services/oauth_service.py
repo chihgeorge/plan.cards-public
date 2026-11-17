@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.models.oauth_account import OAuthAccount
 from app.models.oauth_provider import OAuthProvider as OAuthProviderModel
 from app.models.profile import Profile
@@ -251,6 +252,13 @@ def find_or_create_user(
     # users, no way to create one, and setup_complete already set -- recoverable
     # only by hand-editing cards.db.
     is_first_user = db.query(User).first() is None
+
+    # The first account becomes the admin. On a public address that is a race
+    # between the owner and anyone who finds the sign-in page first, so an
+    # instance may name its owner; `email` is only ever a provider-verified one.
+    owner = settings.owner_email.strip().lower()
+    if is_first_user and owner and (email or "").strip().lower() != owner:
+        return None
 
     if not is_first_user:
         reg_enabled = get_system_config(db, "registration_enabled", "true") == "true"

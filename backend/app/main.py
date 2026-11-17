@@ -9,6 +9,8 @@ from urllib.parse import urlparse
 
 from alembic import command as alembic_command
 from alembic.config import Config as AlembicConfig
+from alembic.runtime.migration import MigrationContext
+from alembic.script import ScriptDirectory
 from alembic.util import exc as alembic_util_exc
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -79,8 +81,14 @@ def _run_alembic_migrations():
         # Keyed on the missing stamp, not on an empty database: a first start
         # that died between create_all and the stamp leaves tables behind, and
         # create_all is safe to repeat.
-        Base.metadata.create_all(engine)
-        alembic_command.stamp(cfg, "head")
+        # One transaction under a lock: two cold starts on a new database
+        # would otherwise both create the tables, and one would crash.
+        with engine.begin() as conn:
+            if conn.dialect.name == "postgresql":
+                conn.execute(text("SELECT pg_advisory_xact_lock(727401)"))
+            if not inspect(conn).has_table("alembic_version"):
+                Base.metadata.create_all(conn)
+                MigrationContext.configure(conn).stamp(ScriptDirectory.from_config(cfg), "head")
         return
 
     if has_tables and not has_alembic:

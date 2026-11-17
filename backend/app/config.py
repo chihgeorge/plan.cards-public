@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     # false on an instance other people use: nobody's card numbers are stored,
     # and the Card details pages disappear.
     card_vault_enabled: bool = True
+    # OAuth mode: when set, the first account (which becomes the admin) must be
+    # this provider-verified email. Unset, whoever signs in first is the admin.
+    owner_email: str = ""
     access_token_expire_minutes: int = 1440  # 24 hours
     # Empty by default: the frontend proxies /api/* same-origin, so the browser
     # never issues a cross-origin request and no CORS headers are needed. The
