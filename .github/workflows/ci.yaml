@@ -39,7 +39,8 @@ jobs:
       postgres:
         image: postgres:17
         env:
-          POSTGRES_PASSWORD: postgres
+          # A throwaway database that lives for one CI job; no password to keep.
+          POSTGRES_HOST_AUTH_METHOD: trust
         ports:
           - 5432:5432
         options: >-
@@ -55,7 +56,7 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: python -m pytest tests/ -q
         env:
-          TEST_DATABASE_URL: "postgresql://postgres:postgres@localhost:5432/postgres"
+          TEST_DATABASE_URL: "postgresql://postgres@localhost:5432/postgres"
           DATABASE_URL: "sqlite:///test.db"
           CARD_TEMPLATES_DIR: "../card_templates"
           RATE_LIMIT_ENABLED: "false"
