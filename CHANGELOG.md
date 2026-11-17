@@ -5,6 +5,25 @@ All notable changes to this fork are recorded here. Versions use four parts,
 `/ship` bumps the version and moves the `## [Unreleased]` notes under the new
 heading.
 
+## [1.3.0.0] - 2026-11-16
+
+### Added
+- Run an instance for a few invited people with no server to look after. The frontend and the backend both run on Vercel and the data lives in a hosted Postgres database. The README section "Deploy for friends and family" has the steps.
+- Invite list. With registration turned off, the admin panel keeps a list of email addresses, and only those accounts can join by signing in with their provider.
+- A setting that reserves the first account, the admin, for one email address (`OWNER_EMAIL`), so nobody else can claim a new instance by signing in first.
+- A setting that turns card details off (`CARD_VAULT_ENABLED=false`). No card numbers are stored and the Card details pages and links disappear.
+- The backend can refuse every request that did not come through your own frontend without a reverse proxy in front of it (`PROXY_SECRET`), and can take its encryption key from the environment (`ENCRYPTION_KEY`).
+- The backend test suite now also runs against a real Postgres database on every pull request.
+
+### Changed
+- The database can be Postgres as well as SQLite. Docker installs keep using SQLite and need no change.
+
+### Known limits
+- The admin panel's Backup button works on SQLite only. On Postgres, use the database provider's backups.
+- This setup has not been tried on a live Vercel deploy yet. The steps come from Vercel's documentation and a local Postgres. Rate limits there may count every visitor as one address.
+- A card name, image or template id longer than 200 characters is refused with a server error on Postgres, where SQLite stored it.
+- `OWNER_EMAIL` takes effect after the setup wizard is finished. Until then, whoever opens a new instance first can configure it.
+
 ## [1.2.0.0] - 2026-11-16
 
 ### Added
