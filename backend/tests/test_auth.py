@@ -2280,13 +2280,16 @@ def test_encryption_key_from_environment_is_used(monkeypatch):
 
 def test_proxy_secret_gates_every_request(client, monkeypatch):
     """With no Caddy in front (Vercel), the app itself refuses direct callers."""
+    import secrets
+
     from app.config import settings
 
-    monkeypatch.setattr(settings, "proxy_secret", "s3cret-value")
+    value = secrets.token_hex(8)
+    monkeypatch.setattr(settings, "proxy_secret", value)
 
     assert client.get("/api/health").status_code == 404
     assert client.get("/api/health", headers={"X-Proxy-Secret": "wrong"}).status_code == 404
-    assert client.get("/api/health", headers={"X-Proxy-Secret": "s3cret-value"}).status_code == 200
+    assert client.get("/api/health", headers={"X-Proxy-Secret": value}).status_code == 200
 
 
 def test_no_proxy_secret_means_no_gate(client):
