@@ -564,6 +564,7 @@ export interface AdminUser {
 export interface AdminConfig {
   auth_mode: string;
   registration_enabled: boolean;
+  invited_emails?: string[];
   admin_oauth_linked: boolean;
 }
 export const getAdminUsers = () => apiFetch<AdminUser[]>("/api/admin/users");
@@ -615,7 +616,7 @@ export async function downloadDatabaseBackup(): Promise<void> {
   a.remove();
   URL.revokeObjectURL(url);
 }
-export const updateAdminConfig = (data: { registration_enabled?: boolean }) =>
+export const updateAdminConfig = (data: { registration_enabled?: boolean; invited_emails?: string[] }) =>
   apiFetch<AdminConfig>("/api/admin/config", { method: "PUT", body: JSON.stringify(data) });
 export const upgradeAuthMode = (data: { target_mode: string; admin_password?: string; single_password?: string }) =>
   apiFetch<{ status: string; auth_mode: string; warning?: string }>("/api/admin/auth/upgrade", { method: "POST", body: JSON.stringify(data) });

@@ -254,7 +254,11 @@ def find_or_create_user(
 
     if not is_first_user:
         reg_enabled = get_system_config(db, "registration_enabled", "true") == "true"
-        if not reg_enabled:
+        # Invite-only: with registration off, a provider-VERIFIED email on the
+        # admin's invite list may still create its account (extract_user_info
+        # leaves `email` empty unless the provider marks it verified).
+        invited = get_system_config(db, "invited_emails", "").split("\n")
+        if not reg_enabled and not (email and email.strip().lower() in invited):
             return None
 
     # Check email uniqueness before creating

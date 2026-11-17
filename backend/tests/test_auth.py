@@ -2291,3 +2291,43 @@ def test_proxy_secret_gates_every_request(client, monkeypatch):
 
 def test_no_proxy_secret_means_no_gate(client):
     assert client.get("/api/health").status_code == 200
+
+
+def _oauth_login(db_session, sub, email):
+    from app.services.oauth_service import extract_user_info, find_or_create_user
+
+    info = extract_user_info("google", {"sub": sub, "email": email, "email_verified": True, "name": sub})
+    return find_or_create_user(db_session, "google", info, {"access_token": "t"})
+
+
+def test_invited_email_can_sign_in_while_registration_is_off(db_session):
+    from app.services.setup_service import set_system_config
+
+    assert _oauth_login(db_session, "admin", "admin@example.com").role == "admin"
+    set_system_config(db_session, "registration_enabled", "false")
+    set_system_config(db_session, "invited_emails", "friend@example.com")
+    db_session.commit()
+
+    assert _oauth_login(db_session, "stranger", "stranger@example.com") is None
+    friend = _oauth_login(db_session, "friend", "Friend@Example.com")
+    assert friend is not None and friend.role == "user"
+
+
+def test_unverified_email_is_not_an_invitation(db_session):
+    from app.services.oauth_service import extract_user_info, find_or_create_user
+    from app.services.setup_service import set_system_config
+
+    _oauth_login(db_session, "admin", "admin@example.com")
+    set_system_config(db_session, "registration_enabled", "false")
+    set_system_config(db_session, "invited_emails", "friend@example.com")
+    db_session.commit()
+
+    info = extract_user_info("google", {"sub": "x", "email": "friend@example.com", "email_verified": False})
+    assert find_or_create_user(db_session, "google", info, {"access_token": "t"}) is None
+
+
+def test_admin_saves_invite_list_normalised(client, auth_headers):
+    r = client.put("/api/admin/config", json={"invited_emails": ["B@Example.com", "a@example.com", "b@example.com"]}, headers=auth_headers)
+    assert r.status_code == 200
+    assert r.json()["invited_emails"] == ["a@example.com", "b@example.com"]
+    assert client.put("/api/admin/config", json={"invited_emails": ["not-an-email"]}, headers=auth_headers).status_code == 422

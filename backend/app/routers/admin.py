@@ -9,7 +9,7 @@ from typing import Literal
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from starlette.background import BackgroundTask
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy import func
 from sqlalchemy.orm import Session
@@ -64,6 +64,8 @@ class SetUserPasswordRequest(BaseModel):
 
 class SystemConfigUpdate(BaseModel):
     registration_enabled: bool | None = None
+    # Emails that may sign in through OAuth while registration is disabled.
+    invited_emails: list[EmailStr] | None = Field(default=None, max_length=200)
 
 
 class AuthUpgradeRequest(BaseModel):
@@ -214,6 +216,7 @@ def get_config(admin: User = Depends(require_admin), db: Session = Depends(get_d
     return {
         "auth_mode": get_system_config(db, "auth_mode", "open"),
         "registration_enabled": get_system_config(db, "registration_enabled", "true") == "true",
+        "invited_emails": [e for e in get_system_config(db, "invited_emails", "").split("\n") if e],
         "admin_oauth_linked": admin_oauth_linked,
     }
 
@@ -226,6 +229,9 @@ def update_config(
 ):
     if data.registration_enabled is not None:
         set_system_config(db, "registration_enabled", str(data.registration_enabled).lower())
+    if data.invited_emails is not None:
+        emails = sorted({e.strip().lower() for e in data.invited_emails})
+        set_system_config(db, "invited_emails", "\n".join(emails))
     db.commit()
     return get_config(admin, db)
 
