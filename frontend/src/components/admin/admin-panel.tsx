@@ -800,6 +800,23 @@ function SettingsTab({
   const fieldId = useId();
 
   const [togglingRegistration, setTogglingRegistration] = useState(false);
+  const [invited, setInvited] = useState((config.invited_emails ?? []).join("\n"));
+  const [savingInvited, setSavingInvited] = useState(false);
+
+  const handleSaveInvited = async () => {
+    setSavingInvited(true);
+    try {
+      const emails = invited.split(/[\s,]+/).filter(Boolean);
+      const saved = await updateAdminConfig({ invited_emails: emails });
+      setInvited((saved.invited_emails ?? []).join("\n"));
+      toast.success("Invite list saved");
+      onRefresh();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Check the addresses and try again");
+    } finally {
+      setSavingInvited(false);
+    }
+  };
 
   const handleToggleRegistration = async () => {
     if (togglingRegistration) return;
@@ -1202,6 +1219,27 @@ function SettingsTab({
             disabled={togglingRegistration}
             className="shrink-0"
           />
+        </div>
+      )}
+
+      {/* Invite list: who may still sign in while registration is off */}
+      {config.auth_mode === "multi_user_oauth" && !config.registration_enabled && (
+        <div className="space-y-2">
+          <Label htmlFor={`${fieldId}-invited`} className="text-sm font-medium">Invited emails</Label>
+          <p className="text-xs text-muted-foreground">
+            One address per line. These people can sign in with their provider account while registration is off.
+          </p>
+          <textarea
+            id={`${fieldId}-invited`}
+            value={invited}
+            onChange={(e) => setInvited(e.target.value)}
+            rows={4}
+            spellCheck={false}
+            className="w-full rounded-md border border-input bg-background px-3 py-2 text-base md:text-sm font-mono focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          />
+          <Button type="button" size="sm" onClick={handleSaveInvited} disabled={savingInvited}>
+            {savingInvited ? "Saving..." : "Save invite list"}
+          </Button>
         </div>
       )}
 

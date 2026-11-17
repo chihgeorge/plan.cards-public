@@ -40,3 +40,40 @@ test("top nav links to Bank accounts with the same label", async () => {
   expect(link).toHaveAttribute("href", "/bank-accounts");
   expect(link).toHaveAttribute("aria-current", "page");
 });
+
+test("Card details link disappears when the server turns card details off", async () => {
+  const { useAppStore } = await import("@/hooks/use-app-store");
+  const state = useAppStore.getState() as unknown as { cardVaultEnabled?: boolean };
+  state.cardVaultEnabled = false;
+  try {
+    render(<BottomTabs />);
+    expect(screen.queryByRole("link", { name: "Card details" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Bank accounts" })).toBeInTheDocument();
+  } finally {
+    delete state.cardVaultEnabled;
+  }
+});
+
+// Value: protects=the desktop nav drops Card details when the server turns the vault off, as the
+//   bottom tabs do; fails_when=the filter is removed from top-nav's navLinks, leaving a link to a
+//   page that is switched off; why_new=the test above renders BottomTabs only; seam=none;
+//   no_claim=that the store value comes from the server (the store is mocked here)
+test("top nav drops Card details when the server turns card details off", async () => {
+  const { useAppStore } = await import("@/hooks/use-app-store");
+  const { TopNav } = await import("./top-nav");
+  const state = useAppStore.getState() as unknown as { cardVaultEnabled?: boolean };
+  state.cardVaultEnabled = false;
+  try {
+    render(<TopNav />);
+    expect(screen.queryByRole("link", { name: "Card details" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Bank accounts" })).toBeInTheDocument();
+  } finally {
+    delete state.cardVaultEnabled;
+  }
+});
+
+test("top nav keeps Card details when the vault is on", async () => {
+  const { TopNav } = await import("./top-nav");
+  render(<TopNav />);
+  expect(screen.getByRole("link", { name: "Card details" })).toHaveAttribute("href", "/card-details");
+});

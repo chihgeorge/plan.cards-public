@@ -2260,3 +2260,218 @@ def test_state_is_scoped_to_the_provider_that_issued_it(client, multi_user_heade
     }, headers=multi_user_headers)
     assert r2.status_code == 400
     assert "different provider" in r2.json()["detail"].lower()
+
+
+def test_encryption_key_from_environment_is_used(monkeypatch):
+    """A serverless host has no /data to keep the key file on."""
+    from cryptography.fernet import Fernet
+
+    from app.config import settings
+    from app.services import crypto
+
+    key = Fernet.generate_key().decode()
+    monkeypatch.setattr(settings, "encryption_key", key)
+    monkeypatch.setattr(crypto, "_cached_key", None)
+
+    stored = crypto.encrypt_value("plain text")
+
+    assert Fernet(key.encode()).decrypt(stored.encode()).decode() == "plain text"
+
+
+def test_proxy_secret_gates_every_request(client, monkeypatch):
+    """With no Caddy in front (Vercel), the app itself refuses direct callers."""
+    import secrets
+
+    from app.config import settings
+
+    value = secrets.token_hex(8)
+    monkeypatch.setattr(settings, "proxy_secret", value)
+
+    assert client.get("/api/health").status_code == 404
+    assert client.get("/api/health", headers={"X-Proxy-Secret": "wrong"}).status_code == 404
+    assert client.get("/api/health", headers={"X-Proxy-Secret": value}).status_code == 200
+
+
+def test_no_proxy_secret_means_no_gate(client):
+    assert client.get("/api/health").status_code == 200
+
+
+def _oauth_login(db_session, sub, email):
+    from app.services.oauth_service import extract_user_info, find_or_create_user
+
+    info = extract_user_info("google", {"sub": sub, "email": email, "email_verified": True, "name": sub})
+    return find_or_create_user(db_session, "google", info, {"access_token": "t"})
+
+
+def test_invited_email_can_sign_in_while_registration_is_off(db_session):
+    from app.services.setup_service import set_system_config
+
+    assert _oauth_login(db_session, "admin", "admin@example.com").role == "admin"
+    set_system_config(db_session, "registration_enabled", "false")
+    set_system_config(db_session, "invited_emails", "friend@example.com")
+    db_session.commit()
+
+    assert _oauth_login(db_session, "stranger", "stranger@example.com") is None
+    friend = _oauth_login(db_session, "friend", "Friend@Example.com")
+    assert friend is not None and friend.role == "user"
+
+
+def test_unverified_email_is_not_an_invitation(db_session):
+    from app.services.oauth_service import extract_user_info, find_or_create_user
+    from app.services.setup_service import set_system_config
+
+    _oauth_login(db_session, "admin", "admin@example.com")
+    set_system_config(db_session, "registration_enabled", "false")
+    set_system_config(db_session, "invited_emails", "friend@example.com")
+    db_session.commit()
+
+    info = extract_user_info("google", {"sub": "x", "email": "friend@example.com", "email_verified": False})
+    assert find_or_create_user(db_session, "google", info, {"access_token": "t"}) is None
+
+
+def test_admin_saves_invite_list_normalised(client, auth_headers):
+    r = client.put("/api/admin/config", json={"invited_emails": ["B@Example.com", "a@example.com", "b@example.com"]}, headers=auth_headers)
+    assert r.status_code == 200
+    assert r.json()["invited_emails"] == ["a@example.com", "b@example.com"]
+    assert client.put("/api/admin/config", json={"invited_emails": ["not-an-email"]}, headers=auth_headers).status_code == 422
+
+
+# Value: protects=db_url() sends postgres:// and postgresql:// URLs to the psycopg 3 driver and
+#   leaves SQLite and already-qualified URLs alone; fails_when=a prefix is dropped, the rest of
+#   the URL is mangled, or an explicit driver is rewritten; why_new=the suite only ever runs with
+#   a sqlite URL in DATABASE_URL; seam=none; no_claim=that psycopg can connect (no server here)
+@pytest.mark.parametrize("configured, expected", [
+    ("postgres://db.example.com:5432/app?sslmode=require", "postgresql+psycopg://db.example.com:5432/app?sslmode=require"),
+    ("postgresql://db.example.com/app", "postgresql+psycopg://db.example.com/app"),
+    ("postgresql+psycopg://db.example.com/app", "postgresql+psycopg://db.example.com/app"),
+    ("sqlite:////data/cards.db", "sqlite:////data/cards.db"),
+])
+def test_db_url_sends_postgres_urls_to_psycopg(monkeypatch, configured, expected):
+    from app.config import settings
+    from app.database import db_url
+
+    monkeypatch.setattr(settings, "database_url", configured)
+
+    assert db_url() == expected
+
+
+# Value: protects=a new non-SQLite database gets the head schema from the models and is stamped
+#   at Alembic head without walking the SQLite-only migration chain; fails_when=the bootstrap
+#   branch is removed or stops stamping, so Postgres startup runs batch migrations it rejects;
+#   why_new=CI's Postgres job builds tables in conftest and never calls _run_alembic_migrations;
+#   seam=none; no_claim=real Postgres DDL (an empty SQLite file stands in for the new database)
+def test_new_non_sqlite_database_is_built_from_models_and_stamped(monkeypatch, tmp_path):
+    from alembic.script import ScriptDirectory
+    from sqlalchemy import create_engine, inspect, text
+
+    import app.main as main
+    from app.config import settings
+
+    url = f"sqlite:///{tmp_path / 'new.db'}"
+    new_engine = create_engine(url)
+    monkeypatch.setattr(settings, "database_url", url)
+    monkeypatch.setattr(main, "engine", new_engine)
+    monkeypatch.setattr(main, "IS_SQLITE", False)
+
+    def no_chain(cfg):
+        raise AssertionError("the migration chain ran on a new non-SQLite database")
+
+    monkeypatch.setattr(main, "_upgrade_to_head", no_chain)
+
+    main._run_alembic_migrations()
+
+    head = ScriptDirectory.from_config(main._get_alembic_config()).get_current_head()
+    with new_engine.connect() as conn:
+        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == head
+    assert {"cards", "users", "bank_accounts", "card_secrets"} <= set(inspect(new_engine).get_table_names())
+    new_engine.dispose()
+
+
+# Value: protects=the admin config reports an empty invite list as [] and saving [] clears it;
+#   fails_when=the unset/cleared value leaks as [""] or the old list survives a clear;
+#   why_new=test_admin_saves_invite_list_normalised only saves a non-empty list; seam=none;
+#   no_claim=the admin panel textarea (API only)
+def test_invite_list_is_empty_by_default_and_can_be_cleared(client, auth_headers):
+    assert client.get("/api/admin/config", headers=auth_headers).json()["invited_emails"] == []
+
+    client.put("/api/admin/config", json={"invited_emails": ["a@example.com"]}, headers=auth_headers)
+    # Saving another setting leaves the list alone.
+    r = client.put("/api/admin/config", json={"registration_enabled": False}, headers=auth_headers)
+    assert r.json()["invited_emails"] == ["a@example.com"]
+
+    r = client.put("/api/admin/config", json={"invited_emails": []}, headers=auth_headers)
+    assert r.status_code == 200
+    assert r.json()["invited_emails"] == []
+
+
+# Value: protects=PUT /api/admin/config refuses an invite list of 201 addresses with 422 and keeps the list that was stored before; fails_when=the 200-item cap on invited_emails is removed or raised, or a rejected save still overwrites the stored list; why_new=the invite-list tests send at most three addresses; seam=none; no_claim=that exactly 200 addresses are accepted, or the admin panel's handling of the error
+def test_invite_list_over_200_addresses_is_rejected_and_not_stored(client, auth_headers):
+    client.put("/api/admin/config", json={"invited_emails": ["kept@example.com"]}, headers=auth_headers)
+
+    too_many = [f"friend{i}@example.com" for i in range(201)]
+    r = client.put("/api/admin/config", json={"invited_emails": too_many}, headers=auth_headers)
+
+    assert r.status_code == 422
+    assert client.get("/api/admin/config", headers=auth_headers).json()["invited_emails"] == ["kept@example.com"]
+
+
+# Value: protects=a non-SQLite database left with tables but no Alembic stamp is finished and stamped at head; fails_when=the bootstrap keys on an empty database again, so the SQLite chain runs and every start crashes; why_new=the bootstrap test starts from an empty database only; seam=none; no_claim=real Postgres DDL (a SQLite file stands in)
+def test_non_sqlite_database_with_tables_but_no_stamp_is_stamped_not_migrated(monkeypatch, tmp_path):
+    from alembic.script import ScriptDirectory
+    from sqlalchemy import create_engine, text
+
+    import app.main as main
+    from app.config import settings
+    from app.database import Base
+
+    url = f"sqlite:///{tmp_path / 'half.db'}"
+    half_engine = create_engine(url)
+    Base.metadata.create_all(half_engine)  # the first start got this far, then died
+    monkeypatch.setattr(settings, "database_url", url)
+    monkeypatch.setattr(main, "engine", half_engine)
+    monkeypatch.setattr(main, "IS_SQLITE", False)
+
+    def must_not_run(*args, **kwargs):
+        raise AssertionError("the SQLite migration path ran on a non-SQLite database")
+
+    monkeypatch.setattr(main, "_upgrade_to_head", must_not_run)
+    monkeypatch.setattr(main, "_run_legacy_migrations", must_not_run)
+
+    main._run_alembic_migrations()
+
+    head = ScriptDirectory.from_config(main._get_alembic_config()).get_current_head()
+    with half_engine.connect() as conn:
+        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == head
+    half_engine.dispose()
+
+
+# Value: protects=a malformed ENCRYPTION_KEY fails with an error that names the variable; fails_when=the value is cached unchecked and the first encrypt raises a bare ValueError; why_new=only a valid key was tested; seam=none; no_claim=that the error reaches the operator's logs on a real host
+def test_malformed_encryption_key_fails_with_a_clear_error(monkeypatch):
+    from app.config import settings
+    from app.services import crypto
+
+    monkeypatch.setattr(settings, "encryption_key", "not-a-fernet-key")
+    monkeypatch.setattr(crypto, "_cached_key", None)
+
+    with pytest.raises(RuntimeError, match="ENCRYPTION_KEY"):
+        crypto.encrypt_value("x")
+
+
+# Value: protects=with OWNER_EMAIL set, only that verified email can become the first account and admin; fails_when=the owner check is dropped, so whoever signs in first after setup takes the instance; why_new=first-user tests never set an owner; seam=none; no_claim=the setup wizard itself, which is open until completed
+def test_owner_email_reserves_the_first_admin(db_session, monkeypatch):
+    from app.config import settings
+    from app.models.user import User
+
+    monkeypatch.setattr(settings, "owner_email", "Owner@Example.com")
+
+    assert _oauth_login(db_session, "stranger", "stranger@example.com") is None
+    assert db_session.query(User).count() == 0
+
+    owner = _oauth_login(db_session, "owner", "owner@example.com")
+    assert owner is not None and owner.role == "admin"
+    # Once the owner exists, later sign-ins follow the normal registration rules.
+    assert _oauth_login(db_session, "friend", "friend@example.com").role == "user"
+
+
+def test_without_owner_email_the_first_sign_in_is_still_the_admin(db_session):
+    assert _oauth_login(db_session, "first", "first@example.com").role == "admin"

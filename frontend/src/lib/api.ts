@@ -317,7 +317,13 @@ export const completeSetup = async (data: SetupCompleteRequest): Promise<SetupCo
 };
 
 // Auth
-export const getAuthMode = () => apiFetch<AuthModeResponse>("/api/auth/mode");
+// Mirrors the server's CARD_VAULT_ENABLED so a turned-off vault costs no requests.
+let cardVaultEnabled = true;
+export const getAuthMode = async () => {
+  const mode = await apiFetch<AuthModeResponse>("/api/auth/mode");
+  cardVaultEnabled = mode.card_vault_enabled !== false;
+  return mode;
+};
 
 export async function login(body: { username?: string; password?: string } = {}): Promise<TokenResponse> {
   const data = await apiFetch<TokenResponse>("/api/auth/login", {
@@ -558,6 +564,7 @@ export interface AdminUser {
 export interface AdminConfig {
   auth_mode: string;
   registration_enabled: boolean;
+  invited_emails?: string[];
   admin_oauth_linked: boolean;
 }
 export const getAdminUsers = () => apiFetch<AdminUser[]>("/api/admin/users");
@@ -609,7 +616,7 @@ export async function downloadDatabaseBackup(): Promise<void> {
   a.remove();
   URL.revokeObjectURL(url);
 }
-export const updateAdminConfig = (data: { registration_enabled?: boolean }) =>
+export const updateAdminConfig = (data: { registration_enabled?: boolean; invited_emails?: string[] }) =>
   apiFetch<AdminConfig>("/api/admin/config", { method: "PUT", body: JSON.stringify(data) });
 export const upgradeAuthMode = (data: { target_mode: string; admin_password?: string; single_password?: string }) =>
   apiFetch<{ status: string; auth_mode: string; warning?: string }>("/api/admin/auth/upgrade", { method: "POST", body: JSON.stringify(data) });
@@ -657,7 +664,10 @@ export const userUnlinkOAuth = (provider: string) =>
   apiFetch<void>(`/api/users/me/oauth/${provider}`, { method: "DELETE" });
 
 // Card details vault
-export const getCardSecrets = () => apiFetch<CardSecretMasked[]>("/api/card-secrets");
+export const getCardSecrets = () =>
+  cardVaultEnabled
+    ? apiFetch<CardSecretMasked[]>("/api/card-secrets")
+    : Promise.reject<CardSecretMasked[]>(new Error("Card details are turned off on this server"));
 export const saveCardSecret = (cardId: number, data: CardSecretInput) =>
   apiFetch<CardSecretMasked>(`/api/card-secrets/${cardId}`, {
     method: "PUT",

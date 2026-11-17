@@ -4,8 +4,7 @@ from sqlalchemy import create_engine, event, pool
 
 from alembic import context
 
-from app.config import settings
-from app.database import Base
+from app.database import CONNECT_ARGS, Base, db_url
 
 # Import all models so Base.metadata is populated
 import app.models  # noqa: F401
@@ -26,7 +25,7 @@ target_metadata = Base.metadata
 def run_migrations_offline() -> None:
     """Run migrations in 'offline' mode."""
     context.configure(
-        url=settings.database_url,
+        url=db_url(),
         target_metadata=target_metadata,
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
@@ -50,8 +49,8 @@ def run_migrations_online() -> None:
     radius inside the migration.
     """
     connectable = create_engine(
-        settings.database_url,
-        connect_args={"check_same_thread": False},
+        db_url(),
+        connect_args=CONNECT_ARGS,
         poolclass=pool.NullPool,
     )
 

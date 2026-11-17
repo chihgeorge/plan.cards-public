@@ -92,6 +92,7 @@ export function TopNav() {
   const [showAccount, setShowAccount] = useState(false);
   const [showMoreMenu, setShowMoreMenu] = useState(false);
   const authMode = useAppStore((s) => s.authMode);
+  const vaultEnabled = useAppStore((s) => s.cardVaultEnabled);
   const isAdmin = currentUser?.role === "admin" && authMode !== "open";
   const showUserActions = authMode !== "open";
   const profileNameId = useId();
@@ -133,7 +134,7 @@ export function TopNav() {
     { href: "/cards", label: "Cards" },
     { href: "/card-details", label: "Card details" },
     { href: "/bank-accounts", label: "Bank accounts" },
-  ];
+  ].filter((l) => vaultEnabled !== false || l.href !== "/card-details");
 
   // Opened from the overflow menu below xl, so the menu has to close first —
   // two stacked dialogs would trap focus in the wrong one.

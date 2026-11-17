@@ -26,6 +26,7 @@ import { getEventMeta } from "@/lib/event-icons";
 import { Switch } from "@/components/ui/switch";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CardSecretDialog } from "@/components/card-details/card-secret-dialog";
+import { useAppStore } from "@/hooks/use-app-store";
 import {
   Check,
   Clock,
@@ -111,6 +112,7 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
 
   // Stored card details live in their own table with their own endpoints, so
   // this block saves independently of the Edit Card form around it.
+  const vaultEnabled = useAppStore((s) => s.cardVaultEnabled) !== false;
   const [secretEntry, setSecretEntry] = useState<CardSecretMasked | null>(null);
   const [showSecretDialog, setShowSecretDialog] = useState(false);
   // "nothing stored" and "we couldn't ask" are different answers. Collapsing the
@@ -193,8 +195,8 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
   // Only when the form is actually open — this is one request per open, and
   // there's no reason to make it for every card the user merely looks at.
   useEffect(() => {
-    if (showEditForm) loadSecret();
-  }, [showEditForm, loadSecret]);
+    if (showEditForm && vaultEnabled) loadSecret();
+  }, [showEditForm, loadSecret, vaultEnabled]);
   const [ef, setEf] = useState({
     card_name: "",
     issuer: "",
@@ -1704,7 +1706,7 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
 
           {/* Stored card details — saved separately from this form, because
               they live in their own encrypted table with their own endpoint. */}
-          <div className="rounded-lg border bg-background p-3 space-y-2">
+          {vaultEnabled && <div className="rounded-lg border bg-background p-3 space-y-2">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2 min-w-0">
                 <Lock className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
@@ -1749,7 +1751,7 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                 </Button>
               )}
             </div>
-          </div>
+          </div>}
 
           <div className="flex gap-2">
             <Button type="submit" size="sm" disabled={submittingAction !== null || !ef.card_name?.trim() || !ef.issuer?.trim()}>

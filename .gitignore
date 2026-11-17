@@ -41,3 +41,6 @@ tools/card-art-review*.html
 # Local forum image crawl and independently hosted review site
 /work/forum-art-review/
 /work/forum-art-site/
+
+# Copied in by the Vercel build (backend/vercel.json)
+backend/card_templates/

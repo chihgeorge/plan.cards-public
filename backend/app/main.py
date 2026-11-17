@@ -1,4 +1,5 @@
 import asyncio
+import hmac
 import logging
 import os
 import pathlib
@@ -8,6 +9,8 @@ from urllib.parse import urlparse
 
 from alembic import command as alembic_command
 from alembic.config import Config as AlembicConfig
+from alembic.runtime.migration import MigrationContext
+from alembic.script import ScriptDirectory
 from alembic.util import exc as alembic_util_exc
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -18,7 +21,7 @@ from sqlalchemy import inspect, text
 
 from app.config import settings
 from app.rate_limit import limiter
-from app.database import engine, SessionLocal
+from app.database import IS_SQLITE, Base, engine, SessionLocal
 from app.routers import auth, profiles, cards, card_secrets, events, templates, benefits, bonuses, bonus_categories, settings as settings_router, setup, users, admin, oauth, alerts, bank_accounts
 from app.services.bootstrap_token import log_bootstrap_token
 from app.services.setup_service import get_system_config
@@ -69,6 +72,24 @@ def _run_alembic_migrations():
     has_tables = "cards" in table_names
 
     cfg = _get_alembic_config()
+
+    if not IS_SQLITE and not has_alembic:
+        # The migration chain is SQLite history (batch table rebuilds that
+        # Postgres rejects). A new Postgres database has nothing to migrate, so
+        # build the head schema from the models; test_no_model_drift keeps the
+        # two identical. Migrations added after this point must run on both.
+        # Keyed on the missing stamp, not on an empty database: a first start
+        # that died between create_all and the stamp leaves tables behind, and
+        # create_all is safe to repeat.
+        # One transaction under a lock: two cold starts on a new database
+        # would otherwise both create the tables, and one would crash.
+        with engine.begin() as conn:
+            if conn.dialect.name == "postgresql":
+                conn.execute(text("SELECT pg_advisory_xact_lock(727401)"))
+            if not inspect(conn).has_table("alembic_version"):
+                Base.metadata.create_all(conn)
+                MigrationContext.configure(conn).stamp(ScriptDirectory.from_config(cfg), "head")
+        return
 
     if has_tables and not has_alembic:
         # Legacy database: run manual migrations to bring it up to the initial schema,
@@ -400,6 +421,16 @@ app.include_router(admin.router)
 app.include_router(oauth.router)
 app.include_router(alerts.router)
 app.include_router(bank_accounts.router)
+
+
+@app.middleware("http")
+async def require_proxy_secret(request: Request, call_next):
+    expected = settings.proxy_secret
+    if expected and not hmac.compare_digest(
+        request.headers.get("x-proxy-secret", "").encode(), expected.encode()
+    ):
+        return JSONResponse(status_code=404, content={"detail": "Not Found"})
+    return await call_next(request)
 
 
 @app.middleware("http")

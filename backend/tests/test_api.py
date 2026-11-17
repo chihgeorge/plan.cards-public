@@ -3,7 +3,7 @@ from datetime import date, datetime, timedelta, timezone
 from dateutil.relativedelta import relativedelta
 
 from app.schemas.export_import import ExportData, ExportProfile, ExportCard, ExportEvent, ExportBenefit, ExportBonus
-from tests.conftest import TEST_PASSWORD
+from tests.conftest import TEST_PASSWORD, sqlite_only
 from app.services.template_loader import get_template
 
 
@@ -3782,6 +3782,7 @@ def test_closing_a_card_disarms_linked_bonus_reminders(client, setup_complete, a
         "closed card still has an armed bonus spend reminder"
 
 
+@sqlite_only
 def test_database_backup_produces_a_valid_snapshot(client, setup_complete, auth_headers, tmp_path):
     """The backup must be a real, openable SQLite database containing the data.
 

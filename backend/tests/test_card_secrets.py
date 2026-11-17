@@ -7,6 +7,8 @@ real account.
 
 import pytest
 
+from tests.conftest import sqlite_only
+
 from app.models.card import Card
 from app.models.card_secret import CardSecret
 from app.services.card_vault_crypto import (
@@ -548,6 +550,7 @@ def test_aad_binds_to_card_identity_not_just_the_id():
         _dec(blob, binding="2026-06-06T12:00:00+00:00")
 
 
+@sqlite_only
 def test_recycled_card_id_cannot_read_the_orphaned_row(client, auth_headers, db_session):
     card = _make_card(client, auth_headers)
     client.put(f"/api/card-secrets/{card['id']}", json=_secret_payload(), headers=auth_headers)
@@ -611,3 +614,21 @@ def test_vault_key_differs_from_oauth_key():
 
     assert _vault_key() != root_key_material()
     assert len(_vault_key()) == 32
+
+
+def test_vault_switch_turns_every_route_off(client, auth_headers, monkeypatch):
+    """A shared instance sets CARD_VAULT_ENABLED=false so no card numbers are stored."""
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "card_vault_enabled", False)
+
+    assert client.get("/api/card-secrets", headers=auth_headers).status_code == 404
+    assert client.put("/api/card-secrets/1", json={}, headers=auth_headers).status_code == 404
+    assert client.post("/api/card-secrets/1/reveal", headers=auth_headers).status_code == 404
+    assert client.delete("/api/card-secrets/1", headers=auth_headers).status_code == 404
+    assert client.get("/api/auth/mode").json()["card_vault_enabled"] is False
+
+
+def test_vault_is_on_by_default(client, auth_headers):
+    assert client.get("/api/card-secrets", headers=auth_headers).status_code == 200
+    assert client.get("/api/auth/mode").json()["card_vault_enabled"] is True
