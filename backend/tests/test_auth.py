@@ -2413,3 +2413,45 @@ def test_invite_list_over_200_addresses_is_rejected_and_not_stored(client, auth_
 
     assert r.status_code == 422
     assert client.get("/api/admin/config", headers=auth_headers).json()["invited_emails"] == ["kept@example.com"]
+
+
+# Value: protects=a non-SQLite database left with tables but no Alembic stamp is finished and stamped at head; fails_when=the bootstrap keys on an empty database again, so the SQLite chain runs and every start crashes; why_new=the bootstrap test starts from an empty database only; seam=none; no_claim=real Postgres DDL (a SQLite file stands in)
+def test_non_sqlite_database_with_tables_but_no_stamp_is_stamped_not_migrated(monkeypatch, tmp_path):
+    from alembic.script import ScriptDirectory
+    from sqlalchemy import create_engine, text
+
+    import app.main as main
+    from app.config import settings
+    from app.database import Base
+
+    url = f"sqlite:///{tmp_path / 'half.db'}"
+    half_engine = create_engine(url)
+    Base.metadata.create_all(half_engine)  # the first start got this far, then died
+    monkeypatch.setattr(settings, "database_url", url)
+    monkeypatch.setattr(main, "engine", half_engine)
+    monkeypatch.setattr(main, "IS_SQLITE", False)
+
+    def must_not_run(*args, **kwargs):
+        raise AssertionError("the SQLite migration path ran on a non-SQLite database")
+
+    monkeypatch.setattr(main, "_upgrade_to_head", must_not_run)
+    monkeypatch.setattr(main, "_run_legacy_migrations", must_not_run)
+
+    main._run_alembic_migrations()
+
+    head = ScriptDirectory.from_config(main._get_alembic_config()).get_current_head()
+    with half_engine.connect() as conn:
+        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == head
+    half_engine.dispose()
+
+
+# Value: protects=a malformed ENCRYPTION_KEY fails with an error that names the variable; fails_when=the value is cached unchecked and the first encrypt raises a bare ValueError; why_new=only a valid key was tested; seam=none; no_claim=that the error reaches the operator's logs on a real host
+def test_malformed_encryption_key_fails_with_a_clear_error(monkeypatch):
+    from app.config import settings
+    from app.services import crypto
+
+    monkeypatch.setattr(settings, "encryption_key", "not-a-fernet-key")
+    monkeypatch.setattr(crypto, "_cached_key", None)
+
+    with pytest.raises(RuntimeError, match="ENCRYPTION_KEY"):
+        crypto.encrypt_value("x")

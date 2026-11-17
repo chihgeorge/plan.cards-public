@@ -1235,7 +1235,7 @@ function SettingsTab({
             onChange={(e) => setInvited(e.target.value)}
             rows={4}
             spellCheck={false}
-            className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm font-mono focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            className="w-full rounded-md border border-input bg-background px-3 py-2 text-base md:text-sm font-mono focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           />
           <Button type="button" size="sm" onClick={handleSaveInvited} disabled={savingInvited}>
             {savingInvited ? "Saving..." : "Save invite list"}

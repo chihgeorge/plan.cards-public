@@ -40,7 +40,15 @@ def _load_or_create_key() -> bytes:
         return _cached_key
 
     if settings.encryption_key:
-        _cached_key = settings.encryption_key.strip().encode()
+        key = settings.encryption_key.strip().encode()
+        try:
+            Fernet(key)
+        except ValueError as e:
+            raise RuntimeError(
+                "ENCRYPTION_KEY is not a valid Fernet key: it must be 32 random "
+                "bytes, url-safe base64 encoded (44 characters)"
+            ) from e
+        _cached_key = key
         return _cached_key
 
     try:

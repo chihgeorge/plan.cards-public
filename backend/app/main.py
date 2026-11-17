@@ -71,11 +71,14 @@ def _run_alembic_migrations():
 
     cfg = _get_alembic_config()
 
-    if not IS_SQLITE and not table_names:
+    if not IS_SQLITE and not has_alembic:
         # The migration chain is SQLite history (batch table rebuilds that
         # Postgres rejects). A new Postgres database has nothing to migrate, so
         # build the head schema from the models; test_no_model_drift keeps the
         # two identical. Migrations added after this point must run on both.
+        # Keyed on the missing stamp, not on an empty database: a first start
+        # that died between create_all and the stamp leaves tables behind, and
+        # create_all is safe to repeat.
         Base.metadata.create_all(engine)
         alembic_command.stamp(cfg, "head")
         return

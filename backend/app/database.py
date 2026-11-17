@@ -14,7 +14,10 @@ def db_url() -> str:
 
 
 IS_SQLITE = db_url().startswith("sqlite")
-CONNECT_ARGS = {"check_same_thread": False} if IS_SQLITE else {}
+# prepare_threshold=None: hosted Postgres is usually reached through a
+# transaction-mode pooler, where a server-side prepared statement made on one
+# backend connection is gone on the next.
+CONNECT_ARGS = {"check_same_thread": False} if IS_SQLITE else {"prepare_threshold": None}
 
 # pool_pre_ping: a hosted Postgres closes idle connections, and a serverless
 # function can wake up holding one that is already dead.
