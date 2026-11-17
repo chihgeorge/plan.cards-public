@@ -102,13 +102,15 @@ export default function CardDetailsPage() {
   const isWide = useMediaQuery("(min-width: 1024px)");
 
   const load = useCallback(async () => {
+    // Turned off on the server: nothing to load, and no error to show for it.
+    if (cardVaultEnabled === false) return;
     try {
       setSecrets(await getCardSecrets());
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to load card details");
       setSecrets([]);
     }
-  }, []);
+  }, [cardVaultEnabled]);
 
   useEffect(() => {
     hydrateAutoHidePreference();

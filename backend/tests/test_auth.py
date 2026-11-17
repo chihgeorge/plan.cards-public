@@ -2334,3 +2334,82 @@ def test_admin_saves_invite_list_normalised(client, auth_headers):
     assert r.status_code == 200
     assert r.json()["invited_emails"] == ["a@example.com", "b@example.com"]
     assert client.put("/api/admin/config", json={"invited_emails": ["not-an-email"]}, headers=auth_headers).status_code == 422
+
+
+# Value: protects=db_url() sends postgres:// and postgresql:// URLs to the psycopg 3 driver and
+#   leaves SQLite and already-qualified URLs alone; fails_when=a prefix is dropped, the rest of
+#   the URL is mangled, or an explicit driver is rewritten; why_new=the suite only ever runs with
+#   a sqlite URL in DATABASE_URL; seam=none; no_claim=that psycopg can connect (no server here)
+@pytest.mark.parametrize("configured, expected", [
+    ("postgres://u@db.example.com:5432/app?sslmode=require", "postgresql+psycopg://u@db.example.com:5432/app?sslmode=require"),
+    ("postgresql://u@db.example.com/app", "postgresql+psycopg://u@db.example.com/app"),
+    ("postgresql+psycopg://u@db.example.com/app", "postgresql+psycopg://u@db.example.com/app"),
+    ("sqlite:////data/cards.db", "sqlite:////data/cards.db"),
+])
+def test_db_url_sends_postgres_urls_to_psycopg(monkeypatch, configured, expected):
+    from app.config import settings
+    from app.database import db_url
+
+    monkeypatch.setattr(settings, "database_url", configured)
+
+    assert db_url() == expected
+
+
+# Value: protects=a new non-SQLite database gets the head schema from the models and is stamped
+#   at Alembic head without walking the SQLite-only migration chain; fails_when=the bootstrap
+#   branch is removed or stops stamping, so Postgres startup runs batch migrations it rejects;
+#   why_new=CI's Postgres job builds tables in conftest and never calls _run_alembic_migrations;
+#   seam=none; no_claim=real Postgres DDL (an empty SQLite file stands in for the new database)
+def test_new_non_sqlite_database_is_built_from_models_and_stamped(monkeypatch, tmp_path):
+    from alembic.script import ScriptDirectory
+    from sqlalchemy import create_engine, inspect, text
+
+    import app.main as main
+    from app.config import settings
+
+    url = f"sqlite:///{tmp_path / 'new.db'}"
+    new_engine = create_engine(url)
+    monkeypatch.setattr(settings, "database_url", url)
+    monkeypatch.setattr(main, "engine", new_engine)
+    monkeypatch.setattr(main, "IS_SQLITE", False)
+
+    def no_chain(cfg):
+        raise AssertionError("the migration chain ran on a new non-SQLite database")
+
+    monkeypatch.setattr(main, "_upgrade_to_head", no_chain)
+
+    main._run_alembic_migrations()
+
+    head = ScriptDirectory.from_config(main._get_alembic_config()).get_current_head()
+    with new_engine.connect() as conn:
+        assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar() == head
+    assert {"cards", "users", "bank_accounts", "card_secrets"} <= set(inspect(new_engine).get_table_names())
+    new_engine.dispose()
+
+
+# Value: protects=the admin config reports an empty invite list as [] and saving [] clears it;
+#   fails_when=the unset/cleared value leaks as [""] or the old list survives a clear;
+#   why_new=test_admin_saves_invite_list_normalised only saves a non-empty list; seam=none;
+#   no_claim=the admin panel textarea (API only)
+def test_invite_list_is_empty_by_default_and_can_be_cleared(client, auth_headers):
+    assert client.get("/api/admin/config", headers=auth_headers).json()["invited_emails"] == []
+
+    client.put("/api/admin/config", json={"invited_emails": ["a@example.com"]}, headers=auth_headers)
+    # Saving another setting leaves the list alone.
+    r = client.put("/api/admin/config", json={"registration_enabled": False}, headers=auth_headers)
+    assert r.json()["invited_emails"] == ["a@example.com"]
+
+    r = client.put("/api/admin/config", json={"invited_emails": []}, headers=auth_headers)
+    assert r.status_code == 200
+    assert r.json()["invited_emails"] == []
+
+
+# Value: protects=PUT /api/admin/config refuses an invite list of 201 addresses with 422 and keeps the list that was stored before; fails_when=the 200-item cap on invited_emails is removed or raised, or a rejected save still overwrites the stored list; why_new=the invite-list tests send at most three addresses; seam=none; no_claim=that exactly 200 addresses are accepted, or the admin panel's handling of the error
+def test_invite_list_over_200_addresses_is_rejected_and_not_stored(client, auth_headers):
+    client.put("/api/admin/config", json={"invited_emails": ["kept@example.com"]}, headers=auth_headers)
+
+    too_many = [f"friend{i}@example.com" for i in range(201)]
+    r = client.put("/api/admin/config", json={"invited_emails": too_many}, headers=auth_headers)
+
+    assert r.status_code == 422
+    assert client.get("/api/admin/config", headers=auth_headers).json()["invited_emails"] == ["kept@example.com"]
