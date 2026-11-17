@@ -5,7 +5,7 @@ Self-hosted credit card lifecycle tracker. Keep tabs on every card you open, clo
 ## Deploy
 
 ```bash
-git clone https://github.com/cocdeshijie/plan.cards.git
+git clone https://github.com/chihgeorge/plan.cards.git
 cd plan.cards
 docker compose up -d
 ```
