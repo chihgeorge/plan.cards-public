@@ -18,7 +18,7 @@ from sqlalchemy import inspect, text
 
 from app.config import settings
 from app.rate_limit import limiter
-from app.database import engine, SessionLocal
+from app.database import IS_SQLITE, Base, engine, SessionLocal
 from app.routers import auth, profiles, cards, card_secrets, events, templates, benefits, bonuses, bonus_categories, settings as settings_router, setup, users, admin, oauth, alerts, bank_accounts
 from app.services.bootstrap_token import log_bootstrap_token
 from app.services.setup_service import get_system_config
@@ -69,6 +69,15 @@ def _run_alembic_migrations():
     has_tables = "cards" in table_names
 
     cfg = _get_alembic_config()
+
+    if not IS_SQLITE and not table_names:
+        # The migration chain is SQLite history (batch table rebuilds that
+        # Postgres rejects). A new Postgres database has nothing to migrate, so
+        # build the head schema from the models; test_no_model_drift keeps the
+        # two identical. Migrations added after this point must run on both.
+        Base.metadata.create_all(engine)
+        alembic_command.stamp(cfg, "head")
+        return
 
     if has_tables and not has_alembic:
         # Legacy database: run manual migrations to bring it up to the initial schema,

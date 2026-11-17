@@ -7,6 +7,8 @@ real account.
 
 import pytest
 
+from tests.conftest import sqlite_only
+
 from app.models.card import Card
 from app.models.card_secret import CardSecret
 from app.services.card_vault_crypto import (
@@ -548,6 +550,7 @@ def test_aad_binds_to_card_identity_not_just_the_id():
         _dec(blob, binding="2026-06-06T12:00:00+00:00")
 
 
+@sqlite_only
 def test_recycled_card_id_cannot_read_the_orphaned_row(client, auth_headers, db_session):
     card = _make_card(client, auth_headers)
     client.put(f"/api/card-secrets/{card['id']}", json=_secret_payload(), headers=auth_headers)

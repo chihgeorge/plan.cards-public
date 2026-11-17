@@ -1,3 +1,5 @@
+import os
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, event, StaticPool
@@ -7,24 +9,32 @@ from app.database import Base, get_db
 from app.main import app
 from app.services.template_loader import load_templates
 
-engine = create_engine(
-    "sqlite:///:memory:",
-    connect_args={"check_same_thread": False},
-    poolclass=StaticPool,
+# TEST_DATABASE_URL points the suite at Postgres (CI does this); unset, it is
+# the in-memory SQLite database.
+if os.environ.get("TEST_DATABASE_URL"):
+    engine = create_engine(os.environ["TEST_DATABASE_URL"].replace("postgresql://", "postgresql+psycopg://", 1))
+else:
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
+
+    @event.listens_for(engine, "connect")
+    def _set_sqlite_pragma(dbapi_connection, connection_record):
+        """Mirror the app engine's pragmas so tests exercise real FK enforcement.
+
+        Without this, ON DELETE CASCADE is silently a no-op under test and the
+        cascade behaviour the migrations exist to provide goes uncovered.
+        """
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+
+sqlite_only = pytest.mark.skipif(
+    engine.dialect.name != "sqlite", reason="exercises SQLite-specific behaviour"
 )
-
-
-@event.listens_for(engine, "connect")
-def _set_sqlite_pragma(dbapi_connection, connection_record):
-    """Mirror the app engine's pragmas so tests exercise real FK enforcement.
-
-    Without this, ON DELETE CASCADE is silently a no-op under test and the
-    cascade behaviour the migrations exist to provide goes uncovered.
-    """
-    cursor = dbapi_connection.cursor()
-    cursor.execute("PRAGMA foreign_keys=ON")
-    cursor.close()
-
 
 TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
