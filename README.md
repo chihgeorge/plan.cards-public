@@ -75,7 +75,7 @@ You need a DNS name for the backend, for example `api.example.com` on a domain y
    curl -s -H "X-Proxy-Secret: $(grep PROXY_SECRET .env | cut -d= -f2)" https://api.example.com/api/health
    ```
 8. **Vercel**: import the repository as a new project. Set **Root Directory** to `frontend`, and add two environment variables: `BACKEND_URL` = `https://api.example.com` (it must start with `https://`) and `BACKEND_PROXY_SECRET` = the `PROXY_SECRET` value. Tick **Production** only for both (untick Preview and Development), so preview builds of other branches cannot reach your data. Deploy.
-9. **Run the setup wizard right away.** Open the Vercel URL and choose **multi-user**. Until the wizard is finished, whoever opens the URL first becomes the admin, so do not leave a fresh instance waiting. Then open the admin panel, turn **Registration** off (it is on by default, and anyone who finds the URL could sign up), and create the second account with **Add User**.
+9. **Run the setup wizard right away.** Open the Vercel URL and choose **multi-user**. Until the wizard is finished, whoever opens the URL first becomes the admin, so do not leave a fresh instance waiting. Then open the admin panel, turn **User Registration** off (it is on by default, and anyone who finds the URL could sign up), and create the second account with **Add User**.
 10. **Save the keys.** Database backups do not contain them, and without `.encryption_key` a restored database cannot decrypt card details. Store both lines in a password manager:
     ```bash
     sudo docker compose exec backend sh -c 'cat /data/.encryption_key; echo; cat /data/.secret_key'
