@@ -12,6 +12,9 @@ class Settings(BaseSettings):
     # then carry this value in X-Proxy-Secret, which only the frontend's proxy
     # knows. deploy/Caddyfile does the same check for the VM deployment.
     proxy_secret: str = ""
+    # false on an instance other people use: nobody's card numbers are stored,
+    # and the Card details pages disappear.
+    card_vault_enabled: bool = True
     access_token_expire_minutes: int = 1440  # 24 hours
     # Empty by default: the frontend proxies /api/* same-origin, so the browser
     # never issues a cross-origin request and no CORS headers are needed. The

@@ -40,3 +40,16 @@ test("top nav links to Bank accounts with the same label", async () => {
   expect(link).toHaveAttribute("href", "/bank-accounts");
   expect(link).toHaveAttribute("aria-current", "page");
 });
+
+test("Card details link disappears when the server turns card details off", async () => {
+  const { useAppStore } = await import("@/hooks/use-app-store");
+  const state = useAppStore.getState() as unknown as { cardVaultEnabled?: boolean };
+  state.cardVaultEnabled = false;
+  try {
+    render(<BottomTabs />);
+    expect(screen.queryByRole("link", { name: "Card details" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Bank accounts" })).toBeInTheDocument();
+  } finally {
+    delete state.cardVaultEnabled;
+  }
+});

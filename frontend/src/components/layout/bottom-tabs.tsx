@@ -3,11 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LayoutDashboard, CreditCard, Lock, Landmark } from "lucide-react";
+import { useAppStore } from "@/hooks/use-app-store";
 
 // Labels must match TopNav's navLinks and each route's own h1 verbatim — the
 // same page called "Details" here and "Card details" on desktop reads as two
 // different destinations.
-const tabs = [
+const allTabs = [
   { href: "/summary", label: "Summary", icon: LayoutDashboard },
   { href: "/cards", label: "Cards", icon: CreditCard },
   { href: "/card-details", label: "Card details", icon: Lock },
@@ -16,6 +17,8 @@ const tabs = [
 
 export function BottomTabs() {
   const pathname = usePathname();
+  const vaultEnabled = useAppStore((s) => s.cardVaultEnabled);
+  const tabs = allTabs.filter((t) => vaultEnabled !== false || t.href !== "/card-details");
 
   return (
     // pb-[env(...)] is a no-op until the viewport opts into `viewport-fit=cover`,

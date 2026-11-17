@@ -47,3 +47,4 @@ class AuthModeResponse(BaseModel):
     auth_mode: str
     registration_enabled: bool
     oauth_providers: list[dict] = []
+    card_vault_enabled: bool = True

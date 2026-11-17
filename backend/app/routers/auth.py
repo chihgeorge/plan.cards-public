@@ -8,6 +8,7 @@ from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database import get_db
 from app.models.user import User
 from app.schemas.user import (
@@ -171,6 +172,7 @@ def get_auth_mode(db: Session = Depends(get_db)):
         auth_mode=auth_mode,
         registration_enabled=registration_enabled,
         oauth_providers=oauth_providers,
+        card_vault_enabled=settings.card_vault_enabled,
     )
 
 

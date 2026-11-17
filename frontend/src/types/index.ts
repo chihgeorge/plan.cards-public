@@ -340,6 +340,7 @@ export interface AuthModeResponse {
   auth_mode: AuthMode;
   registration_enabled: boolean;
   oauth_providers: { name: string; display_name: string }[];
+  card_vault_enabled?: boolean;
 }
 
 export interface UserBrief {

@@ -58,7 +58,7 @@ interface Row {
 let legacyCopyNoticeShown = false;
 
 export default function CardDetailsPage() {
-  const { cards, profiles, dataLoading, selectedProfileId, authMode } = useAppStore();
+  const { cards, profiles, dataLoading, selectedProfileId, authMode, cardVaultEnabled } = useAppStore();
   const {
     revealed,
     loadingIds,
@@ -352,6 +352,17 @@ export default function CardDetailsPage() {
     const allIds = new Set(cards.map((c) => c.id));
     return secrets.filter((s) => allIds.has(s.card_id) && !inScope.has(s.card_id)).length;
   }, [secrets, cards, scopedCards, selectedProfileId]);
+
+  if (cardVaultEnabled === false) {
+    return (
+      <div className="space-y-2">
+        <h1 className="text-2xl font-bold">Card details</h1>
+        <p className="text-sm text-muted-foreground">
+          Storing card numbers is turned off on this server.
+        </p>
+      </div>
+    );
+  }
 
   if (dataLoading || secrets === null) {
     // Shaped like the real page — same `space-y-5`, same heading with its icon,

@@ -23,6 +23,8 @@ interface AppState {
   hasExistingData: boolean;
   authMode: AuthMode | null;
   registrationEnabled: boolean;
+  /** false when the server has card details turned off (CARD_VAULT_ENABLED). */
+  cardVaultEnabled: boolean;
   oauthProviders: { name: string; display_name: string }[];
   authed: boolean;
   authLoading: boolean;
@@ -121,6 +123,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   hasExistingData: false,
   authMode: null,
   registrationEnabled: false,
+  cardVaultEnabled: true,
   oauthProviders: [],
   authed: false,
   authLoading: true,
@@ -150,6 +153,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       set({
         authMode: mode.auth_mode,
         registrationEnabled: mode.registration_enabled,
+        cardVaultEnabled: mode.card_vault_enabled !== false,
         oauthProviders: mode.oauth_providers,
       });
     } catch {

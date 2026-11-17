@@ -17,6 +17,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
+from app.config import settings
 from app.database import get_db
 from app.models.card import Card
 from app.models.card_secret import CardSecret
@@ -41,7 +42,14 @@ from app.utils.card_number import (
     normalize_network,
 )
 
-router = APIRouter(prefix="/api/card-secrets", tags=["card-secrets"])
+def _vault_enabled() -> None:
+    if not settings.card_vault_enabled:
+        raise HTTPException(status_code=404, detail="Card details are turned off on this server")
+
+
+router = APIRouter(
+    prefix="/api/card-secrets", tags=["card-secrets"], dependencies=[Depends(_vault_enabled)]
+)
 
 _TABLE = "card_secrets"
 
