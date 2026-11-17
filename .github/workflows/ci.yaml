@@ -54,9 +54,10 @@ jobs:
     runs-on: ubuntu-latest
     env:
       API_DOMAIN: localhost
-      PROXY_SECRET: ci-proxy-secret
     steps:
       - uses: actions/checkout@v4
+      - name: Make a throwaway proxy secret
+        run: echo "PROXY_SECRET=$(openssl rand -hex 16)" >> "$GITHUB_ENV"
       - name: Start the backend behind Caddy
         working-directory: deploy
         run: docker compose up -d --build --wait
