@@ -1,4 +1,5 @@
 import asyncio
+import hmac
 import logging
 import os
 import pathlib
@@ -409,6 +410,16 @@ app.include_router(admin.router)
 app.include_router(oauth.router)
 app.include_router(alerts.router)
 app.include_router(bank_accounts.router)
+
+
+@app.middleware("http")
+async def require_proxy_secret(request: Request, call_next):
+    expected = settings.proxy_secret
+    if expected and not hmac.compare_digest(
+        request.headers.get("x-proxy-secret", "").encode(), expected.encode()
+    ):
+        return JSONResponse(status_code=404, content={"detail": "Not Found"})
+    return await call_next(request)
 
 
 @app.middleware("http")

@@ -2260,3 +2260,34 @@ def test_state_is_scoped_to_the_provider_that_issued_it(client, multi_user_heade
     }, headers=multi_user_headers)
     assert r2.status_code == 400
     assert "different provider" in r2.json()["detail"].lower()
+
+
+def test_encryption_key_from_environment_is_used(monkeypatch):
+    """A serverless host has no /data to keep the key file on."""
+    from cryptography.fernet import Fernet
+
+    from app.config import settings
+    from app.services import crypto
+
+    key = Fernet.generate_key().decode()
+    monkeypatch.setattr(settings, "encryption_key", key)
+    monkeypatch.setattr(crypto, "_cached_key", None)
+
+    token = crypto.encrypt_value("client-secret")
+
+    assert Fernet(key.encode()).decrypt(token.encode()).decode() == "client-secret"
+
+
+def test_proxy_secret_gates_every_request(client, monkeypatch):
+    """With no Caddy in front (Vercel), the app itself refuses direct callers."""
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "proxy_secret", "s3cret-value")
+
+    assert client.get("/api/health").status_code == 404
+    assert client.get("/api/health", headers={"X-Proxy-Secret": "wrong"}).status_code == 404
+    assert client.get("/api/health", headers={"X-Proxy-Secret": "s3cret-value"}).status_code == 200
+
+
+def test_no_proxy_secret_means_no_gate(client):
+    assert client.get("/api/health").status_code == 200

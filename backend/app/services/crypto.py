@@ -39,6 +39,10 @@ def _load_or_create_key() -> bytes:
     if _cached_key is not None:
         return _cached_key
 
+    if settings.encryption_key:
+        _cached_key = settings.encryption_key.strip().encode()
+        return _cached_key
+
     try:
         if ENCRYPTION_KEY_FILE.exists():
             _cached_key = ENCRYPTION_KEY_FILE.read_text().strip().encode()
