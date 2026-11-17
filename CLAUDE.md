@@ -36,6 +36,7 @@ Docker self-hosted credit card lifecycle tracker. Tracks openings, closings, pro
 - Card details vault (optional): full PAN, security code, cardholder and billing postcode in `card_secrets`, AES-256-GCM with AAD bound to `(table, column, card_id)`. Key is HKDF-derived from `/data/.encryption_key` — the same file OAuth secrets use, but a separate key. Plaintext leaves the server only from `POST /api/card-secrets/{id}/reveal`; it is never on `CardOut` and never in the JSON export.
 - Bank accounts: `bank_accounts` table (migration `d1a7c3e9f042`), one row per account with its opening bonus stored inline, `profile_id` FK with `ON DELETE CASCADE`. API is `GET/POST /api/bank-accounts` and `PUT/DELETE /api/bank-accounts/{id}`; the page is `/bank-accounts`. Bank accounts are not in the per-profile JSON export, only in the full database backup.
 - SQLite DB persisted via Docker volume at `/data/cards.db`. **Backups do not contain `/data/.encryption_key`** — restoring onto a fresh volume leaves card details and OAuth secrets undecryptable.
+- Cloud deployment (README "Deploy to the cloud"): frontend on Vercel, backend on a VM via `deploy/docker-compose.yaml` + `deploy/Caddyfile` (its `.env` is `deploy/.env`). `frontend/src/middleware.ts` proxies `/api` with an `X-Proxy-Secret` header when `BACKEND_PROXY_SECRET` is set; Caddy answers 404 without it. With the variable unset (Docker Compose, dev) the middleware does nothing.
 - Runtime API URL injection via `/__env.js` for non-localhost Docker deployments
 
 ## Skill routing
