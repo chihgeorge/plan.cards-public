@@ -147,7 +147,7 @@ Know the trade-offs before you invite anyone:
    | `PROXY_SECRET` | from step 2 |
    | `CARD_TEMPLATES_DIR` | `card_templates` |
    | `CARD_VAULT_ENABLED` | `false` |
-   | `OWNER_EMAIL` | your own Google address; only this account can become the first user, the admin |
+   | `OWNER_EMAIL` | your own Google address; in **Multi-User with OAuth** mode the first account, the admin, must sign in with this Google-verified email |
    | `TEMPLATE_RELOAD_INTERVAL` | `0` |
 
 4. **Check it.** With the backend's Vercel address, the first command must print `404`, the second `{"status":"ok"}`:
@@ -157,7 +157,7 @@ Know the trade-offs before you invite anyone:
    ```
 5. **Frontend on Vercel**: import the repository again as a second project with **Root Directory** `frontend`. Add `BACKEND_URL` = the backend address from step 4 and `BACKEND_PROXY_SECRET` = `PROXY_SECRET`, both for **Production** only. Deploy.
 6. **Google sign-in**: in the [Google Cloud console](https://console.cloud.google.com/apis/credentials) create an OAuth client of type *Web application* with the redirect URI `https://<frontend>.vercel.app/auth/callback?provider=google`. Keep the client ID and secret for the next step.
-7. **Run the setup wizard right away.** Open the frontend address, choose **Multi-User with OAuth**, pick Google and enter the client ID and secret (the wizard shows the same redirect URI). Until the wizard is finished, whoever opens the address first can configure the instance, so do not leave it waiting. Then sign in with Google yourself: the first account is the admin, and `OWNER_EMAIL` makes sure that can only be you.
+7. **Run the setup wizard right away.** Open the frontend address, choose **Multi-User with OAuth**, pick Google and enter the client ID and secret (the wizard shows the same redirect URI). Until the wizard is finished, whoever opens the address first can configure the instance, so do not leave it waiting. Then sign in with Google yourself: the first account is the admin. `OWNER_EMAIL` reserves that account for you only once the wizard is finished, and only in **Multi-User with OAuth** mode; the other modes ignore it. It needs a provider that returns a verified email, which Google does. If the value is mistyped, every first sign-in is refused with "Registration is disabled" until you correct the variable.
 8. **Close the door.** In the admin panel turn **User Registration** off, then list your guests under **Invited emails**, one address per line. Only those Google accounts can join.
 
 Vercel redeploys both projects on every push to `main`. A new database gets its tables on the first start; later schema changes are applied on start too.

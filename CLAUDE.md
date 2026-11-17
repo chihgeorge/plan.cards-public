@@ -5,7 +5,7 @@ Docker self-hosted credit card lifecycle tracker. Tracks openings, closings, pro
 
 ## Tech Stack
 - **Frontend**: Next.js (App Router) + TypeScript + Tailwind CSS + shadcn/ui
-- **Backend**: Python FastAPI + SQLite (SQLAlchemy)
+- **Backend**: Python FastAPI + SQLAlchemy; SQLite by default, Postgres for the hosted deployment
 - **Card Templates**: Community-contributed YAML files in `card_templates/`
 - **Deployment**: Docker Compose
 
