@@ -30,6 +30,88 @@ Both containers then stay on the internal network with nothing bound to the host
 
 > **Note for Coolify:** point the app at `docker-compose.yaml`. Coolify deploys with an explicit `-f`, so `docker-compose.override.yml` is ignored and no host port is bound.
 
+## Deploy to the cloud (Vercel + a free VM)
+
+For opening the app from a phone anywhere. The frontend runs on Vercel; the backend, the SQLite database and the keys stay on one small VM with a persistent disk. Cost: $0 on Vercel Hobby plus a Google Cloud `e2-micro` in the Always Free tier (check the current free-tier terms and set a budget alert, step 1).
+
+```
+phone ──HTTPS──▶ Vercel (Next.js) ──HTTPS + secret header──▶ Caddy ──▶ backend ──▶ /data (SQLite, keys)
+```
+
+How it is protected:
+
+- The app's own login. Choose **multi-user** in the setup wizard; login rate limiting stays on.
+- HTTPS on both hops. Caddy gets the backend's certificate automatically.
+- The backend answers only requests that carry a shared secret, which the Vercel frontend adds (`frontend/src/middleware.ts`, checked in `deploy/Caddyfile`). Anyone who finds the backend's address directly gets a 404.
+- The backend port is never published. The VM serves only ports 80 and 443 (plus Google Cloud's key-only SSH).
+
+### First deploy
+
+You need a DNS name for the backend, for example `api.example.com` on a domain you own, or a free [DuckDNS](https://www.duckdns.org) name.
+
+1. **Google Cloud**: create a project, then **Billing → Budgets & alerts** and add a $1 budget with email alerts.
+2. **Create the VM**: Compute Engine → Create instance. Machine type `e2-micro`, region `us-west1`, `us-central1` or `us-east1` (the only free ones), boot disk Debian 12, 30 GB *standard* persistent disk, tick **Allow HTTP traffic** and **Allow HTTPS traffic**.
+3. **DNS**: point your backend name at the VM's external IP (an `A` record, or the DuckDNS form).
+4. **Install Docker** (SSH button in the console):
+   ```bash
+   curl -fsSL https://get.docker.com | sudo sh
+   sudo apt-get install -y git unattended-upgrades
+   ```
+5. **Get the code.** For a private repository, make a read-only deploy key: run `ssh-keygen -t ed25519 -N "" -f ~/.ssh/id_ed25519 && cat ~/.ssh/id_ed25519.pub`, add the printed key under the repository's **Settings → Deploy keys**, then:
+   ```bash
+   git clone git@github.com:<owner>/plan.cards.git && cd plan.cards/deploy
+   ```
+6. **Configure and start** (replace the domain):
+   ```bash
+   printf 'API_DOMAIN=api.example.com\nPROXY_SECRET=%s\n' "$(openssl rand -hex 32)" > .env
+   chmod 600 .env
+   sudo docker compose up -d --build
+   cat .env
+   ```
+   Keep the `PROXY_SECRET` value for step 8. The first build takes a few minutes on an `e2-micro`.
+7. **Check it.** The first command must print `404`, the second `{"status":"ok"}`:
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' https://api.example.com/api/health
+   curl -s -H "X-Proxy-Secret: $(grep PROXY_SECRET .env | cut -d= -f2)" https://api.example.com/api/health
+   ```
+8. **Vercel**: import the repository as a new project. Set **Root Directory** to `frontend`, and add two environment variables: `BACKEND_URL` = `https://api.example.com` (it must start with `https://`) and `BACKEND_PROXY_SECRET` = the `PROXY_SECRET` value. Tick **Production** only for both (untick Preview and Development), so preview builds of other branches cannot reach your data. Deploy.
+9. **Run the setup wizard right away.** Open the Vercel URL and choose **multi-user**. Until the wizard is finished, whoever opens the URL first becomes the admin, so do not leave a fresh instance waiting. Then open the admin panel, turn **User Registration** off (it is on by default, and anyone who finds the URL could sign up), and create the second account with **Add User**.
+10. **Save the keys.** Database backups do not contain them, and without `.encryption_key` a restored database cannot decrypt card details. Store both lines in a password manager:
+    ```bash
+    sudo docker compose exec backend sh -c 'cat /data/.encryption_key; echo; cat /data/.secret_key'
+    ```
+
+### Update
+
+Vercel redeploys the frontend on every push to `main`. For the backend, on the VM:
+
+```bash
+cd plan.cards/deploy && git pull && sudo docker compose up -d --build
+```
+
+Database migrations run on start. Download a backup first (see below).
+
+### Restore a backup on the VM
+
+Upload the backup file to the VM (the SSH window has an upload button; it lands in your home folder), then:
+
+```bash
+cd plan.cards/deploy
+sudo docker compose stop backend
+sudo docker run --rm -v plan-cards_db-data:/data -v "$HOME":/restore alpine sh -c \
+  'rm -f /data/cards.db-wal /data/cards.db-shm && cp /restore/plan-cards-YYYYMMDD-HHMMSS.db /data/cards.db && chown 1001:1001 /data/cards.db'
+sudo docker compose start backend
+```
+
+On a **new** VM, do steps 1 to 7 of the first deploy before the restore above (the first start creates the data volume with the right owner). Also put the saved keys back before starting the backend again, or card details and OAuth secrets stay unreadable:
+
+```bash
+sudo docker run --rm -i -v plan-cards_db-data:/data alpine sh -c \
+  'cat > /data/.encryption_key && chmod 600 /data/.encryption_key && chown 1001:1001 /data/.encryption_key'
+```
+
+Paste the key, press Enter, then Ctrl-D. Repeat with `.secret_key`, or skip it and everyone logs in again.
+
 ## Backup
 
 **Admin → Settings → Backup → Download backup.** This produces a complete, consistent snapshot of the database — every profile, plus users, auth mode, and OAuth configuration. It is safe to run while the app is in use.

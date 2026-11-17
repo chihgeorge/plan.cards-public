@@ -1,0 +1,35 @@
+# Backend-only stack for a split deployment: the frontend runs somewhere else
+# (Vercel) and this host runs the API, the SQLite volume and Caddy for HTTPS.
+# See "Deploy to the cloud" in README.md.
+#
+#   cd deploy && docker compose up -d --build
+#
+# Needs API_DOMAIN and PROXY_SECRET in deploy/.env (see .env.example).
+name: plan-cards
+
+services:
+  backend:
+    extends:
+      file: ../docker-compose.yaml
+      service: backend
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      - API_DOMAIN=${API_DOMAIN:?set API_DOMAIN in deploy/.env}
+      - PROXY_SECRET=${PROXY_SECRET:?set PROXY_SECRET in deploy/.env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates. Losing this volume only costs a re-issue.
+      - caddy-data:/data
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  caddy-data:

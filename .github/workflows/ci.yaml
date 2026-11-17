@@ -46,3 +46,30 @@ jobs:
       - run: bun run lint
       - run: bun run test
       - run: bun run build
+
+  # The split deployment (README "Deploy to the cloud"): the backend sits behind
+  # Caddy and must answer only requests that carry the proxy secret. This is the
+  # one place deploy/docker-compose.yaml and deploy/Caddyfile actually run.
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      API_DOMAIN: localhost
+    steps:
+      - uses: actions/checkout@v4
+      - name: Make a throwaway proxy secret
+        run: echo "PROXY_SECRET=$(openssl rand -hex 16)" >> "$GITHUB_ENV"
+      - name: Start the backend behind Caddy
+        working-directory: deploy
+        run: docker compose up -d --build --wait
+      - name: Caddy refuses requests without the proxy secret
+        run: |
+          set -euo pipefail
+          # -k: Caddy signs "localhost" with its own local CA.
+          code() { curl -sk --retry 10 --retry-delay 2 --retry-all-errors -o /dev/null -w '%{http_code}' "$@" https://localhost/api/health; }
+          test "$(code)" = 404
+          test "$(code -H 'X-Proxy-Secret: wrong')" = 404
+          test "$(code -H "X-Proxy-Secret: $PROXY_SECRET")" = 200
+      - name: Show logs on failure
+        if: failure()
+        working-directory: deploy
+        run: docker compose logs --tail 100

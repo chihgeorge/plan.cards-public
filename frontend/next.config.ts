@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 import { execSync } from "child_process";
 
-const commitHash = process.env.NEXT_PUBLIC_COMMIT_HASH || (() => {
+const commitHash = process.env.NEXT_PUBLIC_COMMIT_HASH || process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) || (() => {
   try {
     return execSync("git rev-parse --short HEAD").toString().trim();
   } catch {

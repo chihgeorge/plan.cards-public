@@ -5,6 +5,20 @@ All notable changes to this fork are recorded here. Versions use four parts,
 `/ship` bumps the version and moves the `## [Unreleased]` notes under the new
 heading.
 
+## [1.2.0.0] - 2026-11-16
+
+### Added
+- Open the app from a phone anywhere. There is now a documented way to run the frontend on Vercel and the backend on a small cloud VM, with the database and keys staying on the VM's disk. The README has the steps for the first deploy, updates, and restoring a backup.
+- The backend in that setup answers only requests that come through your own frontend. Anyone who finds its address directly gets a 404.
+- An automatic check on every pull request that starts the VM setup and confirms the backend refuses requests without the shared secret.
+
+### Changed
+- On Vercel, the build label shows the deployed commit.
+- Pages no longer request a missing `/__env.js` file when the app runs outside Docker.
+
+### Known limits
+- How Vercel passes the visitor's address to the backend is taken from Vercel's documentation and has not been measured on a live deploy. The per-account login limit does not depend on it.
+
 ## [1.1.0.0] - 2026-11-16
 
 ### Added

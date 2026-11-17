@@ -1,0 +1,24 @@
+# HTTPS front for the backend in a split deployment (deploy/docker-compose.yaml).
+# Caddy gets and renews the certificate for API_DOMAIN on its own.
+{
+	servers {
+		# Every request that reaches the backend carried the proxy secret (see
+		# below), so it came through the frontend's proxy. Its X-Forwarded-For
+		# holds the phone's real address, which the login rate limit keys on;
+		# without this line Caddy would replace it with the proxy's address and
+		# all users would share one rate-limit bucket.
+		trusted_proxies static 0.0.0.0/0 ::/0
+	}
+}
+
+{$API_DOMAIN} {
+	# Only the frontend knows PROXY_SECRET (frontend/src/middleware.ts adds the
+	# header). Anyone who finds this address directly gets a 404.
+	@frontend header X-Proxy-Secret {$PROXY_SECRET}
+	handle @frontend {
+		reverse_proxy backend:8000
+	}
+	handle {
+		respond 404
+	}
+}
