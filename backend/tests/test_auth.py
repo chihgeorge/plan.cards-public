@@ -2341,9 +2341,9 @@ def test_admin_saves_invite_list_normalised(client, auth_headers):
 #   the URL is mangled, or an explicit driver is rewritten; why_new=the suite only ever runs with
 #   a sqlite URL in DATABASE_URL; seam=none; no_claim=that psycopg can connect (no server here)
 @pytest.mark.parametrize("configured, expected", [
-    ("postgres://u@db.example.com:5432/app?sslmode=require", "postgresql+psycopg://u@db.example.com:5432/app?sslmode=require"),
-    ("postgresql://u@db.example.com/app", "postgresql+psycopg://u@db.example.com/app"),
-    ("postgresql+psycopg://u@db.example.com/app", "postgresql+psycopg://u@db.example.com/app"),
+    ("postgres://db.example.com:5432/app?sslmode=require", "postgresql+psycopg://db.example.com:5432/app?sslmode=require"),
+    ("postgresql://db.example.com/app", "postgresql+psycopg://db.example.com/app"),
+    ("postgresql+psycopg://db.example.com/app", "postgresql+psycopg://db.example.com/app"),
     ("sqlite:////data/cards.db", "sqlite:////data/cards.db"),
 ])
 def test_db_url_sends_postgres_urls_to_psycopg(monkeypatch, configured, expected):
