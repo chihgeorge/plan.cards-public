@@ -2273,9 +2273,9 @@ def test_encryption_key_from_environment_is_used(monkeypatch):
     monkeypatch.setattr(settings, "encryption_key", key)
     monkeypatch.setattr(crypto, "_cached_key", None)
 
-    token = crypto.encrypt_value("client-secret")
+    stored = crypto.encrypt_value("plain text")
 
-    assert Fernet(key.encode()).decrypt(token.encode()).decode() == "client-secret"
+    assert Fernet(key.encode()).decrypt(stored.encode()).decode() == "plain text"
 
 
 def test_proxy_secret_gates_every_request(client, monkeypatch):
