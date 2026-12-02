@@ -144,6 +144,7 @@ export function OnboardingWizard() {
     setError("");
 
     const isOAuthFlow = state.authMode === "multi_user_oauth";
+    let setupDone = false;
 
     try {
       if (isOAuthFlow) {
@@ -156,6 +157,7 @@ export function OnboardingWizard() {
           registration_enabled: state.registrationEnabled,
           setup_token: state.setupToken || undefined,
         });
+        setupDone = true;
 
         // Redirect to OAuth — no token needed (multi_user_oauth mode allows anyone)
         const providerName = state.oauthPreset;
@@ -185,8 +187,9 @@ export function OnboardingWizard() {
     } catch (e) {
       localStorage.removeItem("oauth_provider");
       setError(e instanceof Error ? e.message : "Setup failed");
-      // If OAuth setup succeeded but redirect failed, reload to show login page
-      if (isOAuthFlow) {
+      // If OAuth setup succeeded but redirect failed, reload to show login page.
+      // A rejected setup (e.g. a wrong setup token) keeps the wizard and its input.
+      if (isOAuthFlow && setupDone) {
         setSetupComplete();
         setTimeout(() => window.location.reload(), 3000);
       }
@@ -211,13 +214,6 @@ export function OnboardingWizard() {
             {step === 0 && <WelcomeStep hasExistingData={hasExistingData} />}
             {step === 1 && <HostingStep value={state.hostingMode} onChange={(m) => update({ hostingMode: m, authMode: null })} />}
             {step === 2 && <AuthModeStep hostingMode={state.hostingMode!} value={state.authMode} onChange={(m) => update({ authMode: m })} />}
-            {step === 3 && setupTokenRequired && (
-              <SetupTokenField
-                value={state.setupToken}
-                onChange={(setupToken) => update({ setupToken })}
-                onSubmit={submitIfReady}
-              />
-            )}
             {step === 3 && (
               <ConfigStep
                 state={state}
@@ -228,6 +224,15 @@ export function OnboardingWizard() {
                 presetsError={presetsError}
                 onRetryPresets={loadPresets}
                 onSubmit={submitIfReady}
+                tokenField={
+                  setupTokenRequired && (
+                    <SetupTokenField
+                      value={state.setupToken}
+                      onChange={(setupToken) => update({ setupToken })}
+                      onSubmit={submitIfReady}
+                    />
+                  )
+                }
               />
             )}
 
@@ -438,7 +443,7 @@ function SetupTokenField({
   const id = useId();
   return (
     <form
-      className="space-y-2 mb-6"
+      className="space-y-2 text-left"
       onSubmit={(e) => {
         e.preventDefault();
         onSubmit();
@@ -469,6 +474,7 @@ function ConfigStep({
   presetsError = "",
   onRetryPresets,
   onSubmit,
+  tokenField,
 }: {
   state: WizardState;
   onChange: (partial: Partial<WizardState>) => void;
@@ -478,6 +484,8 @@ function ConfigStep({
   presetsError?: string;
   onRetryPresets?: () => void;
   onSubmit: () => void;
+  /** The setup token field, shown under the step's heading when the server requires it. */
+  tokenField?: React.ReactNode;
 }) {
   // Per-instance ids: Radix's Label makes no implicit association, so a Label
   // without htmlFor focuses nothing on click and its field announces unlabelled.
@@ -510,6 +518,7 @@ function ConfigStep({
           No password needed. A default account will be created for you.
           You can add authentication later in settings, including OAuth/SSO.
         </p>
+        {tokenField}
         {error && <p role="alert" className="text-sm text-danger text-center">{error}</p>}
       </div>
     );
@@ -524,6 +533,7 @@ function ConfigStep({
             The first person to sign in will become the admin
           </p>
         </div>
+        {tokenField}
 
         <form onSubmit={handleFormSubmit} className="space-y-3">
           {presetsLoading ? (
@@ -646,6 +656,7 @@ function ConfigStep({
             : "This password protects access to your instance"}
         </p>
       </div>
+      {tokenField}
 
       <form onSubmit={handleFormSubmit} className="space-y-3">
         {needsUsername && (
