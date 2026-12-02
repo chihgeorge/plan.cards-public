@@ -353,6 +353,8 @@ export interface UserBrief {
 export interface SetupStatus {
   setup_complete: boolean;
   has_existing_data: boolean;
+  /** The server sets SETUP_TOKEN; the wizard must send it. */
+  setup_token_required?: boolean;
 }
 
 export interface SetupCompleteRequest {
@@ -365,6 +367,7 @@ export interface SetupCompleteRequest {
   oauth_provider_name?: string;
   oauth_client_id?: string;
   oauth_client_secret?: string;
+  setup_token?: string;
 }
 
 export interface SetupCompleteResponse {

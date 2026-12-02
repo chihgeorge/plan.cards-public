@@ -31,10 +31,11 @@ interface WizardState {
   oauthPreset: string;
   oauthClientId: string;
   oauthClientSecret: string;
+  setupToken: string;
 }
 
 export function OnboardingWizard() {
-  const { hasExistingData, setSetupComplete } = useAppStore();
+  const { hasExistingData, setupTokenRequired, setSetupComplete } = useAppStore();
   const [step, setStep] = useState(0);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -49,6 +50,7 @@ export function OnboardingWizard() {
     oauthPreset: "",
     oauthClientId: "",
     oauthClientSecret: "",
+    setupToken: "",
   });
   const [oauthPresets, setOauthPresets] = useState<OAuthPreset[]>([]);
   const [presetsLoading, setPresetsLoading] = useState(false);
@@ -101,6 +103,7 @@ export function OnboardingWizard() {
   };
 
   const validateConfig = () => {
+    if (setupTokenRequired && !state.setupToken) return false;
     if (state.authMode === "open") return true;
     if (state.authMode === "single_password") {
       return state.adminPassword.length >= MIN_PASSWORD_LENGTH && state.adminPassword === state.confirmPassword;
@@ -141,6 +144,7 @@ export function OnboardingWizard() {
     setError("");
 
     const isOAuthFlow = state.authMode === "multi_user_oauth";
+    let setupDone = false;
 
     try {
       if (isOAuthFlow) {
@@ -151,7 +155,9 @@ export function OnboardingWizard() {
           oauth_client_id: state.oauthClientId,
           oauth_client_secret: state.oauthClientSecret,
           registration_enabled: state.registrationEnabled,
+          setup_token: state.setupToken || undefined,
         });
+        setupDone = true;
 
         // Redirect to OAuth — no token needed (multi_user_oauth mode allows anyone)
         const providerName = state.oauthPreset;
@@ -173,6 +179,7 @@ export function OnboardingWizard() {
           admin_password: state.authMode !== "open" ? state.adminPassword : undefined,
           admin_email: state.adminEmail || undefined,
           registration_enabled: state.registrationEnabled,
+          setup_token: state.setupToken || undefined,
         });
         setSetupComplete();
         window.location.reload();
@@ -180,8 +187,9 @@ export function OnboardingWizard() {
     } catch (e) {
       localStorage.removeItem("oauth_provider");
       setError(e instanceof Error ? e.message : "Setup failed");
-      // If OAuth setup succeeded but redirect failed, reload to show login page
-      if (isOAuthFlow) {
+      // If OAuth setup succeeded but redirect failed, reload to show login page.
+      // A rejected setup (e.g. a wrong setup token) keeps the wizard and its input.
+      if (isOAuthFlow && setupDone) {
         setSetupComplete();
         setTimeout(() => window.location.reload(), 3000);
       }
@@ -216,6 +224,15 @@ export function OnboardingWizard() {
                 presetsError={presetsError}
                 onRetryPresets={loadPresets}
                 onSubmit={submitIfReady}
+                tokenField={
+                  setupTokenRequired && (
+                    <SetupTokenField
+                      value={state.setupToken}
+                      onChange={(setupToken) => update({ setupToken })}
+                      onSubmit={submitIfReady}
+                    />
+                  )
+                }
               />
             )}
 
@@ -413,6 +430,41 @@ function RedirectUriDisplay({ provider }: { provider: string }) {
   );
 }
 
+/** Shown when the server sets SETUP_TOKEN, so only its operator can finish setup. */
+function SetupTokenField({
+  value,
+  onChange,
+  onSubmit,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  onSubmit: () => void;
+}) {
+  const id = useId();
+  return (
+    <form
+      className="space-y-2 text-left"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit();
+      }}
+    >
+      <Label htmlFor={id}>Setup token</Label>
+      <Input
+        id={id}
+        type="password"
+        autoComplete="off"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-describedby={`${id}-hint`}
+      />
+      <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+        The value of SETUP_TOKEN on the server.
+      </p>
+    </form>
+  );
+}
+
 function ConfigStep({
   state,
   onChange,
@@ -422,6 +474,7 @@ function ConfigStep({
   presetsError = "",
   onRetryPresets,
   onSubmit,
+  tokenField,
 }: {
   state: WizardState;
   onChange: (partial: Partial<WizardState>) => void;
@@ -431,6 +484,8 @@ function ConfigStep({
   presetsError?: string;
   onRetryPresets?: () => void;
   onSubmit: () => void;
+  /** The setup token field, shown under the step's heading when the server requires it. */
+  tokenField?: React.ReactNode;
 }) {
   // Per-instance ids: Radix's Label makes no implicit association, so a Label
   // without htmlFor focuses nothing on click and its field announces unlabelled.
@@ -463,6 +518,8 @@ function ConfigStep({
           No password needed. A default account will be created for you.
           You can add authentication later in settings, including OAuth/SSO.
         </p>
+        {tokenField}
+        {error && <p role="alert" className="text-sm text-danger text-center">{error}</p>}
       </div>
     );
   }
@@ -476,6 +533,7 @@ function ConfigStep({
             The first person to sign in will become the admin
           </p>
         </div>
+        {tokenField}
 
         <form onSubmit={handleFormSubmit} className="space-y-3">
           {presetsLoading ? (
@@ -598,6 +656,7 @@ function ConfigStep({
             : "This password protects access to your instance"}
         </p>
       </div>
+      {tokenField}
 
       <form onSubmit={handleFormSubmit} className="space-y-3">
         {needsUsername && (

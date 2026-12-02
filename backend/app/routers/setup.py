@@ -1,7 +1,10 @@
+import secrets
+
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database import get_db
 from app.rate_limit import limiter
 from app.schemas.setup import SetupStatusResponse, SetupCompleteRequest, SetupCompleteResponse
@@ -16,6 +19,7 @@ def get_setup_status(db: Session = Depends(get_db)):
     return SetupStatusResponse(
         setup_complete=is_setup_complete(db),
         has_existing_data=has_existing_data(db),
+        setup_token_required=bool(settings.setup_token),
     )
 
 
@@ -24,6 +28,10 @@ def get_setup_status(db: Session = Depends(get_db)):
 def complete_setup_endpoint(request: Request, response: Response, data: SetupCompleteRequest, db: Session = Depends(get_db)):
     if is_setup_complete(db):
         raise HTTPException(status_code=400, detail="Setup already completed")
+    if settings.setup_token and not secrets.compare_digest(
+        (data.setup_token or "").encode(), settings.setup_token.encode()
+    ):
+        raise HTTPException(status_code=403, detail="Setup token is wrong")
     try:
         user, token = complete_setup(db, data)
     except IntegrityError:
