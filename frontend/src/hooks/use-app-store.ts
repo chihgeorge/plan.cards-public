@@ -21,6 +21,7 @@ interface AppState {
   // Setup & auth
   setupComplete: boolean | null; // null = loading
   hasExistingData: boolean;
+  setupTokenRequired: boolean;
   authMode: AuthMode | null;
   registrationEnabled: boolean;
   /** false when the server has card details turned off (CARD_VAULT_ENABLED). */
@@ -121,6 +122,7 @@ function applyDarkMode(dark: boolean) {
 export const useAppStore = create<AppState>((set, get) => ({
   setupComplete: null,
   hasExistingData: false,
+  setupTokenRequired: false,
   authMode: null,
   registrationEnabled: false,
   cardVaultEnabled: true,
@@ -140,7 +142,11 @@ export const useAppStore = create<AppState>((set, get) => ({
   checkSetup: async () => {
     try {
       const status = await getSetupStatus();
-      set({ setupComplete: status.setup_complete, hasExistingData: status.has_existing_data });
+      set({
+        setupComplete: status.setup_complete,
+        hasExistingData: status.has_existing_data,
+        setupTokenRequired: !!status.setup_token_required,
+      });
     } catch {
       // If setup endpoint fails, assume setup is complete (backward compat)
       set({ setupComplete: true });

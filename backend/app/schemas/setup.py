@@ -8,6 +8,7 @@ AuthMode = Literal["open", "single_password", "multi_user", "multi_user_oauth"]
 class SetupStatusResponse(BaseModel):
     setup_complete: bool
     has_existing_data: bool
+    setup_token_required: bool = False
 
 
 class SetupCompleteRequest(BaseModel):
@@ -21,6 +22,8 @@ class SetupCompleteRequest(BaseModel):
     oauth_provider_name: str | None = Field(default=None, max_length=50)
     oauth_client_id: str | None = Field(default=None, min_length=1)
     oauth_client_secret: str | None = Field(default=None, min_length=1)
+    # Must equal SETUP_TOKEN when the server sets one.
+    setup_token: str | None = Field(default=None, max_length=512)
 
 
 class SetupCompleteResponse(BaseModel):

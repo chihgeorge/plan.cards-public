@@ -31,10 +31,11 @@ interface WizardState {
   oauthPreset: string;
   oauthClientId: string;
   oauthClientSecret: string;
+  setupToken: string;
 }
 
 export function OnboardingWizard() {
-  const { hasExistingData, setSetupComplete } = useAppStore();
+  const { hasExistingData, setupTokenRequired, setSetupComplete } = useAppStore();
   const [step, setStep] = useState(0);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -49,6 +50,7 @@ export function OnboardingWizard() {
     oauthPreset: "",
     oauthClientId: "",
     oauthClientSecret: "",
+    setupToken: "",
   });
   const [oauthPresets, setOauthPresets] = useState<OAuthPreset[]>([]);
   const [presetsLoading, setPresetsLoading] = useState(false);
@@ -101,6 +103,7 @@ export function OnboardingWizard() {
   };
 
   const validateConfig = () => {
+    if (setupTokenRequired && !state.setupToken) return false;
     if (state.authMode === "open") return true;
     if (state.authMode === "single_password") {
       return state.adminPassword.length >= MIN_PASSWORD_LENGTH && state.adminPassword === state.confirmPassword;
@@ -151,6 +154,7 @@ export function OnboardingWizard() {
           oauth_client_id: state.oauthClientId,
           oauth_client_secret: state.oauthClientSecret,
           registration_enabled: state.registrationEnabled,
+          setup_token: state.setupToken || undefined,
         });
 
         // Redirect to OAuth — no token needed (multi_user_oauth mode allows anyone)
@@ -173,6 +177,7 @@ export function OnboardingWizard() {
           admin_password: state.authMode !== "open" ? state.adminPassword : undefined,
           admin_email: state.adminEmail || undefined,
           registration_enabled: state.registrationEnabled,
+          setup_token: state.setupToken || undefined,
         });
         setSetupComplete();
         window.location.reload();
@@ -206,6 +211,13 @@ export function OnboardingWizard() {
             {step === 0 && <WelcomeStep hasExistingData={hasExistingData} />}
             {step === 1 && <HostingStep value={state.hostingMode} onChange={(m) => update({ hostingMode: m, authMode: null })} />}
             {step === 2 && <AuthModeStep hostingMode={state.hostingMode!} value={state.authMode} onChange={(m) => update({ authMode: m })} />}
+            {step === 3 && setupTokenRequired && (
+              <SetupTokenField
+                value={state.setupToken}
+                onChange={(setupToken) => update({ setupToken })}
+                onSubmit={submitIfReady}
+              />
+            )}
             {step === 3 && (
               <ConfigStep
                 state={state}
@@ -413,6 +425,41 @@ function RedirectUriDisplay({ provider }: { provider: string }) {
   );
 }
 
+/** Shown when the server sets SETUP_TOKEN, so only its operator can finish setup. */
+function SetupTokenField({
+  value,
+  onChange,
+  onSubmit,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  onSubmit: () => void;
+}) {
+  const id = useId();
+  return (
+    <form
+      className="space-y-2 mb-6"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSubmit();
+      }}
+    >
+      <Label htmlFor={id}>Setup token</Label>
+      <Input
+        id={id}
+        type="password"
+        autoComplete="off"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-describedby={`${id}-hint`}
+      />
+      <p id={`${id}-hint`} className="text-xs text-muted-foreground">
+        The value of SETUP_TOKEN on the server.
+      </p>
+    </form>
+  );
+}
+
 function ConfigStep({
   state,
   onChange,
@@ -463,6 +510,7 @@ function ConfigStep({
           No password needed. A default account will be created for you.
           You can add authentication later in settings, including OAuth/SSO.
         </p>
+        {error && <p role="alert" className="text-sm text-danger text-center">{error}</p>}
       </div>
     );
   }

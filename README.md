@@ -130,11 +130,12 @@ Know the trade-offs before you invite anyone:
 ### First deploy
 
 1. **Database**: create a Postgres database and copy its connection string (on Neon, the *pooled* one). It starts with `postgresql://`.
-2. **Make three secrets** on your own computer and keep them in a password manager:
+2. **Make four secrets** on your own computer and keep them in a password manager:
    ```bash
    openssl rand -base64 32                                  # SECRET_KEY
    python3 -c "import base64,os;print(base64.urlsafe_b64encode(os.urandom(32)).decode())"   # ENCRYPTION_KEY
    openssl rand -hex 32                                     # PROXY_SECRET
+   openssl rand -hex 16                                     # SETUP_TOKEN
    ```
    Losing `ENCRYPTION_KEY` makes the stored Google client secret unreadable; you would have to enter it again.
 3. **Backend on Vercel**: import the repository as a new project with **Root Directory** `backend`. Leave "Include files outside the root directory" on (the build copies `card_templates/` in). Add these environment variables for **Production** only, then deploy:
@@ -148,6 +149,7 @@ Know the trade-offs before you invite anyone:
    | `CARD_TEMPLATES_DIR` | `card_templates` |
    | `CARD_VAULT_ENABLED` | `false` |
    | `OWNER_EMAIL` | your own Google address; in **Multi-User with OAuth** mode the first account, the admin, must sign in with this Google-verified email |
+   | `SETUP_TOKEN` | from step 2; the setup wizard asks for it, so nobody else can configure the new instance |
    | `TEMPLATE_RELOAD_INTERVAL` | `0` |
 
 4. **Check it.** With the backend's Vercel address, the first command must print `404`, the second `{"status":"ok"}`:
@@ -157,7 +159,7 @@ Know the trade-offs before you invite anyone:
    ```
 5. **Frontend on Vercel**: import the repository again as a second project with **Root Directory** `frontend`. Add `BACKEND_URL` = the backend address from step 4 and `BACKEND_PROXY_SECRET` = `PROXY_SECRET`, both for **Production** only. Deploy.
 6. **Google sign-in**: in the [Google Cloud console](https://console.cloud.google.com/apis/credentials) create an OAuth client of type *Web application* with the redirect URI `https://<frontend>.vercel.app/auth/callback?provider=google`. Keep the client ID and secret for the next step.
-7. **Run the setup wizard right away.** Open the frontend address, choose **Multi-User with OAuth**, pick Google and enter the client ID and secret (the wizard shows the same redirect URI). Until the wizard is finished, whoever opens the address first can configure the instance, so do not leave it waiting. Then sign in with Google yourself: the first account is the admin. `OWNER_EMAIL` reserves that account for you only once the wizard is finished, and only in **Multi-User with OAuth** mode; the other modes ignore it. It needs a provider that returns a verified email, which Google does. If the value is mistyped, every first sign-in is refused with "Registration is disabled" until you correct the variable.
+7. **Run the setup wizard.** Open the frontend address, choose **Multi-User with OAuth**, enter `SETUP_TOKEN`, pick Google and enter the client ID and secret (the wizard shows the same redirect URI). Without `SETUP_TOKEN`, whoever opens the address first can configure the instance. Then sign in with Google yourself: the first account is the admin. `OWNER_EMAIL` reserves that account for you, only in **Multi-User with OAuth** mode; the other modes ignore it. It needs a provider that returns a verified email, which Google does. If the value is mistyped, every first sign-in is refused with "Registration is disabled" until you correct the variable.
 8. **Close the door.** In the admin panel turn **User Registration** off, then list your guests under **Invited emails**, one address per line. Only those Google accounts can join.
 
 Vercel redeploys both projects on every push to `main`. A new database gets its tables on the first start; later schema changes are applied on start too.

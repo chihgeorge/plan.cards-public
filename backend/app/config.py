@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     # OAuth mode: when set, the first account (which becomes the admin) must be
     # this provider-verified email. Unset, whoever signs in first is the admin.
     owner_email: str = ""
+    # When set, the setup wizard only completes for someone who types this
+    # value. Without it, whoever opens a new instance first can configure it.
+    setup_token: str = ""
     access_token_expire_minutes: int = 1440  # 24 hours
     # Empty by default: the frontend proxies /api/* same-origin, so the browser
     # never issues a cross-origin request and no CORS headers are needed. The

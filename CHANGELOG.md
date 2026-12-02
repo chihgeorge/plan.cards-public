@@ -5,6 +5,11 @@ All notable changes to this fork are recorded here. Versions use four parts,
 `/ship` bumps the version and moves the `## [Unreleased]` notes under the new
 heading.
 
+## [Unreleased]
+
+### Added
+- A setting that locks the setup wizard (`SETUP_TOKEN`). When it is set, the wizard asks for the value, and nobody who does not know it can configure a new instance before you do.
+
 ## [1.3.0.0] - 2026-11-16
 
 ### Added

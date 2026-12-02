@@ -2475,3 +2475,24 @@ def test_owner_email_reserves_the_first_admin(db_session, monkeypatch):
 
 def test_without_owner_email_the_first_sign_in_is_still_the_admin(db_session):
     assert _oauth_login(db_session, "first", "first@example.com").role == "admin"
+
+
+# Value: protects=with SETUP_TOKEN set, only someone who knows it can run the setup wizard on a new instance; fails_when=the token check is dropped or compares wrongly, so the first visitor configures the instance; why_new=setup tests never set a token; seam=none; no_claim=the wizard UI field
+def test_setup_token_gates_the_wizard(client, monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "setup_token", "s3cret-token")
+    assert client.get("/api/setup/status").json()["setup_token_required"] is True
+
+    for body in ({"auth_mode": "open"}, {"auth_mode": "open", "setup_token": "wrong"}):
+        r = client.post("/api/setup/complete", json=body)
+        assert r.status_code == 403
+    assert client.get("/api/setup/status").json()["setup_complete"] is False
+
+    r = client.post("/api/setup/complete", json={"auth_mode": "open", "setup_token": "s3cret-token"})
+    assert r.status_code == 200
+
+
+def test_without_setup_token_the_wizard_stays_open(client):
+    assert client.get("/api/setup/status").json()["setup_token_required"] is False
+    assert client.post("/api/setup/complete", json={"auth_mode": "open"}).status_code == 200
