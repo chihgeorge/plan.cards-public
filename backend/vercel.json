@@ -3,7 +3,7 @@
   "buildCommand": "cp -r ../card_templates ./card_templates",
   "functions": {
     "app/main.py": {
-      "excludeFiles": "{tests/**,venv/**,*.db,*.db-*}"
+      "excludeFiles": "{tests/**,venv/**,*.db,*.db-*,card_templates/**/forum_img_*}"
     }
   }
 }

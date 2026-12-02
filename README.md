@@ -126,6 +126,7 @@ Know the trade-offs before you invite anyone:
 - The first request after a quiet period takes a few seconds while the function and the database wake up.
 - The admin panel's **Backup** button is SQLite-only. Use your database provider's backups.
 - Login rate limits are counted per running function, so they are looser than on a single server.
+- The spare card images named `forum_img_*` are left out of the backend function to stay under Vercel's 225 MB function limit, so they are not offered as alternate card art.
 
 ### First deploy
 
