@@ -5,10 +5,11 @@ All notable changes to this fork are recorded here. Versions use four parts,
 `/ship` bumps the version and moves the `## [Unreleased]` notes under the new
 heading.
 
-## [Unreleased]
+## [1.4.0.0] - 2026-12-02
 
 ### Added
 - A setting that locks the setup wizard (`SETUP_TOKEN`). When it is set, the wizard asks for the value, and nobody who does not know it can configure a new instance before you do.
+- Docker Compose and the cloud VM stack pass `SETUP_TOKEN` to the backend, and both deploy guides in the README now set it before the first visit.
 
 ## [1.3.0.0] - 2026-11-16
 
