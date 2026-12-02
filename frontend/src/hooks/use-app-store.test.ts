@@ -2,7 +2,8 @@
 import { beforeEach, expect, test, vi } from "vitest";
 
 const getAuthMode = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/api", async (original) => ({ ...(await original<typeof import("@/lib/api")>()), getAuthMode }));
+const getSetupStatus = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/api", async (original) => ({ ...(await original<typeof import("@/lib/api")>()), getAuthMode, getSetupStatus }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }));
 
 import { useAppStore } from "./use-app-store";
@@ -22,4 +23,15 @@ test("cardVaultEnabled is true when the field is absent", async () => {
   getAuthMode.mockResolvedValue(mode);
   await useAppStore.getState().fetchAuthMode();
   expect(useAppStore.getState().cardVaultEnabled).toBe(true);
+});
+
+// Value: protects=checkSetup sets setupTokenRequired from GET /api/setup/status, false when the field is absent; fails_when=the store stops copying setup_token_required, so the wizard never shows the token field and every submit gets 403; why_new=only the vault flag was tested here; seam=none; no_claim=the backend status value (api mocked)
+test.each([
+  [{ setup_token_required: true }, true],
+  [{}, false],
+])("checkSetup: setupTokenRequired from %j", async (extra, expected) => {
+  useAppStore.setState({ setupTokenRequired: !expected });
+  getSetupStatus.mockResolvedValue({ setup_complete: false, has_existing_data: false, ...extra });
+  await useAppStore.getState().checkSetup();
+  expect(useAppStore.getState().setupTokenRequired).toBe(expected);
 });
