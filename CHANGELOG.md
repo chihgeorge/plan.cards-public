@@ -5,6 +5,22 @@ All notable changes to this fork are recorded here. Versions use four parts,
 `/ship` bumps the version and moves the `## [Unreleased]` notes under the new
 heading.
 
+## [1.6.0.0] - 2026-12-03
+
+### Added
+- The backend can connect a bank through Plaid and turn its credit card accounts into cards. An admin connects a bank for one of their profiles. The server then lists that bank's credit cards and suggests either a matching card you already have (same last digits) or a card template. Each account can be created as a new card or linked to an existing one. There is no page for this in the app yet; it is the groundwork for automatic bank sync.
+- Bank sync is off unless the server has Plaid keys (`PLAID_CLIENT_ID`, `PLAID_SECRET`, `PLAID_ENV`). It is always off in open mode, and only admins can use it. `GET /api/auth/mode` reports whether it is on.
+- The bank's access token is stored encrypted with the server's encryption key and is never sent back in any response or included in the JSON export.
+- A card imported from a business card template is saved as a business card, so it does not count toward Chase 5/24.
+
+### Changed
+- Deleting a card also removes its bank link, so that bank account can be imported again. Restoring the card does not bring the link back.
+
+### Known limits
+- Do not turn on production Plaid keys yet. Disconnecting a bank, deleting a profile or user, and some failed connection attempts do not tell Plaid to remove the connection, and Plaid keeps billing for it. Two connection attempts for the same bank at the same moment can also end in a server error.
+- No transactions are pulled yet, so annual fees and credits are not filled in from the bank.
+- Connecting has only been tested against a simulated Plaid, not Plaid's sandbox.
+
 ## [1.5.0.0] - 2026-12-02
 
 ### Changed

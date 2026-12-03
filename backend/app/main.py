@@ -22,7 +22,7 @@ from sqlalchemy import inspect, text
 from app.config import settings
 from app.rate_limit import limiter
 from app.database import IS_SQLITE, Base, engine, SessionLocal
-from app.routers import auth, profiles, cards, card_secrets, events, templates, benefits, bonuses, bonus_categories, settings as settings_router, setup, users, admin, oauth, alerts, bank_accounts
+from app.routers import auth, profiles, cards, card_secrets, events, templates, benefits, bonuses, bonus_categories, settings as settings_router, setup, users, admin, oauth, alerts, bank_accounts, plaid
 from app.services.bootstrap_token import log_bootstrap_token
 from app.services.setup_service import get_system_config
 from app.services.template_loader import invalidate_fingerprint, load_templates, reload_if_changed
@@ -421,6 +421,7 @@ app.include_router(admin.router)
 app.include_router(oauth.router)
 app.include_router(alerts.router)
 app.include_router(bank_accounts.router)
+app.include_router(plaid.router)
 
 
 @app.middleware("http")

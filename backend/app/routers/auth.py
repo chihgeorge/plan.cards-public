@@ -30,6 +30,7 @@ from app.services.auth_service import (
 )
 from app.rate_limit import limiter, login_throttle
 from app.services.bootstrap_token import BOOTSTRAP_TOKEN_HEADER, token_matches
+from app.services.plaid_service import plaid_enabled
 from app.services.setup_service import get_system_config
 
 # A real bcrypt hash used only to burn the same CPU time on a username miss as
@@ -173,6 +174,7 @@ def get_auth_mode(db: Session = Depends(get_db)):
         registration_enabled=registration_enabled,
         oauth_providers=oauth_providers,
         card_vault_enabled=settings.card_vault_enabled,
+        plaid_enabled=plaid_enabled(auth_mode),
     )
 
 

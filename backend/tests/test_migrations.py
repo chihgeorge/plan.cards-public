@@ -333,6 +333,157 @@ def test_benefit_cents_migration_on_postgres():
             trans.rollback()
 
 
+PLAID_SEED = """
+db.execute(text(
+    "INSERT INTO card_benefits (card_id, benefit_name, benefit_amount, frequency, "
+    "reset_type, from_template, retired, user_modified, amount_used, benefit_type, created_at) "
+    "VALUES (1, 'Uber', 1500, 'monthly', 'calendar', 0, 0, 0, 0, 'credit', '2024-01-01 00:00:00')"
+))
+db.execute(text(
+    "INSERT INTO plaid_items (user_id, profile_id, item_id, access_token_enc, status, created_at) "
+    "VALUES (1, 1, 'item-1', :tok, 'ok', '2024-01-01 00:00:00')"
+), {"tok": b"ciphertext"})
+db.execute(text(
+    "INSERT INTO plaid_transactions (plaid_item_id, transaction_id, card_id, kind, name, amount, "
+    "posted_date, applied_benefit_id, applied_amount, event_id, created_at) "
+    "VALUES (1, 'tx-1', 1, 'credit', 'uber', 1500, '2024-02-01', 1, 1500, 1, '2024-02-02 00:00:00')"
+))
+db.execute(text(
+    "INSERT INTO plaid_credit_rules (card_id, benefit_id, pattern, created_at) "
+    "VALUES (1, 1, 'uber', '2024-02-02 00:00:00')"
+))
+db.commit()
+"""
+
+
+# Value: protects=the Plaid migration adds its column to `cards` without the SQLite batch
+# rebuild that cascade-deletes child rows, and downgrade removes everything it added;
+# fails_when=the column is added with batch_alter_table, or downgrade leaves a table behind;
+# why_new=first migration since b62f8a03d1e5 to touch the cards table; seam=none
+def test_plaid_migration_round_trip_keeps_card_data(db_path):
+    out = _run(
+        """
+        from alembic import command
+        from sqlalchemy import inspect
+        from app.main import _get_alembic_config
+        cfg = _get_alembic_config()
+        command.upgrade(cfg, "a4c9e2b7d153")
+        """,
+        CONNECT,
+        SEED,
+        """
+        db.close()
+        command.upgrade(cfg, "b7e4f1c9a2d8")
+        db = SessionLocal()
+        count = "SELECT (SELECT count(*) FROM cards), (SELECT count(*) FROM card_events)"
+        print("up=%s" % (db.execute(text(count)).one(),))
+        print("link=%s" % db.execute(text("SELECT plaid_account_id FROM cards")).scalar())
+        db.close()
+        command.downgrade(cfg, "a4c9e2b7d153")
+        db = SessionLocal()
+        print("down=%s" % (db.execute(text(count)).one(),))
+        insp = inspect(db.get_bind())
+        print("tables=%s" % sorted(t for t in insp.get_table_names() if t.startswith("plaid")))
+        print("column=%s" % ("plaid_account_id" in [c["name"] for c in insp.get_columns("cards")]))
+        """,
+        db_path=db_path,
+    )
+    assert "up=(1, 1)" in out, out
+    assert "link=None" in out, out
+    assert "down=(1, 1)" in out, out
+    assert "tables=[]" in out, out
+    assert "column=False" in out, out
+
+
+# Value: protects=the database itself enforces the design's delete rules (D4 unique link,
+# D6 event SET NULL, D8 rule cascade, ledger SET NULL on benefit, item cascade on profile);
+# fails_when=an ondelete clause or the unique index is missing from the migration;
+# why_new=new tables; seam=none
+def test_plaid_tables_enforce_unique_link_and_delete_rules(db_path):
+    out = _run(
+        MIGRATE,
+        CONNECT,
+        SEED,
+        PLAID_SEED,
+        """
+        from sqlalchemy.exc import IntegrityError
+        db.execute(text(
+            "INSERT INTO cards (profile_id, card_name, issuer, card_type, status, "
+            "annual_fee_user_modified, spend_reminder_enabled, signup_bonus_earned, created_at, updated_at) "
+            "VALUES (1, 'Second', 'Amex', 'personal', 'active', 0, 0, 0, "
+            "'2024-01-01 00:00:00', '2024-01-01 00:00:00')"
+        ))
+        db.commit()
+        print("nulls_ok=%s" % db.execute(text("SELECT count(*) FROM cards WHERE plaid_account_id IS NULL")).scalar())
+        try:
+            db.execute(text("UPDATE cards SET plaid_account_id = 'acct-1'"))
+            db.commit()
+            print("dup=allowed")
+        except IntegrityError:
+            db.rollback()
+            print("dup=rejected")
+
+        tx = "SELECT applied_benefit_id, event_id FROM plaid_transactions"
+        db.execute(text("DELETE FROM card_events WHERE id = 1"))
+        db.execute(text("DELETE FROM card_benefits WHERE id = 1"))
+        db.commit()
+        print("tx=%s" % (db.execute(text(tx)).one(),))
+        print("rules=%s" % db.execute(text("SELECT count(*) FROM plaid_credit_rules")).scalar())
+        db.execute(text("DELETE FROM profiles WHERE id = 1"))
+        db.commit()
+        left = "SELECT (SELECT count(*) FROM plaid_items), (SELECT count(*) FROM plaid_transactions)"
+        print("after_profile=%s" % (db.execute(text(left)).one(),))
+        """,
+        db_path=db_path,
+    )
+    assert "nulls_ok=2" in out, out
+    assert "dup=rejected" in out, out
+    assert "tx=(None, None)" in out, out
+    assert "rules=0" in out, out
+    assert "after_profile=(0, 0)" in out, out
+
+
+# Value: protects=the Plaid migration's DDL runs on Postgres, where hosted databases apply
+# it on cold start; fails_when=a statement is SQLite-only or downgrade misses an object;
+# why_new=the subprocess harness above is SQLite-only; seam=none; no_claim=alembic
+# env/stamping on Postgres (runs the revision's downgrade then upgrade inside a
+# rolled-back transaction on the model-built test database)
+def test_plaid_migration_on_postgres():
+    import importlib.util
+
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from sqlalchemy import inspect
+
+    from tests.conftest import engine
+
+    if engine.dialect.name != "postgresql":
+        pytest.skip("needs TEST_DATABASE_URL pointing at Postgres")
+    path = os.path.join(BACKEND_DIR, "alembic", "versions", "b7e4f1c9a2d8_add_plaid_tables.py")
+    spec = importlib.util.spec_from_file_location("plaid_migration", path)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+
+    def plaid_objects(conn):
+        insp = inspect(conn)
+        tables = sorted(t for t in insp.get_table_names() if t.startswith("plaid"))
+        indexes = {i["name"]: i["unique"] for i in insp.get_indexes("cards")}
+        return tables, indexes.get("ix_cards_plaid_account_id")
+
+    with engine.connect() as conn:
+        trans = conn.begin()
+        try:
+            with Operations.context(MigrationContext.configure(conn)):
+                migration.downgrade()
+                assert plaid_objects(conn) == ([], None)
+                migration.upgrade()
+                assert plaid_objects(conn) == (
+                    ["plaid_credit_rules", "plaid_items", "plaid_transactions"], True,
+                )
+        finally:
+            trans.rollback()
+
+
 # ── Pre-Alembic (legacy) databases ─────────────────────────────────────────
 
 
