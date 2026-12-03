@@ -239,7 +239,9 @@ def _backfill_af_events(
     return anniversary
 
 
-def create_card(db: Session, data: CardCreate, user_id: int | None = None) -> Card:
+def create_card(
+    db: Session, data: CardCreate, user_id: int | None = None, plaid_account_id: str | None = None
+) -> Card:
     # Resolve template version_id if creating from template
     template_version_id = None
     use_old_version = False
@@ -265,6 +267,8 @@ def create_card(db: Session, data: CardCreate, user_id: int | None = None) -> Ca
         template_version_pinned=use_old_version,
         card_image=data.card_image,
         card_name=data.card_name,
+        # Set before the first flush, so a link conflict fails before anything commits.
+        plaid_account_id=plaid_account_id,
         last_digits=data.last_digits,
         issuer=data.issuer,
         network=data.network,

@@ -15,6 +15,11 @@ class Settings(BaseSettings):
     # false on an instance other people use: nobody's card numbers are stored,
     # and the Card details pages disappear.
     card_vault_enabled: bool = True
+    # Plaid bank sync. Off unless all three are set (PLAID_ENV: sandbox or
+    # production), and always off in open auth mode. See services/plaid_service.py.
+    plaid_client_id: str = ""
+    plaid_secret: str = ""
+    plaid_env: str = ""
     # OAuth mode: when set, the first account (which becomes the admin) must be
     # this provider-verified email. Unset, whoever signs in first is the admin.
     owner_email: str = ""
