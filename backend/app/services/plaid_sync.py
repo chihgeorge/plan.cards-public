@@ -174,7 +174,9 @@ def _add(db: Session, item: PlaidItem, card: Card, txn: dict, today: date) -> Pl
     if cents == 0 or _is_payment(txn, name):
         return None  # card payments never reach the review list (D3, D15)
     db.add(row)
-    benefit = _match_benefit(db, card, name)
+    # Only a statement credit applies on its own; a plain merchant refund that
+    # happens to match a rule still goes to the owner.
+    benefit = _match_benefit(db, card, name) if "credit" in name else None
     if benefit is None:
         row.kind = "review"
     else:

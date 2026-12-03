@@ -190,7 +190,7 @@ The JSON import/export in the profile menu is a separate, portable per-profile f
 
 ## Bank sync (optional)
 
-An admin can connect a bank through [Plaid](https://plaid.com) and link its credit card accounts to cards. Once a day the server reads new transactions on linked cards: a posted annual fee replaces the estimated fee event and sets the next fee date, and statement credits fill in benefit usage. A credit it can't match goes to **Review bank credits** on the summary page; assigning it once teaches the sync that statement name. Card payments are ignored.
+An admin can connect a bank through [Plaid](https://plaid.com) and link its credit card accounts to cards. Once a day the server reads new transactions on linked cards: a posted annual fee replaces the estimated fee event and sets the next fee date, and statement credits fill in benefit usage. A credit it can't match goes to **Review bank credits** on the summary page; assigning it once teaches the sync that statement name. Only lines that say "credit" are applied on their own, so a plain merchant refund always comes to the review list. Card payments are ignored.
 
 1. Get keys at [dashboard.plaid.com](https://dashboard.plaid.com) and set `PLAID_CLIENT_ID`, `PLAID_SECRET` and `PLAID_ENV` (`sandbox` to try it, `production` for real banks) on the backend. Bank sync stays off in open auth mode.
 2. Run the daily sync:

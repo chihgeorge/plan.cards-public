@@ -311,7 +311,7 @@ def test_template_pattern_applies_without_review(client, auth_headers, plaid, li
     card = db_session.get(Card, linked["card_id"])
     card.template_id = "test/card"
     db_session.commit()
-    _sync(client, plaid, {"added": [_txn("t1", -10.0, "GRUBHUB 77A")]})
+    _sync(client, plaid, {"added": [_txn("t1", -10.0, "GRUBHUB CREDIT 77A")]})
     assert _review(client, auth_headers) == []
     assert _used(db_session, linked["benefit_id"]) == 1000
 
@@ -405,7 +405,7 @@ def test_template_patterns_are_normalized_and_empty_ones_ignored(
     monkeypatch.setattr(plaid_sync, "get_template", lambda tid: tmpl if tid == "test/card" else None)
     db_session.get(Card, linked["card_id"]).template_id = "test/card"
     db_session.commit()
-    _sync(client, plaid, {"added": [_txn("t1", -10.0, "UBER EATS 1X2"), _txn("t2", -3.0, "STORE REFUND")]})
+    _sync(client, plaid, {"added": [_txn("t1", -10.0, "UBER EATS CREDIT 1X2"), _txn("t2", -3.0, "STORE REFUND")]})
     assert [r["amount"] for r in _review(client, auth_headers)] == [300]
     assert _used(db_session, linked["benefit_id"]) == 1000
 
@@ -417,3 +417,14 @@ def test_fee_is_found_by_the_statement_line_not_merchant_name(client, auth_heade
     db_session.expire_all()
     row = db_session.query(PlaidTransaction).filter_by(transaction_id="f1").one()
     assert row.kind == "annual_fee"
+
+
+# Value: protects=a plain merchant refund that matches a learned rule goes to review instead of eating the benefit; fails_when=rule matching runs on names without 'credit'; why_new=owner choice on outside-voice p2#4.1; seam=none; no_claim=issuers whose statement credits lack the word 'credit'
+def test_refund_matching_a_rule_without_credit_goes_to_review(client, auth_headers, plaid, linked, db_session):
+    _sync(client, plaid, {"added": [_txn("t1", -10.0, "GRUBHUB 8XK2")]})
+    [row] = _review(client, auth_headers)
+    assert client.post(f"/api/plaid/review/{row['id']}/assign", headers=auth_headers,
+                       json={"benefit_id": linked["benefit_id"]}).status_code == 204
+    _sync(client, plaid, {"added": [_txn("t2", -4.0, "GRUBHUB 9QQ1", day="2026-11-12")]})
+    assert [r["amount"] for r in _review(client, auth_headers)] == [400]
+    assert _used(db_session, linked["benefit_id"]) == 1000
