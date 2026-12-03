@@ -13,7 +13,8 @@ heading.
 - The JSON export still writes benefit amounts in dollars (now with cents, such as `7.5`), and exports from older versions still import unless an amount is above $999,999.99.
 
 ### Known limits
-- Deploy the frontend and the backend together, then reload any open tabs. A tab still running the old page sends whole dollars, which the new backend saves as cents.
+- Update the backend first and do not edit benefit amounts until both halves run 1.5.0.0. A new frontend talking to an old backend saves amounts 100 times too large, and the upgrade then multiplies them again. The README's update steps say how.
+- Reload any open tabs after the upgrade. A tab still running the old page sends whole dollars, which the new backend saves as cents.
 - An import file that you edited by hand with more than two decimal places is rounded to the nearest cent.
 - Exports that contain cents cannot be imported into older versions of the app.
 
