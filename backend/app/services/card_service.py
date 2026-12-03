@@ -240,7 +240,11 @@ def _backfill_af_events(
 
 
 def create_card(
-    db: Session, data: CardCreate, user_id: int | None = None, plaid_account_id: str | None = None
+    db: Session,
+    data: CardCreate,
+    user_id: int | None = None,
+    plaid_account_id: str | None = None,
+    commit: bool = True,
 ) -> Card:
     # Resolve template version_id if creating from template
     template_version_id = None
@@ -267,7 +271,6 @@ def create_card(
         template_version_pinned=use_old_version,
         card_image=data.card_image,
         card_name=data.card_name,
-        # Set before the first flush, so a link conflict fails before anything commits.
         plaid_account_id=plaid_account_id,
         last_digits=data.last_digits,
         issuer=data.issuer,
@@ -339,6 +342,9 @@ def create_card(
                 description=f"Closed {card.card_name}",
             ))
 
+    if not commit:  # caller commits a batch as one transaction
+        db.flush()
+        return card
     db.commit()
     db.refresh(card)
     return card

@@ -139,7 +139,7 @@ def import_accounts(
     if len(set(ids)) != len(ids):
         raise HTTPException(status_code=400, detail="Each account can appear only once")
 
-    # Validate every row before writing anything; create_card commits per card.
+    # Validate every row before writing anything.
     planned: list[tuple[str, Card | CardCreate]] = []
     for row in data.accounts:
         acc = accounts.get(row.account_id)
@@ -167,6 +167,8 @@ def import_accounts(
                 card_name=(tmpl.name if tmpl else acc["name"])[:200],
                 issuer=(tmpl.issuer if tmpl else item.institution_name or "Unknown")[:100],
                 network=tmpl.network if tmpl else None,
+                # Same rule as the Add Card dialog; 5/24 counts only personal cards.
+                card_type="business" if tmpl and "business" in (tmpl.tags or []) else "personal",
                 annual_fee=tmpl.annual_fee if tmpl else None,
                 last_digits=acc["mask"] if acc["mask"] and acc["mask"].isdigit() and 4 <= len(acc["mask"]) <= 5 else None,
                 credit_limit=acc["credit_limit"],
@@ -179,18 +181,19 @@ def import_accounts(
     if len(set(c.id for c in linked_cards)) != len(linked_cards):
         raise HTTPException(status_code=400, detail="Each card can be linked to only one account")
 
-    results = []
-    for account_id, target in planned:
-        try:
+    # One transaction: a conflict on any row rolls back every card and link.
+    cards = []
+    try:
+        for account_id, target in planned:
             if isinstance(target, Card):
-                card = target
-                card.plaid_account_id = account_id
-                db.commit()
+                target.plaid_account_id = account_id
+                db.flush()
+                cards.append((account_id, target))
             else:
-                # The link goes in with the card, so a conflict leaves no card behind.
-                card = create_card(db, target, user_id=user.id, plaid_account_id=account_id)
-        except IntegrityError:
-            db.rollback()
-            raise HTTPException(status_code=409, detail=f"Account {account_id} is already linked") from None
-        results.append(ImportResultRow(account_id=account_id, card_id=card.id))
-    return results
+                cards.append((account_id, create_card(
+                    db, target, user_id=user.id, plaid_account_id=account_id, commit=False)))
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="One of these accounts is already linked") from None
+    return [ImportResultRow(account_id=account_id, card_id=card.id) for account_id, card in cards]

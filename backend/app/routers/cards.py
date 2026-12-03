@@ -107,6 +107,7 @@ def update_card_endpoint(request: Request, card_id: int, data: CardUpdate, user:
 def delete_card(request: Request, card_id: int, user: User = Depends(require_auth), db: Session = Depends(get_db)):
     card = _verify_card_ownership(db, user, card_id)
     card.deleted_at = datetime.now(timezone.utc)
+    card.plaid_account_id = None  # frees the bank account for re-import (design D4)
     db.commit()
 
 
