@@ -5,6 +5,18 @@ All notable changes to this fork are recorded here. Versions use four parts,
 `/ship` bumps the version and moves the `## [Unreleased]` notes under the new
 heading.
 
+## [1.5.0.0] - 2026-12-02
+
+### Changed
+- Benefit credits keep their cents. You can now enter amounts like $7.50 for a benefit or for what you have used, in the card's Benefits section and the dashboard Credits widget, and they show with cents everywhere. An amount with more than two decimal places is refused.
+- Existing benefit amounts are converted automatically on the first start after the upgrade. Values above $999,999 are lowered to $999,999, the new maximum.
+- The JSON export still writes benefit amounts in dollars (now with cents, such as `7.5`), and exports from older versions still import unless an amount is above $999,999.99.
+
+### Known limits
+- Deploy the frontend and the backend together, then reload any open tabs. A tab still running the old page sends whole dollars, which the new backend saves as cents.
+- An import file that you edited by hand with more than two decimal places is rounded to the nearest cent.
+- Exports that contain cents cannot be imported into older versions of the app.
+
 ## [1.4.0.0] - 2026-12-02
 
 ### Added
