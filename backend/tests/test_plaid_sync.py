@@ -85,6 +85,12 @@ def _sync(client, plaid, *pages):
     return r.json()
 
 
+def _past_first_sync(db, item_id):
+    """Credits apply on their own only after a connection's first pull."""
+    db.get(PlaidItem, item_id).transactions_cursor = "cur-0"
+    db.commit()
+
+
 def _used(db, benefit_id):
     db.expire_all()
     return db.get(CardBenefit, benefit_id).amount_used
@@ -311,9 +317,28 @@ def test_template_pattern_applies_without_review(client, auth_headers, plaid, li
     card = db_session.get(Card, linked["card_id"])
     card.template_id = "test/card"
     db_session.commit()
+    _past_first_sync(db_session, linked["item_id"])
     _sync(client, plaid, {"added": [_txn("t1", -10.0, "GRUBHUB CREDIT 77A")]})
     assert _review(client, auth_headers) == []
     assert _used(db_session, linked["benefit_id"]) == 1000
+
+
+# Value: protects=a connection's first 90-day pull never adds to usage the owner may have entered by hand (first link or reconnect); fails_when=matched credits apply on the first pull; why_new=pass-4 red team found the double count; seam=get_template patched; no_claim=real Plaid history
+def test_first_sync_sends_matched_credits_to_review(client, auth_headers, plaid, linked, db_session, monkeypatch):
+    from app.schemas.template import CardTemplateOut
+    tmpl = CardTemplateOut.model_validate({
+        "id": "test/card", "name": "Test Card", "issuer": "Chase",
+        "benefits": {"credits": [{"name": "Dining credit", "amount": 15, "frequency": "monthly",
+                                  "transaction_patterns": ["GrubHub"]}]},
+    })
+    monkeypatch.setattr(plaid_sync, "get_template", lambda tid: tmpl if tid == "test/card" else None)
+    db_session.get(Card, linked["card_id"]).template_id = "test/card"
+    db_session.commit()
+    _sync(client, plaid, {"added": [_txn("t1", -10.0, "GRUBHUB CREDIT 77A")]})
+    assert [r["amount"] for r in _review(client, auth_headers)] == [1000]
+    assert _used(db_session, linked["benefit_id"]) == 0
+    _sync(client, plaid, {"added": [_txn("t2", -3.0, "GRUBHUB CREDIT 9Z")]})
+    assert _used(db_session, linked["benefit_id"]) == 300
 
 
 # Value: protects=every /transactions/sync page is applied and the last cursor is saved and sent next time; fails_when=has_more is ignored, page 1's cursor is kept, or the saved cursor isn't sent; why_new=other tests use one page; seam=none; no_claim=Plaid's real paging (faked _post)
@@ -418,6 +443,7 @@ def test_template_patterns_are_normalized_and_empty_ones_ignored(
     monkeypatch.setattr(plaid_sync, "get_template", lambda tid: tmpl if tid == "test/card" else None)
     db_session.get(Card, linked["card_id"]).template_id = "test/card"
     db_session.commit()
+    _past_first_sync(db_session, linked["item_id"])
     _sync(client, plaid, {"added": [_txn("t1", -10.0, "UBER EATS CREDIT 1X2"), _txn("t2", -3.0, "STORE REFUND")]})
     assert [r["amount"] for r in _review(client, auth_headers)] == [300]
     assert _used(db_session, linked["benefit_id"]) == 1000

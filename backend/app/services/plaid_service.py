@@ -136,6 +136,10 @@ def disconnect_item(db: Session, item: PlaidItem) -> None:
     remove_item(item)
     db.query(Card).filter(Card.plaid_item_id == item.id).update(
         {Card.plaid_account_id: None, Card.plaid_item_id: None}, synchronize_session=False)
+    # Links from 1.6.0 that the migration could not assign to a connection
+    db.query(Card).filter(
+        Card.profile_id == item.profile_id, Card.plaid_item_id.is_(None), Card.plaid_account_id.isnot(None)
+    ).update({Card.plaid_account_id: None}, synchronize_session=False)
     db.delete(item)
 
 

@@ -523,6 +523,19 @@ def test_disconnect_removes_at_plaid_and_keeps_cards(client, auth_headers, fake_
     assert acc["linked_card_id"] is None
 
 
+# Value: protects=a 1.6.0 link the migration left without a connection is cleared by disconnecting a bank in its profile, so the card can be linked again; fails_when=disconnect clears only cards with a matching plaid_item_id; why_new=pass-4 reviewers found the documented recovery returned 409; seam=fake Plaid; no_claim=a real multi-connection upgrade
+def test_disconnect_clears_legacy_links_without_a_connection(client, auth_headers, fake_plaid, db_session):
+    from app.models.card import Card
+    pid = _profile(client, auth_headers)
+    item_id = _connect(client, auth_headers, pid)["item"]["id"]
+    card_id = _import_new(client, auth_headers, item_id)
+    db_session.get(Card, card_id).plaid_item_id = None  # as the migration leaves it
+    db_session.commit()
+    assert client.delete(f"/api/plaid/items/{item_id}", headers=auth_headers).status_code == 204
+    db_session.expire_all()
+    assert db_session.get(Card, card_id).plaid_account_id is None
+
+
 def test_disconnect_plaid_failure_keeps_the_connection(client, auth_headers, fake_plaid, db_session):
     pid = _profile(client, auth_headers)
     item_id = _connect(client, auth_headers, pid)["item"]["id"]

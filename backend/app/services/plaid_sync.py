@@ -149,7 +149,7 @@ def reverse(db: Session, row: PlaidTransaction, card: Card | None, user_id: int,
     row.reversed_at = datetime.now(timezone.utc).replace(tzinfo=None)
 
 
-def _add(db: Session, item: PlaidItem, card: Card, txn: dict, today: date) -> PlaidTransaction | None:
+def _add(db: Session, item: PlaidItem, card: Card, txn: dict, today: date, auto: bool = True) -> PlaidTransaction | None:
     # The raw statement line keeps "annual fee" and "credit"; Plaid's
     # merchant_name would turn a fee into "american express" and a refund
     # and a statement credit into the same "uber".
@@ -175,8 +175,9 @@ def _add(db: Session, item: PlaidItem, card: Card, txn: dict, today: date) -> Pl
         return None  # card payments never reach the review list (D3, D15)
     db.add(row)
     # Only a statement credit applies on its own; a plain merchant refund that
-    # happens to match a rule still goes to the owner.
-    benefit = _match_benefit(db, card, name) if "credit" in name else None
+    # happens to match a rule still goes to the owner. On a connection's first
+    # pull the owner may already have counted these credits by hand.
+    benefit = _match_benefit(db, card, name) if auto and "credit" in name else None
     if benefit is None:
         row.kind = "review"
     else:
@@ -200,6 +201,7 @@ def _pull(item: PlaidItem) -> tuple[list, list, list, str | None]:
 def sync_item(db: Session, item: PlaidItem) -> None:
     """Pull every page first, then apply and save the cursor in one commit,
     so a failure part way leaves the item where it was."""
+    first = item.transactions_cursor is None  # 90 days of history: credits go to review
     added, modified, removed, cursor = _pull(item)
     today = get_today(db, item.user_id)
     cards = {
@@ -227,7 +229,7 @@ def sync_item(db: Session, item: PlaidItem) -> None:
         card = cards.get(txn.get("account_id"))
         if card is None or txn.get("pending") or ledger(txn["transaction_id"]) is not None:
             continue
-        row = _add(db, item, card, txn, today)
+        row = _add(db, item, card, txn, today, auto=not first)
         if row is not None and row.kind == "review":
             benefit = db.get(CardBenefit, assigned.get(row.transaction_id, 0))
             if row.transaction_id in dismissed:

@@ -190,7 +190,7 @@ The JSON import/export in the profile menu is a separate, portable per-profile f
 
 ## Bank sync (optional)
 
-An admin can connect a bank through [Plaid](https://plaid.com) and link its credit card accounts to cards. Once a day the server reads new transactions on linked cards: a posted annual fee replaces the estimated fee event and sets the next fee date, and statement credits fill in benefit usage. A credit it can't match goes to **Review bank credits** on the summary page; assigning it once teaches the sync that statement name. Only lines that say "credit" are applied on their own, so a plain merchant refund always comes to the review list. Card payments are ignored.
+An admin can connect a bank through [Plaid](https://plaid.com) and link its credit card accounts to cards. Once a day the server reads new transactions on linked cards: a posted annual fee replaces the estimated fee event and sets the next fee date, and statement credits fill in benefit usage. A credit it can't match goes to **Review bank credits** on the summary page; assigning it once teaches the sync that statement name. Only lines that say "credit" are applied on their own, so a plain merchant refund always comes to the review list. The first sync after connecting a bank reads 90 days of history and sends every credit in it to the review list, because you may already have counted them by hand. Card payments are ignored.
 
 1. Get keys at [dashboard.plaid.com](https://dashboard.plaid.com) and set `PLAID_CLIENT_ID`, `PLAID_SECRET` and `PLAID_ENV` (`sandbox` to try it, `production` for real banks) on the backend. Bank sync stays off in open auth mode.
 2. Run the daily sync:
@@ -198,7 +198,7 @@ An admin can connect a bank through [Plaid](https://plaid.com) and link its cred
    - **Vercel backend:** set `CRON_SECRET` (`openssl rand -hex 32`) on the backend project. `backend/vercel.json` already schedules the call.
 3. Open **Admin → Banks → Connect a bank**, then choose for each account which card it is.
 
-Disconnecting a bank, or deleting the profile it belongs to, also removes the connection at Plaid, so it stops counting toward your Plaid bill. Connecting the same bank again later starts a fresh history, so credits from the current period can be counted a second time: check benefit usage after a reconnect. (When a bank only asks you to sign in again, use **Reconnect**, which keeps the history.) The bank's access token is stored encrypted with the server's encryption key: a backup restored without `/data/.encryption_key` (or `ENCRYPTION_KEY`) has to reconnect every bank.
+Disconnecting a bank, or deleting the profile it belongs to, also removes the connection at Plaid, so it stops counting toward your Plaid bill. Connecting the same bank again later starts a fresh history. (When a bank only asks you to sign in again, use **Reconnect**, which keeps the history.) The bank's access token is stored encrypted with the server's encryption key: a backup restored without `/data/.encryption_key` (or `ENCRYPTION_KEY`) has to reconnect every bank.
 
 ## Features
 

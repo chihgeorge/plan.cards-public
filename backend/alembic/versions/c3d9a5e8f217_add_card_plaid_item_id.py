@@ -28,7 +28,8 @@ def upgrade() -> None:
     # Cards linked by the 1.6.0 import have only plaid_account_id. Give them
     # their profile's connection when the profile has exactly one.
     # shortcut: a profile with several connections stays NULL (sync skips those
-    # cards; disconnect + re-import fixes them), upgrade if that turns up in practice.
+    # cards; disconnecting any of its banks clears them for re-import), upgrade
+    # if that turns up in practice.
     op.execute(
         "UPDATE cards SET plaid_item_id = "
         "(SELECT p.id FROM plaid_items p WHERE p.profile_id = cards.profile_id) "

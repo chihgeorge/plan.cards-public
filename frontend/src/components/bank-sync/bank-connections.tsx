@@ -183,7 +183,7 @@ export function BankConnections() {
         open={disconnecting !== null}
         onOpenChange={(v) => !v && setDisconnecting(null)}
         title="Disconnect bank"
-        description={`Stop syncing ${disconnecting?.institution_name ?? "this bank"}? Its cards, fees and credits already recorded stay; the cards are just no longer linked. If you connect it again later, credits from the current period may be counted twice: check benefit usage afterwards.`}
+        description={`Stop syncing ${disconnecting?.institution_name ?? "this bank"}? Its cards, fees and credits already recorded stay; the cards are just no longer linked. If you connect it again later, its recent credits come to Review bank credits instead of being counted again.`}
         confirmLabel="Disconnect"
         pendingLabel="Disconnecting…"
         variant="destructive"

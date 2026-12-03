@@ -17,18 +17,6 @@ Item format: `~/.claude/skills/gstack/review/TODOS-format.md` (local gstack inst
 **Priority:** P1
 **Depends on:** None
 
-### Don't count credits twice after a bank is disconnected and connected again
-
-**What:** Keep the transaction ledger when a bank is disconnected and skip a reconnected bank's credits that match an earlier row (card, posted date, amount).
-
-**Why:** Disconnect deletes the Plaid item and its ledger but keeps the usage it added. Plaid issues new transaction ids for the new item, so the first sync after reconnecting can apply current-period credits again.
-
-**Context:** `backend/app/services/plaid_service.py` `disconnect_item`, `plaid_transactions.plaid_item_id` (ON DELETE CASCADE). Needs a migration that runs on SQLite and Postgres. Raised by the outside review while shipping bank sync; the owner chose docs plus this TODO. README and the disconnect dialog warn about it.
-
-**Effort:** M
-**Priority:** P2
-**Depends on:** None
-
 ### Keep annual fee charges whose amount doesn't match the card
 
 **What:** When a charge's statement line says "annual fee" but the amount is more than $1 away from the card's fee (or the card has none), record it for the owner to confirm instead of dropping it.
