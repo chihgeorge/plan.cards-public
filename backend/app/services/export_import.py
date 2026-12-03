@@ -56,7 +56,7 @@ def export_profiles(db: Session, profile_id: int | None = None, user_id: int | N
             export_benefits = [
                 ExportBenefit(
                     benefit_name=b.benefit_name,
-                    benefit_amount=b.benefit_amount,
+                    benefit_amount=b.benefit_amount / 100,  # file stays in dollars
                     frequency=b.frequency,
                     reset_type=b.reset_type,
                     from_template=b.from_template,
@@ -64,7 +64,7 @@ def export_profiles(db: Session, profile_id: int | None = None, user_id: int | N
                     user_modified=b.user_modified,
                     retired=b.retired,
                     notes=b.notes,
-                    amount_used=b.amount_used,
+                    amount_used=b.amount_used / 100,
                     benefit_type=b.benefit_type,
                     period_start=b.period_start,
                 )
@@ -209,7 +209,7 @@ def _create_cards_and_events(
             benefit = CardBenefit(
                 card_id=card.id,
                 benefit_name=benefit_data.benefit_name,
-                benefit_amount=benefit_data.benefit_amount,
+                benefit_amount=round(benefit_data.benefit_amount * 100),
                 frequency=benefit_data.frequency,
                 reset_type=benefit_data.reset_type,
                 from_template=benefit_data.from_template,
@@ -217,7 +217,7 @@ def _create_cards_and_events(
                 user_modified=benefit_data.user_modified,
                 retired=benefit_data.retired,
                 notes=benefit_data.notes,
-                amount_used=benefit_data.amount_used,
+                amount_used=round(benefit_data.amount_used * 100),
                 benefit_type=benefit_data.benefit_type,
                 period_start=benefit_data.period_start,
             )

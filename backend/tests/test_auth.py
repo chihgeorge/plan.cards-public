@@ -1449,7 +1449,7 @@ def test_upgrade_bonus_amount_upper_bound(client, auth_headers):
 
 
 def test_import_rejects_oversized_benefit_amount(client, auth_headers):
-    """Import should reject benefit amounts exceeding 99,999,999."""
+    """Import should reject benefit amounts (dollars in the file) over $999,999.99."""
     import_data = {
         "version": 1,
         "exported_at": "2026-01-01T00:00:00",
@@ -1466,7 +1466,35 @@ def test_import_rejects_oversized_benefit_amount(client, auth_headers):
             }],
         }],
     }
-    resp = client.post("/api/profiles/import", json={"mode": "merge", "data": import_data}, headers=auth_headers)
+    resp = client.post("/api/profiles/import?mode=new", json=import_data, headers=auth_headers)
+    assert resp.status_code == 422
+
+
+# Value: protects=import rejects negative or oversized amount_used; fails_when=ge/le on
+# ExportBenefit.amount_used removed; why_new=only benefit_amount bound tested; seam=none;
+# no_claim=none beyond protects
+@pytest.mark.parametrize("amount_used", [-1, 1_000_000])
+def test_import_rejects_out_of_range_amount_used(client, auth_headers, amount_used):
+    """Import should reject amount_used (dollars in the file) below $0 or over $999,999.99."""
+    import_data = {
+        "version": 1,
+        "exported_at": "2026-01-01T00:00:00",
+        "profiles": [{
+            "name": "ImportTest",
+            "cards": [{
+                "card_name": "Test Card",
+                "issuer": "Chase",
+                "benefits": [{
+                    "benefit_name": "Uber Cash",
+                    "benefit_amount": 15,
+                    "frequency": "monthly",
+                    "amount_used": amount_used,
+                }],
+            }],
+        }],
+    }
+    # The export is the body and mode a query param; wrapping it in {"mode", "data"} 422s on any amount.
+    resp = client.post("/api/profiles/import?mode=merge", json=import_data, headers=auth_headers)
     assert resp.status_code == 422
 
 

@@ -8,6 +8,8 @@ BenefitResetType = Literal["calendar", "cardiversary"]
 BenefitType = Literal["credit", "spend_threshold"]
 
 
+# benefit_amount / amount_used are cents. The cap (99,999,999 cents = $999,999.99)
+# fits a 32-bit Integer column on Postgres.
 class CardBenefitCreate(BaseModel):
     benefit_name: str = Field(min_length=1, max_length=100)
     benefit_amount: int = Field(gt=0, le=99_999_999)

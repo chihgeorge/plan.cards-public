@@ -192,7 +192,7 @@ def populate_from_template(
         benefit = CardBenefit(
             card_id=card.id,
             benefit_name=credit["name"],
-            benefit_amount=credit["amount"],
+            benefit_amount=credit["amount"] * 100,  # template dollars -> cents
             frequency=credit["frequency"],
             reset_type=credit.get("reset_type", "calendar"),
             benefit_type=credit.get("benefit_type", "credit"),

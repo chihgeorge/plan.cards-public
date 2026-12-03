@@ -12,7 +12,7 @@ class CardBenefit(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     card_id: Mapped[int] = mapped_column(ForeignKey("cards.id", ondelete="CASCADE"), index=True)
     benefit_name: Mapped[str] = mapped_column(String(200))
-    benefit_amount: Mapped[int] = mapped_column(Integer)
+    benefit_amount: Mapped[int] = mapped_column(Integer)  # cents
     frequency: Mapped[str] = mapped_column(String(20))  # monthly|quarterly|semi_annual|annual
     reset_type: Mapped[str] = mapped_column(String(20), default="calendar")  # calendar|cardiversary
     from_template: Mapped[bool] = mapped_column(Boolean, default=False)
@@ -25,7 +25,7 @@ class CardBenefit(Base):
     # it alone. Mirrors Card.annual_fee_user_modified.
     user_modified: Mapped[bool] = mapped_column(Boolean, default=False)
     retired: Mapped[bool] = mapped_column(Boolean, default=False)
-    amount_used: Mapped[int] = mapped_column(Integer, default=0)
+    amount_used: Mapped[int] = mapped_column(Integer, default=0)  # cents
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     benefit_type: Mapped[str] = mapped_column(String(20), default="credit")  # credit | spend_threshold
     period_start: Mapped[date | None] = mapped_column(Date, nullable=True)

@@ -22,7 +22,7 @@ import {
   usagePercentage,
   usageColor,
 } from "@/lib/benefit-utils";
-import { formatCurrency, parseIntStrict } from "@/lib/utils";
+import { centsToDollarInput, formatCents, parseDollarsToCents } from "@/lib/utils";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Gift, Plus, Pencil, Trash2, X, RefreshCw, Target, ChevronDown, Check, Loader2 } from "lucide-react";
@@ -117,9 +117,9 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
     setSubmitting(true);
     setError(null);
     try {
-      const parsedAmount = parseIntStrict(addAmount);
+      const parsedAmount = parseDollarsToCents(addAmount);
       if (!parsedAmount || parsedAmount <= 0) {
-        setError("Amount must be a positive whole dollar amount");
+        setError("Amount must be a positive dollar amount");
         setSubmitting(false);
         return;
       }
@@ -159,9 +159,9 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
     setSubmitting(true);
     setError(null);
     try {
-      const parsedEditAmount = parseIntStrict(editAmount);
+      const parsedEditAmount = parseDollarsToCents(editAmount);
       if (parsedEditAmount === null || parsedEditAmount <= 0) {
-        setError("Amount must be a positive whole dollar amount");
+        setError("Amount must be a positive dollar amount");
         setSubmitting(false);
         return;
       }
@@ -207,11 +207,11 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
     if (busyId === benefit.id) return;
     const raw = addAmounts[benefit.id] || "";
     if (!raw.trim()) return;
-    const addVal = parseIntStrict(raw);
+    const addVal = parseDollarsToCents(raw);
     // Silent early-return on "12.50" made the Add button look dead, exactly as
     // it did on the dashboard twin (credits-widget.tsx handleAddUsage).
     if (addVal === null) {
-      toast.error("Enter a whole dollar amount");
+      toast.error("Enter a dollar amount");
       return;
     }
     if (addVal <= 0) return;
@@ -267,7 +267,7 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
     setDeletingId(null);
     setEditingId(benefit.id);
     setEditName(benefit.benefit_name);
-    setEditAmount(benefit.benefit_amount.toString());
+    setEditAmount(centsToDollarInput(benefit.benefit_amount));
     setEditFrequency(benefit.frequency);
     setEditResetType(benefit.reset_type);
     setEditNotes(benefit.notes || "");
@@ -381,7 +381,7 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
             </div>
             <div className="min-w-0">
               <Label htmlFor={addId("amount")} className="text-xs">{addBenefitType === "spend_threshold" ? "Spend Required ($)" : "Amount ($)"}</Label>
-              <Input id={addId("amount")} className="h-8 text-sm" type="number" inputMode="numeric" value={addAmount} onChange={(e) => setAddAmount(e.target.value)} placeholder={addBenefitType === "spend_threshold" ? "15000" : "15"} enterKeyHint="done" />
+              <Input id={addId("amount")} className="h-8 text-sm" type="number" inputMode="decimal" step="0.01" value={addAmount} onChange={(e) => setAddAmount(e.target.value)} placeholder={addBenefitType === "spend_threshold" ? "15000" : "15"} enterKeyHint="done" />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -447,7 +447,7 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
                 </div>
                 <div className="min-w-0">
                   <Label htmlFor={editId("amount")} className="text-xs">Amount ($)</Label>
-                  <Input id={editId("amount")} className="h-8 text-sm" type="number" inputMode="numeric" value={editAmount} onChange={(e) => setEditAmount(e.target.value)} enterKeyHint="done" />
+                  <Input id={editId("amount")} className="h-8 text-sm" type="number" inputMode="decimal" step="0.01" value={editAmount} onChange={(e) => setEditAmount(e.target.value)} enterKeyHint="done" />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2">
@@ -555,7 +555,7 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
               </div>
               <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span className={pct > 100 ? "text-amber-600 dark:text-amber-400 font-medium" : ""}>
-                  {formatCurrency(benefit.amount_used)} / {formatCurrency(benefit.benefit_amount)}
+                  {formatCents(benefit.amount_used)} / {formatCents(benefit.benefit_amount)}
                   {/* Same wording as the dashboard twin (credits-widget.tsx) —
                       the two screens named one state two different ways. */}
                   {pct > 100 && " (over limit)"}
@@ -578,7 +578,7 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
               <Input
                 className="h-7 w-20 text-sm"
                 type="number"
-                inputMode="numeric"
+                inputMode="decimal" step="0.01"
                 min="0"
                 placeholder="0"
                 enterKeyHint="done"
@@ -623,7 +623,7 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
                     </div>
                     <div className="min-w-0">
                       <Label htmlFor={editId("amount")} className="text-xs">Spend Required ($)</Label>
-                      <Input id={editId("amount")} className="h-8 text-sm" type="number" inputMode="numeric" value={editAmount} onChange={(e) => setEditAmount(e.target.value)} enterKeyHint="done" />
+                      <Input id={editId("amount")} className="h-8 text-sm" type="number" inputMode="decimal" step="0.01" value={editAmount} onChange={(e) => setEditAmount(e.target.value)} enterKeyHint="done" />
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
@@ -743,7 +743,7 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
                   </div>
                   <div className="flex items-center justify-between text-xs text-muted-foreground">
                     <span>
-                      {formatCurrency(benefit.amount_used)} / {formatCurrency(benefit.benefit_amount)} spent
+                      {formatCents(benefit.amount_used)} / {formatCents(benefit.benefit_amount)} spent
                       {pct > 0 && <span className="ml-1">({pct}%)</span>}
                     </span>
                     {benefit.reset_label && benefit.days_until_reset != null && (
@@ -763,7 +763,7 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
                   <Input
                     className="h-7 w-20 text-sm"
                     type="number"
-                    inputMode="numeric"
+                    inputMode="decimal" step="0.01"
                     min="0"
                     placeholder="0"
                     enterKeyHint="done"
