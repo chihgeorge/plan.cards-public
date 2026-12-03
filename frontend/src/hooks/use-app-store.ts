@@ -26,6 +26,8 @@ interface AppState {
   registrationEnabled: boolean;
   /** false when the server has card details turned off (CARD_VAULT_ENABLED). */
   cardVaultEnabled: boolean;
+  plaidEnabled: boolean;
+  plaidNeedsSignIn: boolean;
   oauthProviders: { name: string; display_name: string }[];
   authed: boolean;
   authLoading: boolean;
@@ -126,6 +128,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   authMode: null,
   registrationEnabled: false,
   cardVaultEnabled: true,
+  plaidEnabled: false,
+  plaidNeedsSignIn: false,
   oauthProviders: [],
   authed: false,
   authLoading: true,
@@ -160,6 +164,8 @@ export const useAppStore = create<AppState>((set, get) => ({
         authMode: mode.auth_mode,
         registrationEnabled: mode.registration_enabled,
         cardVaultEnabled: mode.card_vault_enabled !== false,
+        plaidEnabled: mode.plaid_enabled === true,
+        plaidNeedsSignIn: mode.plaid_needs_sign_in === true,
         oauthProviders: mode.oauth_providers,
       });
     } catch {

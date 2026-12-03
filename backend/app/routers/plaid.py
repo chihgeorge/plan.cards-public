@@ -5,6 +5,8 @@ Admin only, and every route 404s while bank sync is off (no Plaid keys, or
 open auth mode: design D11). The access token never leaves plaid_service; no
 response model here has a field for it.
 """
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
@@ -12,12 +14,14 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.card import Card
-from app.models.plaid import PlaidItem
+from app.models.card_benefit import CardBenefit
+from app.models.plaid import PlaidCreditRule, PlaidItem, PlaidTransaction
 from app.models.profile import Profile
 from app.models.user import User
 from app.routers.auth import _get_auth_mode, require_admin
 from app.schemas.card import CardCreate
 from app.schemas.plaid import (
+    AssignIn,
     ExchangeIn,
     ImportIn,
     ImportResultRow,
@@ -25,11 +29,17 @@ from app.schemas.plaid import (
     LinkTokenIn,
     LinkTokenOut,
     PlaidItemOut,
+    ReviewBenefit,
+    ReviewItemOut,
 )
-from app.services import plaid_service
+from app.services import plaid_service, plaid_sync
 from app.services.card_service import create_card
 from app.services.card_vault_crypto import VaultDecryptionError
 from app.services.template_loader import get_template
+from app.utils.timezone import get_today
+
+
+logger = logging.getLogger(__name__)
 
 
 def _bank_sync_enabled(db: Session = Depends(get_db)) -> None:
@@ -66,6 +76,13 @@ def _plaid_http_error(db: Session, item: PlaidItem | None, err: plaid_service.Pl
     return HTTPException(status_code=502, detail=f"Plaid error: {err.error_code}")
 
 
+def _remove_unsaved(access_token: str) -> None:
+    try:
+        plaid_service.remove_access_token(access_token)
+    except plaid_service.PlaidError as err:
+        logger.error("Could not remove an unsaved Plaid item: %s", err.error_code)
+
+
 def _accounts(db: Session, item: PlaidItem) -> list[dict]:
     try:
         return plaid_service.accounts_with_suggestions(db, item)
@@ -81,10 +98,22 @@ def _accounts(db: Session, item: PlaidItem) -> list[dict]:
 @router.post("/link-token", response_model=LinkTokenOut)
 def create_link_token(data: LinkTokenIn, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     _owned_profile(db, user, data.profile_id)
+    item = _owned_item(db, user, data.item_id) if data.item_id is not None else None
     try:
-        return LinkTokenOut(link_token=plaid_service.create_link_token(user.id))
+        return LinkTokenOut(link_token=plaid_service.create_link_token(user.id, item))
     except plaid_service.PlaidError as err:
         raise _plaid_http_error(db, None, err) from None
+    except VaultDecryptionError:
+        raise HTTPException(status_code=400, detail="The stored bank connection can't be decrypted. Disconnect and connect it again.") from None
+
+
+@router.post("/items/{item_id}/reconnected", response_model=PlaidItemOut)
+def reconnected(item_id: int, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Link update mode finished: the daily sync may use the bank again."""
+    item = _owned_item(db, user, item_id)
+    item.status = "ok"
+    db.commit()
+    return item
 
 
 @router.post("/exchange", response_model=ItemAccountsOut, status_code=201)
@@ -94,6 +123,8 @@ def exchange(data: ExchangeIn, user: User = Depends(require_admin), db: Session 
         access_token, plaid_item_id = plaid_service.exchange_public_token(data.public_token)
     except plaid_service.PlaidError as err:
         raise _plaid_http_error(db, None, err) from None
+    # Same item_id = the same Plaid Item another row already holds. Removing
+    # it here would cut that connection too, so these two paths only refuse.
     if db.query(PlaidItem).filter(PlaidItem.item_id == plaid_item_id).first():
         raise HTTPException(status_code=409, detail="This bank is already connected")
     item = PlaidItem(
@@ -103,10 +134,19 @@ def exchange(data: ExchangeIn, user: User = Depends(require_admin), db: Session 
         institution_name=data.institution_name,
         access_token_enc=b"",  # replaced below, once the row has the id the ciphertext binds to
     )
-    db.add(item)
-    db.flush()
-    plaid_service.store_access_token(item, access_token)
-    db.commit()
+    try:
+        db.add(item)
+        db.flush()
+        plaid_service.store_access_token(item, access_token)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="This bank is already connected") from None
+    except Exception:
+        # The token was never saved: remove the new Item or Plaid keeps billing it.
+        db.rollback()
+        _remove_unsaved(access_token)
+        raise
     # Saved before /accounts/get: if that fails, the connection stays and
     # GET /items/{id}/accounts retries it without a new Plaid Item.
     return ItemAccountsOut(item=item, accounts=_accounts(db, item))
@@ -115,6 +155,18 @@ def exchange(data: ExchangeIn, user: User = Depends(require_admin), db: Session 
 @router.get("/items", response_model=list[PlaidItemOut])
 def list_items(user: User = Depends(require_admin), db: Session = Depends(get_db)):
     return db.query(PlaidItem).filter(PlaidItem.user_id == user.id).order_by(PlaidItem.id).all()
+
+
+@router.delete("/items/{item_id}", status_code=204)
+def disconnect(item_id: int, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Remove the connection at Plaid, then here. Cards, events and credits
+    already applied stay; only the cards' links are cleared."""
+    item = _owned_item(db, user, item_id)
+    try:
+        plaid_service.disconnect_item(db, item)
+    except plaid_service.PlaidError as err:
+        raise HTTPException(status_code=502, detail=f"Plaid error: {err.error_code}") from None
+    db.commit()
 
 
 @router.get("/items/{item_id}/accounts", response_model=ItemAccountsOut)
@@ -187,13 +239,68 @@ def import_accounts(
         for account_id, target in planned:
             if isinstance(target, Card):
                 target.plaid_account_id = account_id
-                db.flush()
-                cards.append((account_id, target))
             else:
-                cards.append((account_id, create_card(
-                    db, target, user_id=user.id, plaid_account_id=account_id, commit=False)))
+                target = create_card(db, target, user_id=user.id, plaid_account_id=account_id, commit=False)
+            target.plaid_item_id = item.id
+            db.flush()
+            cards.append((account_id, target))
         db.commit()
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=409, detail="One of these accounts is already linked") from None
     return [ImportResultRow(account_id=account_id, card_id=card.id) for account_id, card in cards]
+
+
+def _owned_review(db: Session, user: User, review_id: int) -> tuple[PlaidTransaction, Card]:
+    row = db.get(PlaidTransaction, review_id)
+    item = db.get(PlaidItem, row.plaid_item_id) if row else None
+    if not row or not item or item.user_id != user.id or row.kind != "review" or row.reversed_at is not None:
+        raise HTTPException(status_code=404, detail="Bank credit not found")
+    return row, db.get(Card, row.card_id)
+
+
+@router.get("/review", response_model=list[ReviewItemOut])
+def review_list(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Bank credits no rule or template matched, for the owner to assign."""
+    rows = (
+        db.query(PlaidTransaction)
+        .join(PlaidItem, PlaidItem.id == PlaidTransaction.plaid_item_id)
+        .filter(PlaidItem.user_id == user.id, PlaidTransaction.kind == "review",
+                PlaidTransaction.reversed_at.is_(None))
+        .order_by(PlaidTransaction.posted_date.desc(), PlaidTransaction.id)
+        .all()
+    )
+    out = []
+    for row in rows:
+        card = db.get(Card, row.card_id)
+        out.append(ReviewItemOut(
+            id=row.id, card_id=card.id, card_name=card.card_name, name=row.name,
+            amount=row.amount, posted_date=row.posted_date,
+            benefits=[ReviewBenefit(id=b.id, benefit_name=b.benefit_name)
+                      for b in card.benefits if not b.retired and b.benefit_type == "credit"],
+        ))
+    return out
+
+
+@router.post("/review/{review_id}/assign", status_code=204)
+def review_assign(review_id: int, data: AssignIn, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Apply the credit to a benefit and remember the statement name, so the
+    next sync applies the same credit on its own."""
+    row, card = _owned_review(db, user, review_id)
+    benefit = db.get(CardBenefit, data.benefit_id)
+    if not benefit or benefit.card_id != card.id or benefit.retired:
+        raise HTTPException(status_code=404, detail="Benefit not found")
+    plaid_sync.apply_credit(row, benefit, card, get_today(db, user.id))
+    if row.name and not db.query(PlaidCreditRule).filter(
+        PlaidCreditRule.card_id == card.id, PlaidCreditRule.pattern == row.name
+    ).first():
+        db.add(PlaidCreditRule(card_id=card.id, benefit_id=benefit.id, pattern=row.name))
+    db.commit()
+
+
+@router.post("/review/{review_id}/dismiss", status_code=204)
+def review_dismiss(review_id: int, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Not a benefit (a refund, say): drop it from the list."""
+    row, _ = _owned_review(db, user, review_id)
+    row.kind = "ignored"
+    db.commit()

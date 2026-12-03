@@ -698,3 +698,87 @@ def _recalculate_af_events_after_change(
 
     # Next AF = first anniversary of the PC date that's in the future
     card.annual_fee_date = anniversary
+
+
+def _maybe_anchor_af_date(db: Session, event: CardEvent, user_id: int | None = None) -> None:
+    """If this is the most recent exact AF event, anchor card.annual_fee_date to
+    the first event_date + 12mo anniversary that is still in the future.
+
+    Using the user's timezone-aware "today" (and advancing past elapsed
+    anniversaries) keeps this consistent with the delete/product-change paths and
+    avoids setting annual_fee_date in the past when a back-dated AF event is added.
+    """
+    if event.event_type != "annual_fee_posted":
+        return
+    meta = event.metadata_json if isinstance(event.metadata_json, dict) else {}
+    if meta.get("approximate_date"):
+        return
+    latest_af = (
+        db.query(CardEvent)
+        .filter(CardEvent.card_id == event.card_id, CardEvent.event_type == "annual_fee_posted")
+        .order_by(CardEvent.event_date.desc())
+        .first()
+    )
+    if latest_af and latest_af.id == event.id:
+        card = db.query(Card).filter(Card.id == event.card_id).first()
+        # A closed card has no next fee. _recalculate_af_date_after_delete has
+        # always guarded this; without the same guard here, recording the final
+        # fee before closure resurrected a fee date years into the future.
+        if card and card.status != "closed":
+            today = get_today(db, user_id)
+            # A future-dated event IS the next fee — stepping forward from it
+            # unconditionally skipped the very fee the user just recorded.
+            if event.event_date > today:
+                card.annual_fee_date = event.event_date
+            else:
+                next_date = event.event_date + relativedelta(months=12)
+                while next_date <= today:
+                    next_date += relativedelta(years=1)
+                card.annual_fee_date = next_date
+
+
+def _recalculate_af_date_after_delete(db: Session, card: Card, user_id: int | None) -> None:
+    """Recalculate annual_fee_date after an AF event is deleted."""
+    if card.status == "closed" or not card.annual_fee or card.annual_fee <= 0:
+        return
+
+    today = get_today(db, user_id)
+    latest_af = (
+        db.query(CardEvent)
+        .filter(CardEvent.card_id == card.id, CardEvent.event_type == "annual_fee_posted")
+        .order_by(CardEvent.event_date.desc())
+        .first()
+    )
+
+    if latest_af:
+        meta = latest_af.metadata_json if isinstance(latest_af.metadata_json, dict) else {}
+        if not meta.get("approximate_date"):
+            if latest_af.event_date > today:
+                # Still-upcoming fee: that IS the next one.
+                card.annual_fee_date = latest_af.event_date
+            else:
+                # Exact event: step by +12mo until future
+                next_date = latest_af.event_date + relativedelta(months=12)
+                while next_date <= today:
+                    next_date += relativedelta(years=1)
+                card.annual_fee_date = next_date
+        elif latest_af.event_date > today:
+            card.annual_fee_date = latest_af.event_date
+        else:
+            # Approximate event: step using +13mo/+12mo schedule until future
+            anniversary = latest_af.event_date
+            while True:
+                next_ann = _next_af_anniversary(card.open_date, anniversary)
+                if next_ann > today:
+                    card.annual_fee_date = next_ann
+                    break
+                anniversary = next_ann
+    elif card.open_date:
+        # No AF events remain: recalculate from open_date schedule
+        anniversary = card.open_date
+        while True:
+            next_ann = _next_af_anniversary(card.open_date, anniversary)
+            if next_ann > today:
+                card.annual_fee_date = next_ann
+                break
+            anniversary = next_ann

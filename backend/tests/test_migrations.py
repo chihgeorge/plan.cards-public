@@ -395,6 +395,33 @@ def test_plaid_migration_round_trip_keeps_card_data(db_path):
     assert "column=False" in out, out
 
 
+# Value: protects=cards linked under 1.6.0 keep syncing after the upgrade;
+# fails_when=c3d9a5e8f217 adds plaid_item_id without backfilling it;
+# why_new=new backfill; seam=none
+def test_plaid_item_id_migration_backfills_linked_cards(db_path):
+    out = _run(
+        """
+        from alembic import command
+        from app.main import _get_alembic_config
+        cfg = _get_alembic_config()
+        command.upgrade(cfg, "b7e4f1c9a2d8")
+        """,
+        CONNECT,
+        SEED,
+        PLAID_SEED,
+        """
+        db.execute(text("UPDATE cards SET plaid_account_id = 'acct-1'"))
+        db.commit()
+        db.close()
+        command.upgrade(cfg, "head")
+        db = SessionLocal()
+        print("item=%s" % db.execute(text("SELECT plaid_item_id FROM cards")).scalar())
+        """,
+        db_path=db_path,
+    )
+    assert "item=1" in out, out
+
+
 # Value: protects=the database itself enforces the design's delete rules (D4 unique link,
 # D6 event SET NULL, D8 rule cascade, ledger SET NULL on benefit, item cascade on profile);
 # fails_when=an ondelete clause or the unique index is missing from the migration;

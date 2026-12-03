@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 class LinkTokenIn(BaseModel):
     profile_id: int
+    item_id: int | None = None  # set: a token for Link update mode ("Reconnect")
 
 
 class LinkTokenOut(BaseModel):
@@ -68,3 +69,22 @@ class ImportIn(BaseModel):
 class ImportResultRow(BaseModel):
     account_id: str
     card_id: int
+
+
+class ReviewBenefit(BaseModel):
+    id: int
+    benefit_name: str
+
+
+class ReviewItemOut(BaseModel):
+    id: int
+    card_id: int
+    card_name: str
+    name: str
+    amount: int  # cents
+    posted_date: date
+    benefits: list[ReviewBenefit]
+
+
+class AssignIn(BaseModel):
+    benefit_id: int

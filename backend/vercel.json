@@ -5,5 +5,11 @@
     "app/main.py": {
       "excludeFiles": "{tests/**,venv/**,*.db,*.db-*,card_templates/**/forum_img_*}"
     }
-  }
+  },
+  "crons": [
+    {
+      "path": "/api/cron/plaid-sync",
+      "schedule": "0 11 * * *"
+    }
+  ]
 }

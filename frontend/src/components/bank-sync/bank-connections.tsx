@@ -1,0 +1,194 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
+import { Loader2, Plus } from "lucide-react";
+import type { PlaidItem, PlaidItemAccounts } from "@/types";
+import {
+  createPlaidLinkToken,
+  disconnectPlaidItem,
+  exchangePlaidToken,
+  getPlaidItemAccounts,
+  getPlaidItems,
+  markPlaidReconnected,
+} from "@/lib/api";
+import { openPlaidLink } from "@/lib/plaid-link";
+import { useAppStore } from "@/hooks/use-app-store";
+import { formatDate } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { ImportAccountsDialog } from "./import-accounts-dialog";
+
+const errorText = (e: unknown, fallback: string) => (e instanceof Error ? e.message : fallback);
+
+/** Admin panel "Banks" tab: connected banks, connect, link accounts, reconnect, disconnect. */
+export function BankConnections() {
+  const profiles = useAppStore((s) => s.profiles);
+  const refresh = useAppStore((s) => s.refresh);
+  const [items, setItems] = useState<PlaidItem[] | null>(null);
+  const [profileId, setProfileId] = useState<string>("");
+  const [busy, setBusy] = useState<string | null>(null);
+  const [importing, setImporting] = useState<PlaidItemAccounts | null>(null);
+  const [disconnecting, setDisconnecting] = useState<PlaidItem | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      setItems(await getPlaidItems());
+    } catch (e) {
+      toast.error(errorText(e, "Couldn't load bank connections"));
+      setItems([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const selectedProfile = profileId || (profiles.length === 1 ? String(profiles[0].id) : "");
+  const profileName = (id: number) => profiles.find((p) => p.id === id)?.name ?? "";
+
+  const connect = async () => {
+    setBusy("connect");
+    try {
+      const pid = Number(selectedProfile);
+      const { link_token } = await createPlaidLinkToken(pid);
+      const result = await openPlaidLink(link_token);
+      if (!result) return;
+      const data = await exchangePlaidToken({
+        profile_id: pid,
+        public_token: result.publicToken,
+        institution_name: result.institutionName,
+      });
+      await load();
+      setImporting(data);
+    } catch (e) {
+      toast.error(errorText(e, "Couldn't connect the bank"));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const linkAccounts = async (item: PlaidItem) => {
+    setBusy(`link-${item.id}`);
+    try {
+      setImporting(await getPlaidItemAccounts(item.id));
+    } catch (e) {
+      toast.error(errorText(e, "Couldn't load the bank's accounts"));
+      await load(); // a sign-in error flips the status to Reconnect
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const reconnect = async (item: PlaidItem) => {
+    setBusy(`reconnect-${item.id}`);
+    try {
+      const { link_token } = await createPlaidLinkToken(item.profile_id, item.id);
+      if (await openPlaidLink(link_token)) {
+        await markPlaidReconnected(item.id);
+        toast.success("Bank reconnected");
+        await load();
+      }
+    } catch (e) {
+      toast.error(errorText(e, "Couldn't reconnect the bank"));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const disconnect = async () => {
+    if (!disconnecting) return;
+    try {
+      await disconnectPlaidItem(disconnecting.id);
+      toast.success("Bank disconnected");
+      setDisconnecting(null);
+      await Promise.all([load(), refresh()]);
+    } catch (e) {
+      toast.error(errorText(e, "Couldn't disconnect the bank"));
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">
+        Connected banks are checked once a day for annual fees and statement credits on linked cards.
+      </p>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {profiles.length > 1 && (
+          <Select value={selectedProfile} onValueChange={setProfileId}>
+            <SelectTrigger className="w-44" aria-label="Profile to connect a bank for">
+              <SelectValue placeholder="Choose a profile" />
+            </SelectTrigger>
+            <SelectContent>
+              {profiles.map((p) => (
+                <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        )}
+        <Button size="sm" onClick={connect} disabled={!selectedProfile || busy !== null}>
+          {busy === "connect" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+          Connect a bank
+        </Button>
+      </div>
+
+      {items === null ? (
+        <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
+      ) : items.length === 0 ? (
+        <p className="text-sm text-muted-foreground">No banks connected yet.</p>
+      ) : (
+        <ul className="divide-y rounded-lg border">
+          {items.map((item) => (
+            <li key={item.id} className="flex flex-wrap items-center gap-2 p-3">
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-medium">
+                  {item.institution_name ?? "Bank"}
+                  {profiles.length > 1 && <span className="text-muted-foreground"> · {profileName(item.profile_id)}</span>}
+                </div>
+                <div className="text-xs text-muted-foreground">
+                  {item.status === "login_required"
+                    ? "The bank needs you to sign in again"
+                    : `Last synced: ${item.last_synced_at ? formatDate(item.last_synced_at.slice(0, 10)) : "never"}`}
+                </div>
+              </div>
+              {item.status === "login_required" ? (
+                <Button size="sm" onClick={() => reconnect(item)} disabled={busy !== null}>Reconnect</Button>
+              ) : (
+                <Button size="sm" variant="outline" onClick={() => linkAccounts(item)} disabled={busy !== null}>
+                  {busy === `link-${item.id}` && <Loader2 className="h-4 w-4 animate-spin" />}
+                  Link accounts
+                </Button>
+              )}
+              <Button size="sm" variant="ghost" onClick={() => setDisconnecting(item)} disabled={busy !== null}>
+                Disconnect
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {importing && (
+        <ImportAccountsDialog
+          data={importing}
+          onClose={() => setImporting(null)}
+          onImported={async () => {
+            setImporting(null);
+            await refresh();
+          }}
+        />
+      )}
+      <ConfirmDialog
+        open={disconnecting !== null}
+        onOpenChange={(v) => !v && setDisconnecting(null)}
+        title="Disconnect bank"
+        description={`Stop syncing ${disconnecting?.institution_name ?? "this bank"}? Its cards, fees and credits already recorded stay; the cards are just no longer linked. If you connect it again later, credits from the current period may be counted twice: check benefit usage afterwards.`}
+        confirmLabel="Disconnect"
+        pendingLabel="Disconnecting…"
+        variant="destructive"
+        onConfirm={disconnect}
+      />
+    </div>
+  );
+}

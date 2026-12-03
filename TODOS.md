@@ -5,29 +5,41 @@ Item format: `~/.claude/skills/gstack/review/TODOS-format.md` (local gstack inst
 
 ## Backend
 
-### Remove Plaid Items at Plaid when a connection is dropped
+### Add transaction_patterns to the owner's card templates
 
-**What:** Add `plaid_service.remove_item` (Plaid `/item/remove`) and call it from a disconnect route, before profile and user deletion, and on every `/api/plaid/exchange` failure after the token exchange (duplicate item, `IntegrityError` from two exchanges at once, encryption failure). Turn that `IntegrityError` into a 409.
+**What:** Fill `transaction_patterns` on the statement credits of the card templates the owner holds, so bank sync applies them without a trip through the review list.
 
-**Why:** Today those paths drop the only copy of the access token while the Item stays live and billed at Plaid, and two exchanges for the same item at once return a 500. Production Plaid keys must stay off until this lands.
+**Why:** The sync matches owner rules first, then template patterns. No template sets patterns yet, so every first credit lands in review.
 
-**Context:** `backend/app/routers/plaid.py` `exchange()`, `backend/app/routers/profiles.py` delete, the admin user delete. Flagged as blocking in the final review of v1.6.0.0; the owner accepted the risk to ship and fix it with design T5 (D14). Plan: `docs/designs/reminders-and-bank-sync.md` (local-only).
-
-**Effort:** M
-**Priority:** P1
-**Depends on:** None
-
-### Test the Plaid connect flow against Plaid's sandbox
-
-**What:** Run link-token, exchange and accounts/get against Plaid sandbox credentials and confirm the import screen data.
-
-**Why:** v1.6.0.0 was tested only with a simulated Plaid (`plaid_service._post` faked), so real response shapes and errors are unverified.
-
-**Context:** Deferred from plan: `docs/designs/reminders-and-bank-sync.md` (local-only), design T6. Needs sandbox keys in the server environment, never in the repository.
+**Context:** Deferred from plan: docs/designs/reminders-and-bank-sync.md (Next Step 11). Patterns are normalized like statement names (lowercase, punctuation and digit words dropped). Needs real statement lines from the owner's banks.
 
 **Effort:** S
 **Priority:** P1
-**Depends on:** Sandbox keys from the owner
+**Depends on:** None
+
+### Don't count credits twice after a bank is disconnected and connected again
+
+**What:** Keep the transaction ledger when a bank is disconnected and skip a reconnected bank's credits that match an earlier row (card, posted date, amount).
+
+**Why:** Disconnect deletes the Plaid item and its ledger but keeps the usage it added. Plaid issues new transaction ids for the new item, so the first sync after reconnecting can apply current-period credits again.
+
+**Context:** `backend/app/services/plaid_service.py` `disconnect_item`, `plaid_transactions.plaid_item_id` (ON DELETE CASCADE). Needs a migration that runs on SQLite and Postgres. Raised by the outside review while shipping bank sync; the owner chose docs plus this TODO. README and the disconnect dialog warn about it.
+
+**Effort:** M
+**Priority:** P2
+**Depends on:** None
+
+### Keep annual fee charges whose amount doesn't match the card
+
+**What:** When a charge's statement line says "annual fee" but the amount is more than $1 away from the card's fee (or the card has none), record it for the owner to confirm instead of dropping it.
+
+**Why:** The sync drops it and moves its cursor past it, so a fee raise the card doesn't know about is never recorded.
+
+**Context:** `backend/app/services/plaid_sync.py` `_is_fee` and `_add`; `test_fee_with_the_wrong_amount_is_not_a_fee` pins today's behavior. The review list only assigns credits, so a fee needs its own confirm step. Raised by the red-team review while shipping bank sync; the owner chose this TODO.
+
+**Effort:** M
+**Priority:** P2
+**Depends on:** None
 
 ### Round imported benefit amounts to exact cents
 
@@ -42,3 +54,11 @@ Item format: `~/.claude/skills/gstack/review/TODOS-format.md` (local gstack inst
 **Depends on:** None
 
 ## Completed
+
+### Test bank sync against Plaid's sandbox
+
+Connect, import, daily sync, login required, reconnect and disconnect all ran against the real sandbox, plus the Plaid Link screen in a browser. The fee and credit rules ran on real sandbox transactions, but Plaid's sandbox only creates custom transactions on a checking account, so a credit posted to a credit card account was not seen. The walk-through also found issuer names matching inside other words ("platypus bank" contained "us bank"), now fixed.
+
+### Remove Plaid Items at Plaid when a connection is dropped
+
+Disconnect, profile delete and failed exchanges now call Plaid `/item/remove`; a concurrent exchange returns 409. There is no hard user delete (admins deactivate users), so no Plaid call is needed there. Done on branch `claude/plaid-t4-t6`.

@@ -215,5 +215,7 @@ class CardOut(BaseModel):
     updated_at: datetime
     events: list[CardEventOut] = []
     bonuses: list[CardBonusOut] = []
+    # Linked to a bank account by Plaid. The account id itself stays server-side.
+    plaid_linked: bool = False
 
     model_config = {"from_attributes": True}

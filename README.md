@@ -188,12 +188,25 @@ Note that `docker compose down -v` destroys the volume, which includes the datab
 
 The JSON import/export in the profile menu is a separate, portable per-profile format — useful for moving cards between profiles or instances, but it is not a full backup. It covers cards only: bank accounts are not in the JSON export, so use the database backup for those.
 
+## Bank sync (optional)
+
+An admin can connect a bank through [Plaid](https://plaid.com) and link its credit card accounts to cards. Once a day the server reads new transactions on linked cards: a posted annual fee replaces the estimated fee event and sets the next fee date, and statement credits fill in benefit usage. A credit it can't match goes to **Review bank credits** on the summary page; assigning it once teaches the sync that statement name. Card payments are ignored.
+
+1. Get keys at [dashboard.plaid.com](https://dashboard.plaid.com) and set `PLAID_CLIENT_ID`, `PLAID_SECRET` and `PLAID_ENV` (`sandbox` to try it, `production` for real banks) on the backend. Bank sync stays off in open auth mode.
+2. Run the daily sync:
+   - **Docker:** add a host crontab line, for example `0 11 * * * cd /path/to/plan.cards && docker compose exec -T backend python -m app.services.plaid_sync`
+   - **Vercel backend:** set `CRON_SECRET` (`openssl rand -hex 32`) on the backend project. `backend/vercel.json` already schedules the call.
+3. Open **Admin → Banks → Connect a bank**, then choose for each account which card it is.
+
+Disconnecting a bank, or deleting the profile it belongs to, also removes the connection at Plaid, so it stops counting toward your Plaid bill. Connecting the same bank again later starts a fresh history, so credits from the current period can be counted a second time: check benefit usage after a reconnect. (When a bank only asks you to sign in again, use **Reconnect**, which keeps the history.) The bank's access token is stored encrypted with the server's encryption key: a backup restored without `/data/.encryption_key` (or `ENCRYPTION_KEY`) has to reconnect every bank.
+
 ## Features
 
 - **Card lifecycle tracking** — open dates, close dates, product changes, annual fee dates
 - **5/24 counter** — per-profile tracking with projected drop-off dates
 - **Benefits & credits tracking** — statement credits, spend thresholds, and usage per reset period
 - **Multiple profiles** — track cards for household members separately
+- **Bank sync (optional)** — annual fees and statement credits from your bank through Plaid
 - **Bank accounts & opening bonuses** — per-profile accounts with bonus requirement, deadline countdown, and safe-to-close date
 - **Three views** — list, calendar, and timeline
 - **Product change history** — full chain of product changes with event tracking

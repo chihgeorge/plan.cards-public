@@ -48,6 +48,12 @@ class Card(Base):
 
     # Plaid account this card is linked to; cleared on soft delete (design D4).
     plaid_account_id: Mapped[str | None] = mapped_column(String(100), nullable=True, unique=True, index=True)
+    # plaid_items.id of the link; no FK (see migration c3d9a5e8f217).
+    plaid_item_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+
+    @property
+    def plaid_linked(self) -> bool:
+        return self.plaid_account_id is not None
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime, default=lambda: datetime.now(timezone.utc)

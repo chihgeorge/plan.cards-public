@@ -31,7 +31,7 @@ def plaid_keys(monkeypatch):
 @pytest.fixture
 def fake_plaid(monkeypatch, plaid_keys):
     calls = []
-    state = {"accounts_error": None}
+    state = {"accounts_error": None, "remove_error": None, "removed": 0}
 
     def _post(path, body):
         calls.append(path)
@@ -45,6 +45,12 @@ def fake_plaid(monkeypatch, plaid_keys):
             if state["accounts_error"]:
                 raise plaid_service.PlaidError(state["accounts_error"])
             return {"accounts": ACCOUNTS}
+        if path == "/item/remove":
+            assert body["access_token"] == PLAID_ACCESS
+            if state["remove_error"]:
+                raise plaid_service.PlaidError(state["remove_error"])
+            state["removed"] += 1
+            return {}
         raise AssertionError(f"unexpected Plaid call {path}")
 
     monkeypatch.setattr(plaid_service, "_post", _post)
@@ -81,7 +87,9 @@ def _call(client, method, path, body, headers=None):
 def test_open_mode_turns_bank_sync_off_even_with_keys(client, fake_plaid):
     """Design D11: in open mode anyone reaching the server is the admin."""
     client.post("/api/setup/complete", json={"auth_mode": "open"})
-    assert client.get("/api/auth/mode").json()["plaid_enabled"] is False
+    mode = client.get("/api/auth/mode").json()
+    assert mode["plaid_enabled"] is False
+    assert mode["plaid_needs_sign_in"] is True  # Settings explains why
     for method, path, body in ROUTES:
         assert _call(client, method, path, body).status_code == 404, path
     assert fake_plaid["calls"] == []
@@ -96,7 +104,9 @@ def test_routes_404_without_keys_and_enabled_with_them(client, auth_headers, mon
     monkeypatch.setattr(settings, "plaid_env", "development")  # not a supported environment
     assert client.get("/api/auth/mode").json()["plaid_enabled"] is False
     monkeypatch.setattr(settings, "plaid_env", "sandbox")
-    assert client.get("/api/auth/mode").json()["plaid_enabled"] is True
+    mode = client.get("/api/auth/mode").json()
+    assert mode["plaid_enabled"] is True
+    assert mode["plaid_needs_sign_in"] is False
 
 
 def test_non_admin_is_refused(client, multi_user_headers, fake_plaid):
@@ -482,3 +492,154 @@ def test_business_template_imports_as_business_card(client, auth_headers, fake_p
     types = {c["id"]: c["card_type"] for c in client.get(
         "/api/cards", headers=auth_headers, params={"profile_id": pid}).json()}
     assert [types[row["card_id"]] for row in r.json()] == ["business", "personal"]
+
+
+def _import_new(client, headers, item_id, account_id="acc-csp"):
+    r = client.post(f"/api/plaid/items/{item_id}/import", headers=headers, json={"accounts": [
+        {"account_id": account_id, "action": "create", "template_id": None, "open_date": "2024-01-01"}]})
+    assert r.status_code == 200, r.text
+    return r.json()[0]["card_id"]
+
+
+def test_disconnect_removes_at_plaid_and_keeps_cards(client, auth_headers, fake_plaid, db_session):
+    pid = _profile(client, auth_headers)
+    item_id = _connect(client, auth_headers, pid)["item"]["id"]
+    card_id = _import_new(client, auth_headers, item_id)
+
+    r = client.delete(f"/api/plaid/items/{item_id}", headers=auth_headers)
+    assert r.status_code == 204
+    assert fake_plaid["state"]["removed"] == 1
+    db_session.expire_all()
+    assert db_session.get(PlaidItem, item_id) is None
+    card = client.get(f"/api/cards/{card_id}", headers=auth_headers)
+    assert card.status_code == 200
+    from app.models.card import Card
+    row = db_session.get(Card, card_id)
+    assert row.plaid_account_id is None and row.plaid_item_id is None
+
+    # The same bank can be connected and the account linked again.
+    item2 = _connect(client, auth_headers, pid, public_token="pub-2")
+    acc = next(a for a in item2["accounts"] if a["account_id"] == "acc-csp")
+    assert acc["linked_card_id"] is None
+
+
+def test_disconnect_plaid_failure_keeps_the_connection(client, auth_headers, fake_plaid, db_session):
+    pid = _profile(client, auth_headers)
+    item_id = _connect(client, auth_headers, pid)["item"]["id"]
+    fake_plaid["state"]["remove_error"] = "INTERNAL_SERVER_ERROR"
+    r = client.delete(f"/api/plaid/items/{item_id}", headers=auth_headers)
+    assert r.status_code == 502
+    assert PLAID_ACCESS not in r.text
+    db_session.expire_all()
+    assert db_session.get(PlaidItem, item_id) is not None
+
+
+def test_disconnect_treats_an_already_removed_item_as_done(client, auth_headers, fake_plaid, db_session):
+    pid = _profile(client, auth_headers)
+    item_id = _connect(client, auth_headers, pid)["item"]["id"]
+    fake_plaid["state"]["remove_error"] = "ITEM_NOT_FOUND"
+    assert client.delete(f"/api/plaid/items/{item_id}", headers=auth_headers).status_code == 204
+
+
+def test_disconnect_drops_an_undecryptable_connection(client, auth_headers, fake_plaid, db_session):
+    pid = _profile(client, auth_headers)
+    item_id = _connect(client, auth_headers, pid)["item"]["id"]
+    item = db_session.get(PlaidItem, item_id)
+    item.access_token_enc = b"not-a-valid-ciphertext-" + secrets.token_bytes(16)
+    db_session.commit()
+    assert client.delete(f"/api/plaid/items/{item_id}", headers=auth_headers).status_code == 204
+    assert fake_plaid["state"]["removed"] == 0
+
+
+def test_profile_delete_removes_items_first(client, auth_headers, fake_plaid, db_session):
+    pid = _profile(client, auth_headers)
+    _connect(client, auth_headers, pid)
+    _connect(client, auth_headers, pid, public_token="pub-2")
+    assert client.delete(f"/api/profiles/{pid}", headers=auth_headers).status_code == 204
+    assert fake_plaid["state"]["removed"] == 2
+    db_session.expire_all()
+    assert db_session.query(PlaidItem).count() == 0
+
+
+def test_profile_delete_keeps_the_profile_when_plaid_fails(client, auth_headers, fake_plaid, db_session):
+    pid = _profile(client, auth_headers)
+    _connect(client, auth_headers, pid)
+    fake_plaid["state"]["remove_error"] = "INTERNAL_SERVER_ERROR"
+    r = client.delete(f"/api/profiles/{pid}", headers=auth_headers)
+    assert r.status_code == 502
+    assert "not deleted" in r.json()["detail"]
+    db_session.expire_all()
+    assert db_session.query(PlaidItem).count() == 1
+    assert client.get(f"/api/profiles/{pid}/524", headers=auth_headers).status_code == 200
+
+
+def test_exchange_failure_after_token_removes_the_new_item(client, auth_headers, fake_plaid, monkeypatch, db_session):
+    pid = _profile(client, auth_headers)
+
+    def broken(item, value):
+        raise RuntimeError("encryption key missing")
+
+    monkeypatch.setattr(plaid_service, "store_access_token", broken)
+    with pytest.raises(RuntimeError):
+        client.post("/api/plaid/exchange", headers=auth_headers, json={
+            "profile_id": pid, "public_token": "pub-1", "institution_name": "Chase"})
+    assert fake_plaid["state"]["removed"] == 1
+    db_session.expire_all()
+    assert db_session.query(PlaidItem).count() == 0
+
+
+def test_concurrent_exchange_conflict_is_409_and_keeps_the_item(client, auth_headers, fake_plaid, monkeypatch):
+    from sqlalchemy.exc import IntegrityError
+    pid = _profile(client, auth_headers)
+
+    def collide(item, value):
+        raise IntegrityError("INSERT", {}, Exception("unique item_id"))
+
+    monkeypatch.setattr(plaid_service, "store_access_token", collide)
+    r = client.post("/api/plaid/exchange", headers=auth_headers, json={
+        "profile_id": pid, "public_token": "pub-1", "institution_name": "Chase"})
+    assert r.status_code == 409
+    # Same item_id means the other row's Item: removing it would cut that connection.
+    assert fake_plaid["state"]["removed"] == 0
+
+
+def test_plaid_calls_fail_cleanly_once_keys_are_removed(monkeypatch):
+    monkeypatch.setattr(settings, "plaid_client_id", None)
+    with pytest.raises(plaid_service.PlaidError) as exc:
+        plaid_service._post("/item/remove", {"access_token": PLAID_ACCESS})
+    assert exc.value.error_code == "PLAID_NOT_CONFIGURED"
+
+
+def test_reconnect_uses_update_mode_and_clears_login_required(
+        client, auth_headers, fake_plaid, monkeypatch, db_session):
+    pid = _profile(client, auth_headers)
+    item_id = _connect(client, auth_headers, pid)["item"]["id"]
+    item = db_session.get(PlaidItem, item_id)
+    item.status = "login_required"
+    db_session.commit()
+    seen = {}
+    real = plaid_service._post
+
+    def _post(path, body):
+        if path == "/link/token/create":
+            seen.update(body)
+            return {"link_token": "link-update-1"}
+        return real(path, body)
+
+    monkeypatch.setattr(plaid_service, "_post", _post)
+    r = client.post("/api/plaid/link-token", headers=auth_headers, json={"profile_id": pid, "item_id": item_id})
+    assert r.status_code == 200 and r.json()["link_token"] == "link-update-1"
+    assert seen["access_token"] == PLAID_ACCESS and "products" not in seen
+    assert PLAID_ACCESS not in r.text
+
+    r = client.post(f"/api/plaid/items/{item_id}/reconnected", headers=auth_headers)
+    assert r.status_code == 200 and r.json()["status"] == "ok"
+
+
+# Value: protects=an unknown bank gets no template suggestion; fails_when=issuer names match inside other words ("platypus bank" has "us bank", "citizens" has "citi"); why_new=found in the Plaid sandbox walk-through; seam=none; no_claim=fuzzy name scoring
+def test_issuer_match_uses_whole_words():
+    issuers = lambda name: {t.issuer for t in plaid_service.issuer_templates(name)}
+    assert issuers("First Platypus Bank") == set()
+    assert issuers("Citizens Bank") == {"Citizens"}
+    assert issuers("U.S. Bank") == {"US Bank"}
+    assert issuers("Chase") == {"Chase"}

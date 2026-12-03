@@ -1,0 +1,419 @@
+"""Daily bank sync (design T4) with Plaid faked at plaid_service._post.
+
+Plaid amounts: positive = charge, negative = credit or payment.
+"""
+import logging
+import secrets
+from datetime import date
+
+import pytest
+
+from app.config import settings
+from app.models.card import Card
+from app.models.card_benefit import CardBenefit
+from app.models.card_event import CardEvent
+from app.models.plaid import PlaidCreditRule, PlaidItem, PlaidTransaction
+from app.routers import plaid as plaid_router
+from app.services import benefit_service, plaid_service, plaid_sync
+
+PLAID_ACCESS = "plaid-access-value-" + secrets.token_hex(8)
+CRON_VALUE = secrets.token_hex(16)
+ACCOUNTS = [{"account_id": "acc-1", "type": "credit", "name": "Card", "mask": "1111", "balances": {}}]
+
+
+@pytest.fixture
+def plaid(monkeypatch):
+    monkeypatch.setattr(settings, "plaid_client_id", secrets.token_hex(8))
+    monkeypatch.setattr(settings, "plaid_secret", secrets.token_hex(8))
+    monkeypatch.setattr(settings, "plaid_env", "sandbox")
+    monkeypatch.setattr(settings, "cron_secret", CRON_VALUE)
+    state = {"pages": [], "sync_error": None, "today": date(2026, 11, 20)}
+
+    def _post(path, body):
+        if path == "/item/public_token/exchange":
+            return {"access_token": PLAID_ACCESS, "item_id": "item-" + body["public_token"]}
+        if path == "/accounts/get":
+            return {"accounts": ACCOUNTS}
+        if path == "/transactions/sync":
+            assert body["access_token"] == PLAID_ACCESS
+            if state["sync_error"]:
+                raise plaid_service.PlaidError(state["sync_error"])
+            page = state["pages"].pop(0) if state["pages"] else {}
+            return {"added": [], "modified": [], "removed": [], "has_more": False,
+                    "next_cursor": "cur-" + secrets.token_hex(2), **page}
+        raise AssertionError(f"unexpected Plaid call {path}")
+
+    monkeypatch.setattr(plaid_service, "_post", _post)
+    for mod in (plaid_sync, plaid_router, benefit_service):
+        monkeypatch.setattr(mod, "get_today", lambda db, user_id=None: state["today"])
+    return state
+
+
+def _txn(tid, amount, name, day="2026-11-10", category=None, account="acc-1", pending=False):
+    t = {"transaction_id": tid, "account_id": account, "amount": amount, "name": name,
+         "merchant_name": None, "date": day, "pending": pending}
+    if category:
+        t["personal_finance_category"] = {"primary": category}
+    return t
+
+
+@pytest.fixture
+def linked(client, auth_headers, plaid):
+    """A connected bank with one card ($95 fee, $15 monthly credit) linked to acc-1."""
+    pid = client.post("/api/profiles", json={"name": "George"}, headers=auth_headers).json()["id"]
+    card = client.post("/api/cards", headers=auth_headers, json={
+        "profile_id": pid, "card_name": "Test Card", "issuer": "Chase",
+        "annual_fee": 95, "open_date": "2024-11-15",
+    })
+    assert card.status_code == 201, card.text
+    card_id = card.json()["id"]
+    benefit = client.post(f"/api/cards/{card_id}/benefits", headers=auth_headers, json={
+        "benefit_name": "Dining credit", "benefit_amount": 1500, "frequency": "monthly"})
+    assert benefit.status_code == 201, benefit.text
+    item_id = client.post("/api/plaid/exchange", headers=auth_headers, json={
+        "profile_id": pid, "public_token": "pub-1", "institution_name": "Chase"}).json()["item"]["id"]
+    r = client.post(f"/api/plaid/items/{item_id}/import", headers=auth_headers, json={
+        "accounts": [{"account_id": "acc-1", "action": "link", "card_id": card_id}]})
+    assert r.status_code == 200, r.text
+    return {"card_id": card_id, "benefit_id": benefit.json()["id"], "item_id": item_id}
+
+
+def _sync(client, plaid, *pages):
+    plaid["pages"] = list(pages)
+    r = client.get("/api/cron/plaid-sync", headers={"Authorization": f"Bearer {CRON_VALUE}"})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def _used(db, benefit_id):
+    db.expire_all()
+    return db.get(CardBenefit, benefit_id).amount_used
+
+
+def _review(client, headers):
+    r = client.get("/api/plaid/review", headers=headers)
+    assert r.status_code == 200
+    return r.json()
+
+
+def test_payments_never_reach_the_review_list(client, auth_headers, plaid, linked):
+    _sync(client, plaid, {"added": [
+        _txn("t1", -500.0, "Payment Thank You", category="LOAN_PAYMENTS"),
+        _txn("t2", -200.0, "Transfer", category="TRANSFER_IN"),
+        _txn("t3", -300.0, "AUTOPAY PAYMENT 1234"),  # no category: the name decides
+    ]})
+    assert _review(client, auth_headers) == []
+
+
+def test_refund_goes_to_review_and_assigning_teaches_the_next_sync(
+        client, auth_headers, plaid, linked, db_session):
+    _sync(client, plaid, {"added": [_txn("t1", -10.0, "GRUBHUB CREDIT 8XK2", category="GENERAL_MERCHANDISE")]})
+    [row] = _review(client, auth_headers)
+    assert row["amount"] == 1000 and row["card_id"] == linked["card_id"]
+    assert [b["id"] for b in row["benefits"]] == [linked["benefit_id"]]
+
+    r = client.post(f"/api/plaid/review/{row['id']}/assign", headers=auth_headers,
+                    json={"benefit_id": linked["benefit_id"]})
+    assert r.status_code == 204
+    assert _used(db_session, linked["benefit_id"]) == 1000
+    assert _review(client, auth_headers) == []
+
+    # Same merchant with a different reference number: applied on its own, capped at $15.
+    _sync(client, plaid, {"added": [_txn("t2", -10.0, "GRUBHUB CREDIT 9QQ1", day="2026-11-12")]})
+    assert _review(client, auth_headers) == []
+    assert _used(db_session, linked["benefit_id"]) == 1500
+
+
+def test_dismiss_and_assign_check_ownership(client, auth_headers, plaid, linked, db_session):
+    _sync(client, plaid, {"added": [_txn("t1", -25.0, "STORE REFUND")]})
+    [row] = _review(client, auth_headers)
+    other = client.post("/api/cards", headers=auth_headers, json={
+        "profile_id": db_session.get(Card, linked["card_id"]).profile_id,
+        "card_name": "Other", "issuer": "Chase", "open_date": "2024-01-01"}).json()["id"]
+    foreign = client.post(f"/api/cards/{other}/benefits", headers=auth_headers, json={
+        "benefit_name": "X", "benefit_amount": 500, "frequency": "monthly"}).json()["id"]
+    r = client.post(f"/api/plaid/review/{row['id']}/assign", headers=auth_headers, json={"benefit_id": foreign})
+    assert r.status_code == 404
+    assert client.post(f"/api/plaid/review/{row['id']}/dismiss", headers=auth_headers).status_code == 204
+    assert _review(client, auth_headers) == []
+    assert client.post(f"/api/plaid/review/{row['id']}/dismiss", headers=auth_headers).status_code == 404
+
+
+def test_sync_twice_raises_usage_once(client, auth_headers, plaid, linked, db_session):
+    rule_txn = _txn("t1", -10.0, "GRUBHUB CREDIT")
+    _sync(client, plaid, {"added": [rule_txn]})
+    [row] = _review(client, auth_headers)
+    client.post(f"/api/plaid/review/{row['id']}/assign", headers=auth_headers,
+                json={"benefit_id": linked["benefit_id"]})
+    _sync(client, plaid, {"added": [rule_txn]})
+    assert _used(db_session, linked["benefit_id"]) == 1000
+    assert db_session.query(PlaidTransaction).count() == 1
+
+
+def _assigned_credit(client, auth_headers, plaid, linked, tid="t1", amount=-10.0, day="2026-11-10"):
+    _sync(client, plaid, {"added": [_txn(tid, amount, "GRUBHUB CREDIT", day=day)]})
+    [row] = _review(client, auth_headers)
+    client.post(f"/api/plaid/review/{row['id']}/assign", headers=auth_headers,
+                json={"benefit_id": linked["benefit_id"]})
+
+
+def test_deleting_a_benefit_drops_its_rule(client, auth_headers, plaid, linked, db_session):
+    """D8: a rule never outlives its benefit (FK cascade on SQLite and Postgres)."""
+    _assigned_credit(client, auth_headers, plaid, linked)
+    assert db_session.query(PlaidCreditRule).filter_by(benefit_id=linked["benefit_id"]).count() == 1
+    r = client.delete(f"/api/cards/{linked['card_id']}/benefits/{linked['benefit_id']}", headers=auth_headers)
+    assert r.status_code == 204
+    db_session.expire_all()
+    assert db_session.query(PlaidCreditRule).filter_by(benefit_id=linked["benefit_id"]).count() == 0
+
+
+def test_removed_credit_is_taken_back(client, auth_headers, plaid, linked, db_session):
+    _assigned_credit(client, auth_headers, plaid, linked)
+    _sync(client, plaid, {"removed": [{"transaction_id": "t1"}]})
+    assert _used(db_session, linked["benefit_id"]) == 0
+
+
+def test_rollover_reversal_leaves_the_new_period_alone(client, auth_headers, plaid, linked, db_session):
+    _assigned_credit(client, auth_headers, plaid, linked)
+    plaid["today"] = date(2026, 12, 5)
+    client.put(f"/api/cards/{linked['card_id']}/benefits/{linked['benefit_id']}/usage",
+               headers=auth_headers, json={"amount_used": 700})
+    _sync(client, plaid, {"removed": [{"transaction_id": "t1"}]})
+    assert _used(db_session, linked["benefit_id"]) == 700  # December untouched (D12)
+
+
+def test_modified_credit_is_reapplied_with_the_new_amount(client, auth_headers, plaid, linked, db_session):
+    _assigned_credit(client, auth_headers, plaid, linked)
+    _sync(client, plaid, {"modified": [_txn("t1", -4.0, "GRUBHUB CREDIT")]})
+    assert _used(db_session, linked["benefit_id"]) == 400
+
+
+def test_credit_from_an_earlier_period_is_recorded_but_not_applied(
+        client, auth_headers, plaid, linked, db_session):
+    _assigned_credit(client, auth_headers, plaid, linked, day="2026-10-28")
+    assert _used(db_session, linked["benefit_id"]) == 0
+    assert db_session.query(PlaidTransaction).one().applied_amount == 0
+
+
+def test_pending_and_unlinked_transactions_are_skipped(client, auth_headers, plaid, linked, db_session):
+    _sync(client, plaid, {"added": [
+        _txn("t1", -10.0, "REFUND", pending=True),
+        _txn("t2", -10.0, "REFUND", account="acc-other"),
+        _txn("t3", 42.0, "COFFEE"),  # an ordinary purchase is not recorded
+    ]})
+    assert db_session.query(PlaidTransaction).count() == 0
+
+
+def _fee_events(db, card_id):
+    db.expire_all()
+    return (db.query(CardEvent)
+            .filter(CardEvent.card_id == card_id, CardEvent.event_type == "annual_fee_posted")
+            .order_by(CardEvent.event_date).all())
+
+
+def test_real_fee_replaces_the_approximate_event_and_reversal_recalculates(
+        client, auth_headers, plaid, linked, db_session):
+    before = _fee_events(db_session, linked["card_id"])
+    assert any((e.metadata_json or {}).get("approximate_date") for e in before)
+    approx = [e for e in before if (e.metadata_json or {}).get("approximate_date")][-1]
+    approx_id, approx_date = approx.id, approx.event_date
+
+    posted = approx_date.replace(day=min(approx_date.day + 3, 28))
+    _sync(client, plaid, {"added": [_txn("fee", 95.0, "ANNUAL MEMBERSHIP FEE", day=posted.isoformat())]})
+    events = _fee_events(db_session, linked["card_id"])
+    real = [e for e in events if e.event_date == posted]
+    assert len(real) == 1 and not (real[0].metadata_json or {}).get("approximate_date")
+    assert approx_id not in [e.id for e in events]
+    card = db_session.get(Card, linked["card_id"])
+    assert card.annual_fee_date is not None and card.annual_fee_date > posted
+
+    _sync(client, plaid, {"removed": [{"transaction_id": "fee"}]})
+    events = _fee_events(db_session, linked["card_id"])
+    assert posted not in [e.event_date for e in events]
+    assert db_session.get(Card, linked["card_id"]).annual_fee_date is not None
+
+
+def test_exact_fee_event_already_there_is_kept(client, auth_headers, plaid, linked, db_session):
+    r = client.post(f"/api/cards/{linked['card_id']}/events", headers=auth_headers, json={
+        "event_type": "annual_fee_posted", "event_date": "2026-11-15", "metadata_json": {"annual_fee": 95}})
+    assert r.status_code == 201, r.text
+    count = len(_fee_events(db_session, linked["card_id"]))
+    _sync(client, plaid, {"added": [_txn("fee", 95.0, "ANNUAL FEE", day="2026-11-16")]})
+    assert len(_fee_events(db_session, linked["card_id"])) == count
+
+
+def test_fee_with_the_wrong_amount_is_not_a_fee(client, auth_headers, plaid, linked, db_session):
+    count = len(_fee_events(db_session, linked["card_id"]))
+    _sync(client, plaid, {"added": [_txn("fee", 550.0, "ANNUAL FEE")]})
+    assert len(_fee_events(db_session, linked["card_id"])) == count
+
+
+def test_login_required_marks_the_item_and_keeps_the_cursor(client, auth_headers, plaid, linked, db_session):
+    plaid["sync_error"] = "ITEM_LOGIN_REQUIRED"
+    assert _sync(client, plaid) == {"synced": 0, "login_required": 1, "failed": 0}
+    db_session.expire_all()
+    item = db_session.get(PlaidItem, linked["item_id"])
+    assert item.status == "login_required" and item.transactions_cursor is None
+    # Not retried until the owner reconnects.
+    assert _sync(client, plaid) == {"synced": 0, "login_required": 0, "failed": 0}
+
+
+def test_sync_saves_cursor_and_time(client, auth_headers, plaid, linked, db_session):
+    assert _sync(client, plaid, {"next_cursor": "c-1"})["synced"] == 1
+    db_session.expire_all()
+    item = db_session.get(PlaidItem, linked["item_id"])
+    assert item.transactions_cursor == "c-1" and item.last_synced_at is not None
+
+
+def test_token_never_in_cron_output_or_logs(client, auth_headers, plaid, linked, caplog):
+    plaid["sync_error"] = "INTERNAL_SERVER_ERROR"
+    with caplog.at_level(logging.DEBUG):
+        out = client.get("/api/cron/plaid-sync", headers={"Authorization": f"Bearer {CRON_VALUE}"})
+    assert out.json()["failed"] == 1
+    assert PLAID_ACCESS not in out.text and PLAID_ACCESS not in caplog.text
+
+
+@pytest.mark.parametrize("header", [None, "Bearer wrong", CRON_VALUE])
+def test_cron_needs_the_bearer(client, plaid, header):
+    r = client.get("/api/cron/plaid-sync", headers={"Authorization": header} if header else {})
+    assert r.status_code == 404
+
+
+def test_cron_is_off_without_a_secret(client, plaid, monkeypatch, setup_complete):
+    monkeypatch.setattr(settings, "cron_secret", "")
+    assert client.get("/api/cron/plaid-sync", headers={"Authorization": "Bearer "}).status_code == 404
+
+
+def test_cron_is_off_in_open_mode(client, plaid):
+    r = client.get("/api/cron/plaid-sync", headers={"Authorization": f"Bearer {CRON_VALUE}"})
+    assert r.status_code == 404
+
+
+def test_cron_skips_the_proxy_secret(client, auth_headers, plaid, linked, monkeypatch):
+    monkeypatch.setattr(settings, "proxy_secret", secrets.token_hex(8))
+    assert client.get("/api/plaid/items", headers=auth_headers).status_code == 404
+    r = client.get("/api/cron/plaid-sync", headers={"Authorization": f"Bearer {CRON_VALUE}"})
+    assert r.status_code == 200
+
+
+def test_normalize_name_drops_reference_codes():
+    assert plaid_sync.normalize_name("UBER *EATS 8XK2 #1234") == "uber eats"
+
+
+def test_template_pattern_applies_without_review(client, auth_headers, plaid, linked, db_session, monkeypatch):
+    from app.schemas.template import CardTemplateOut
+    tmpl = CardTemplateOut.model_validate({
+        "id": "test/card", "name": "Test Card", "issuer": "Chase",
+        "benefits": {"credits": [{"name": "Dining credit", "amount": 15, "frequency": "monthly",
+                                  "transaction_patterns": ["GrubHub"]}]},
+    })
+    monkeypatch.setattr(plaid_sync, "get_template", lambda tid: tmpl if tid == "test/card" else None)
+    card = db_session.get(Card, linked["card_id"])
+    card.template_id = "test/card"
+    db_session.commit()
+    _sync(client, plaid, {"added": [_txn("t1", -10.0, "GRUBHUB 77A")]})
+    assert _review(client, auth_headers) == []
+    assert _used(db_session, linked["benefit_id"]) == 1000
+
+
+# Value: protects=every /transactions/sync page is applied and the last cursor is saved and sent next time; fails_when=has_more is ignored, page 1's cursor is kept, or the saved cursor isn't sent; why_new=other tests use one page; seam=none; no_claim=Plaid's real paging (faked _post)
+def test_sync_follows_every_page_and_resumes_from_the_last_cursor(
+        client, auth_headers, plaid, linked, db_session, monkeypatch):
+    sent = []
+    fake = plaid_service._post
+
+    def recording(path, body):
+        if path == "/transactions/sync":
+            sent.append(body.get("cursor"))
+        return fake(path, body)
+
+    monkeypatch.setattr(plaid_service, "_post", recording)
+    _sync(client, plaid,
+          {"added": [_txn("t1", -10.0, "STORE REFUND")], "has_more": True, "next_cursor": "c-1"},
+          {"added": [_txn("t2", -20.0, "OTHER REFUND")], "next_cursor": "c-2"})
+    assert sorted(r["amount"] for r in _review(client, auth_headers)) == [1000, 2000]
+    db_session.expire_all()
+    assert db_session.get(PlaidItem, linked["item_id"]).transactions_cursor == "c-2"
+    _sync(client, plaid)
+    assert sent == [None, "c-1", "c-2"]
+
+
+# Value: protects=a connection whose token can't be decrypted fails alone and the next bank still syncs; fails_when=VaultDecryptionError escapes sync_all (cron 500, later banks skipped) or isn't rolled back; why_new=only PlaidError paths were tested; seam=none; no_claim=real key loss (ciphertext corrupted in the DB)
+def test_undecryptable_connection_fails_alone(client, auth_headers, plaid, linked, db_session):
+    pid = db_session.get(Card, linked["card_id"]).profile_id
+    r = client.post("/api/plaid/exchange", headers=auth_headers, json={
+        "profile_id": pid, "public_token": "pub-2", "institution_name": "Amex"})
+    assert r.status_code == 201, r.text
+    item = db_session.get(PlaidItem, linked["item_id"])
+    item.access_token_enc = b"not-a-valid-ciphertext-" + secrets.token_bytes(16)
+    db_session.commit()
+    assert _sync(client, plaid) == {"synced": 1, "login_required": 0, "failed": 1}
+    db_session.expire_all()
+    assert db_session.get(PlaidItem, linked["item_id"]).status == "ok"
+    assert db_session.get(PlaidItem, r.json()["item"]["id"]).last_synced_at is not None
+
+
+# Value: protects=a removal Plaid sends twice takes the credit back once; fails_when=the reversed_at guard is dropped and the second removal eats another credit's usage; why_new=removal tests send it once; seam=none; no_claim=none beyond protects
+def test_removing_a_credit_twice_takes_it_back_once(client, auth_headers, plaid, linked, db_session):
+    _assigned_credit(client, auth_headers, plaid, linked)  # t1: $10 applied, rule learned
+    _sync(client, plaid, {"added": [_txn("t2", -5.0, "GRUBHUB CREDIT", day="2026-11-11")]})
+    assert _used(db_session, linked["benefit_id"]) == 1500
+    _sync(client, plaid, {"removed": [{"transaction_id": "t1"}]})
+    _sync(client, plaid, {"removed": [{"transaction_id": "t1"}]})
+    assert _used(db_session, linked["benefit_id"]) == 500
+
+
+# Value: protects=one bank's unexpected error (bad row, concurrent-run IntegrityError) fails that bank only; fails_when=sync_all lets a non-Plaid exception escape (cron 500, later banks skipped); why_new=only PlaidError and VaultDecryptionError were caught; seam=none; no_claim=real concurrent cron runs
+def test_unexpected_error_fails_one_bank_only(client, auth_headers, plaid, linked, db_session):
+    pid = db_session.get(Card, linked["card_id"]).profile_id
+    r = client.post("/api/plaid/exchange", headers=auth_headers, json={
+        "profile_id": pid, "public_token": "pub-2", "institution_name": "Amex"})
+    assert r.status_code == 201, r.text
+    bad = _txn("t1", -10.0, "STORE REFUND", day="not-a-date")
+    assert _sync(client, plaid, {"added": [bad]}) == {"synced": 1, "login_required": 0, "failed": 1}
+    db_session.expire_all()
+    assert db_session.get(PlaidItem, linked["item_id"]).transactions_cursor is None
+
+
+# Value: protects=a learned rule whose benefit was retired no longer swallows credits; fails_when=the rule still matches and the credit is recorded with 0 applied, never reaching review; why_new=rules were only tested on live benefits; seam=none; no_claim=template fallthrough after the retired rule
+def test_rule_for_a_retired_benefit_sends_the_credit_to_review(client, auth_headers, plaid, linked, db_session):
+    _assigned_credit(client, auth_headers, plaid, linked)  # t1 assigned, rule "grubhub credit" learned
+    db_session.get(CardBenefit, linked["benefit_id"]).retired = True
+    db_session.commit()
+    _sync(client, plaid, {"added": [_txn("t2", -5.0, "GRUBHUB CREDIT", day="2026-11-11")]})
+    assert [r["amount"] for r in _review(client, auth_headers)] == [500]
+
+
+# Value: protects=a credit the owner dismissed stays dismissed when Plaid modifies it; fails_when=the re-added row goes back to 'review'; why_new=modified was only tested on applied credits; seam=none; no_claim=none beyond protects
+def test_modified_dismissed_credit_stays_dismissed(client, auth_headers, plaid, linked):
+    _sync(client, plaid, {"added": [_txn("t1", -25.0, "STORE REFUND")]})
+    [row] = _review(client, auth_headers)
+    assert client.post(f"/api/plaid/review/{row['id']}/dismiss", headers=auth_headers).status_code == 204
+    _sync(client, plaid, {"modified": [_txn("t1", -30.0, "STORE REFUND")]})
+    assert _review(client, auth_headers) == []
+
+
+# Value: protects=template patterns are normalized like statement names and an empty one matches nothing; fails_when=patterns are compared raw ('uber*eats' never matches) or '' matches every credit; why_new=the one pattern test used a plain word; seam=get_template patched; no_claim=real community templates
+def test_template_patterns_are_normalized_and_empty_ones_ignored(
+        client, auth_headers, plaid, linked, db_session, monkeypatch):
+    from app.schemas.template import CardTemplateOut
+    tmpl = CardTemplateOut.model_validate({
+        "id": "test/card", "name": "Test Card", "issuer": "Chase",
+        "benefits": {"credits": [{"name": "Dining credit", "amount": 15, "frequency": "monthly",
+                                  "transaction_patterns": ["", "Uber*Eats"]}]},
+    })
+    monkeypatch.setattr(plaid_sync, "get_template", lambda tid: tmpl if tid == "test/card" else None)
+    db_session.get(Card, linked["card_id"]).template_id = "test/card"
+    db_session.commit()
+    _sync(client, plaid, {"added": [_txn("t1", -10.0, "UBER EATS 1X2"), _txn("t2", -3.0, "STORE REFUND")]})
+    assert [r["amount"] for r in _review(client, auth_headers)] == [300]
+    assert _used(db_session, linked["benefit_id"]) == 1000
+
+
+# Value: protects=matching reads the raw statement line, so a fee whose merchant_name is the issuer is still a fee; fails_when=merchant_name wins and 'american express' hides 'annual fee'; why_new=every fixture set merchant_name=None; seam=none; no_claim=Plaid's real enrichment
+def test_fee_is_found_by_the_statement_line_not_merchant_name(client, auth_headers, plaid, linked, db_session):
+    fee = {**_txn("f1", 95.0, "ANNUAL MEMBERSHIP FEE"), "merchant_name": "American Express"}
+    _sync(client, plaid, {"added": [fee]})
+    db_session.expire_all()
+    row = db_session.query(PlaidTransaction).filter_by(transaction_id="f1").one()
+    assert row.kind == "annual_fee"

@@ -5,12 +5,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.models.plaid import PlaidItem
 from app.models.profile import Profile
 from app.models.user import User
 from app.routers.auth import require_auth
 from app.schemas.export_import import ExportData, ImportResult
 from app.schemas.profile import ProfileCreate, ProfileUpdate, ProfileOut
 from app.services.export_import import export_profiles, import_profiles
+from app.services import plaid_service
 from app.services.five_twenty_four import get_524_details
 from app.services.template_sync import sync_cards_to_templates
 
@@ -128,6 +130,17 @@ def delete_profile(profile_id: int, user: User = Depends(require_auth), db: Sess
     profile = db.get(Profile, profile_id)
     if not profile or profile.user_id != user.id:
         raise HTTPException(status_code=404, detail="Profile not found")
+    # Remove bank connections at Plaid first (design D14): deleting the rows
+    # alone would drop the only access token while Plaid keeps billing.
+    for item in db.query(PlaidItem).filter(PlaidItem.profile_id == profile.id).all():
+        try:
+            plaid_service.disconnect_item(db, item)
+        except plaid_service.PlaidError as err:
+            raise HTTPException(
+                status_code=502,
+                detail=f"Could not disconnect {item.institution_name or 'a bank'} at Plaid ({err.error_code}). The profile was not deleted.",
+            ) from None
+        db.commit()  # each removed Item is gone at Plaid; don't roll its row back
     db.delete(profile)
     db.commit()
 

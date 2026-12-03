@@ -10,6 +10,10 @@ services:
       - DATABASE_URL=sqlite:////data/cards.db
       - CARD_TEMPLATES_DIR=/card_templates
       - SETUP_TOKEN=${SETUP_TOKEN:-}
+      # Bank sync (optional, README "Bank sync"): off unless all three are set.
+      - PLAID_CLIENT_ID=${PLAID_CLIENT_ID:-}
+      - PLAID_SECRET=${PLAID_SECRET:-}
+      - PLAID_ENV=${PLAID_ENV:-}
     volumes:
       - db-data:/data
       - ./card_templates:/card_templates:ro

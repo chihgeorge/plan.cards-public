@@ -29,6 +29,10 @@ import type {
   CardSecretInput,
   BankAccount,
   BankAccountInput,
+  BankCreditReview,
+  PlaidImportRow,
+  PlaidItem,
+  PlaidItemAccounts,
 } from "@/types";
 
 export const API_BASE =
@@ -691,3 +695,29 @@ export const updateBankAccount = (id: number, data: BankAccountInput) =>
   apiFetch<BankAccount>(`/api/bank-accounts/${id}`, { method: "PUT", body: JSON.stringify(data) });
 export const deleteBankAccount = (id: number) =>
   apiFetch<void>(`/api/bank-accounts/${id}`, { method: "DELETE" });
+
+// Plaid bank sync. Admin only; every route 404s while the server has it off.
+export const createPlaidLinkToken = (profileId: number, itemId?: number) =>
+  apiFetch<{ link_token: string }>("/api/plaid/link-token", {
+    method: "POST",
+    body: JSON.stringify({ profile_id: profileId, item_id: itemId ?? null }),
+  });
+export const exchangePlaidToken = (data: { profile_id: number; public_token: string; institution_name: string | null }) =>
+  apiFetch<PlaidItemAccounts>("/api/plaid/exchange", { method: "POST", body: JSON.stringify(data) });
+export const getPlaidItems = () => apiFetch<PlaidItem[]>("/api/plaid/items");
+export const getPlaidItemAccounts = (itemId: number) =>
+  apiFetch<PlaidItemAccounts>(`/api/plaid/items/${itemId}/accounts`);
+export const importPlaidAccounts = (itemId: number, accounts: PlaidImportRow[]) =>
+  apiFetch<{ account_id: string; card_id: number }[]>(`/api/plaid/items/${itemId}/import`, {
+    method: "POST",
+    body: JSON.stringify({ accounts }),
+  });
+export const markPlaidReconnected = (itemId: number) =>
+  apiFetch<PlaidItem>(`/api/plaid/items/${itemId}/reconnected`, { method: "POST" });
+export const disconnectPlaidItem = (itemId: number) =>
+  apiFetch<void>(`/api/plaid/items/${itemId}`, { method: "DELETE" });
+export const getBankCreditReview = () => apiFetch<BankCreditReview[]>("/api/plaid/review");
+export const assignBankCredit = (id: number, benefitId: number) =>
+  apiFetch<void>(`/api/plaid/review/${id}/assign`, { method: "POST", body: JSON.stringify({ benefit_id: benefitId }) });
+export const dismissBankCredit = (id: number) =>
+  apiFetch<void>(`/api/plaid/review/${id}/dismiss`, { method: "POST" });
