@@ -81,6 +81,33 @@ export function formatCurrency(amount: number | null | undefined): string {
   return `${sign}$${Math.abs(amount).toLocaleString("en-US")}`;
 }
 
+/** Benefit amounts are stored in cents: 1500 -> "$15", 750 -> "$7.50". */
+export function formatCents(cents: number | null | undefined): string {
+  if (cents === null || cents === undefined) return "—";
+  if (cents % 100 === 0) return formatCurrency(cents / 100);
+  const sign = cents < 0 ? "-" : "";
+  const dollars = (Math.abs(cents) / 100).toLocaleString("en-US", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+  return `${sign}$${dollars}`;
+}
+
+/**
+ * Parse a dollar amount typed by the user ("7.50", "$1,200") into integer
+ * cents. Null for an empty field, anything unparseable, or sub-cent precision.
+ */
+export function parseDollarsToCents(value: string): number | null {
+  const normalized = value.trim().replace(/[$,\s]/g, "");
+  if (!/^-?(\d+\.?\d{0,2}|\.\d{1,2})$/.test(normalized)) return null;
+  return Math.round(Number(normalized) * 100);
+}
+
+/** Cents as an editable dollar string for an input: 1500 -> "15", 750 -> "7.5". */
+export function centsToDollarInput(cents: number): string {
+  return (cents / 100).toString();
+}
+
 export function parseIntStrict(value: string): number | null {
   const trimmed = value.trim();
   if (!trimmed) return null;

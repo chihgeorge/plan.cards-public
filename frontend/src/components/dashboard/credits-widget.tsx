@@ -13,7 +13,7 @@ import {
 } from "@/lib/api";
 import { toast } from "sonner";
 import { frequencyLabel, usagePercentage, usageColor } from "@/lib/benefit-utils";
-import { formatCurrency, parseIntStrict } from "@/lib/utils";
+import { centsToDollarInput, formatCents, parseDollarsToCents } from "@/lib/utils";
 import { maskLastDigits } from "@/lib/card-number";
 import { CardThumbnail } from "@/components/shared/card-thumbnail";
 import { Badge } from "@/components/ui/badge";
@@ -381,11 +381,11 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
     if (usageSubmittingId === benefit.id) return;
     const raw = addAmounts[benefit.id] || "";
     if (!raw.trim()) return;
-    const addVal = parseIntStrict(raw);
+    const addVal = parseDollarsToCents(raw);
     // Silent early-return on "12.50" made the Add button look dead. The sibling
     // handleSetUsage already toasts on the same failure.
     if (addVal === null) {
-      toast.error("Enter a whole dollar amount");
+      toast.error("Enter a dollar amount");
       return;
     }
     if (addVal <= 0) return;
@@ -399,7 +399,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
       await updateBenefitUsage(benefit.card_id, benefit.id, { amount_used: newTotal });
       setAddAmounts((prev) => ({ ...prev, [benefit.id]: "" }));
       await fetchBenefits();
-      toast.success(`Added ${formatCurrency(addVal)} to ${benefit.benefit_name}`);
+      toast.success(`Added ${formatCents(addVal)} to ${benefit.benefit_name}`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to update usage");
     } finally {
@@ -416,7 +416,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
     if (panels.has(benefit.id)) closePanel(benefit.id);
     setEditingId(benefit.id);
     setEditName(benefit.benefit_name);
-    setEditAmount(benefit.benefit_amount.toString());
+    setEditAmount(centsToDollarInput(benefit.benefit_amount));
     setEditFrequency(benefit.frequency);
     setEditResetType(benefit.reset_type);
     setEditNotes(benefit.notes || "");
@@ -449,9 +449,9 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
       toast.error("Name can't be empty");
       return;
     }
-    const parsedAmount = parseIntStrict(editAmount);
+    const parsedAmount = parseDollarsToCents(editAmount);
     if (parsedAmount === null) {
-      toast.error("Enter a whole dollar amount");
+      toast.error("Enter a dollar amount");
       return;
     }
     setSubmitting(true);
@@ -510,7 +510,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
   const startUsageEdit = (benefit: BenefitSummaryItem) => {
     skipUsageBlur.current = false;
     setEditingUsageId(benefit.id);
-    setEditUsageAmount(benefit.amount_used.toString());
+    setEditUsageAmount(centsToDollarInput(benefit.amount_used));
   };
 
   const cancelUsageEdit = () => {
@@ -521,9 +521,9 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
 
   const handleSetUsage = async (benefit: BenefitSummaryItem) => {
     if (usageSubmittingId === benefit.id) return;
-    const val = parseIntStrict(editUsageAmount);
+    const val = parseDollarsToCents(editUsageAmount);
     if (val === null) {
-      toast.error("Enter a whole dollar amount");
+      toast.error("Enter a dollar amount");
       return;
     }
     if (val < 0) {
@@ -561,7 +561,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
       return;
     }
     if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
-    if (editUsageAmount.trim() === benefit.amount_used.toString()) {
+    if (parseDollarsToCents(editUsageAmount) === benefit.amount_used) {
       setEditingUsageId(null);
       setEditUsageAmount("");
       return;
@@ -678,7 +678,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                     <span className="font-medium text-sm">{frequencyLabel(frequency)} Credits</span>
                     {remaining > 0 && (
                       <span className="text-xs text-muted-foreground ml-auto shrink-0">
-                        {formatCurrency(remaining)} remaining
+                        {formatCents(remaining)} remaining
                       </span>
                     )}
                   </button>
@@ -734,7 +734,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                       </div>
                                       <div>
                                         <Label htmlFor={`${uid}-amount`} className="text-xs">Amount ($)</Label>
-                                        <Input id={`${uid}-amount`} className="h-8 text-sm" type="number" inputMode="numeric" value={editAmount} onChange={(e) => setEditAmount(e.target.value)} />
+                                        <Input id={`${uid}-amount`} className="h-8 text-sm" type="number" inputMode="decimal" step="0.01" value={editAmount} onChange={(e) => setEditAmount(e.target.value)} />
                                       </div>
                                     </div>
                                     <div className="grid grid-cols-2 gap-2">
@@ -807,7 +807,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                     </button>
                                     <div className="ml-auto flex items-center gap-1 shrink-0">
                                       <Badge variant="outline" className="text-[10px]">
-                                        {formatCurrency(benefit.benefit_amount)}
+                                        {formatCents(benefit.benefit_amount)}
                                       </Badge>
                                       {renderVaultTrigger(benefit)}
                                       <Button
@@ -864,7 +864,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                           <Input
                                             className="h-9 w-20 px-2 sm:h-7"
                                             type="number"
-                                            inputMode="numeric"
+                                            inputMode="decimal" step="0.01"
                                             min="0"
                                             autoFocus
                                             aria-label={`Amount used for ${benefit.benefit_name}`}
@@ -872,7 +872,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                             onChange={(e) => setEditUsageAmount(e.target.value)}
                                             onKeyDown={(e) => { if (e.key === "Escape") cancelUsageEdit(); }}
                                           />
-                                          <span className="whitespace-nowrap">/ {formatCurrency(benefit.benefit_amount)}</span>
+                                          <span className="whitespace-nowrap">/ {formatCents(benefit.benefit_amount)}</span>
                                           <Button
                                             type="submit"
                                             size="sm"
@@ -908,7 +908,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                           onClick={() => startUsageEdit(benefit)}
                                           title={`Edit amount used for ${benefit.benefit_name}`}
                                         >
-                                          {formatCurrency(benefit.amount_used)} / {formatCurrency(benefit.benefit_amount)}
+                                          {formatCents(benefit.amount_used)} / {formatCents(benefit.benefit_amount)}
                                           {pct > 100
                                             ? <span className="ml-1 text-amber-600 dark:text-amber-400 font-medium">(over limit)</span>
                                             : pct > 0 && <span className="ml-1">({pct}%)</span>}
@@ -940,7 +940,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                     <Input
                                       className="h-9 w-20 text-sm sm:h-7"
                                       type="number"
-                                      inputMode="numeric"
+                                      inputMode="decimal" step="0.01"
                                       min="0"
                                       placeholder="0"
                                       aria-label={`Add to amount used for ${benefit.benefit_name}`}
@@ -1070,7 +1070,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                           </div>
                                           <div>
                                             <Label htmlFor={`${uid}-amount`} className="text-xs">Spend Required ($)</Label>
-                                            <Input id={`${uid}-amount`} className="h-8 text-sm" type="number" inputMode="numeric" value={editAmount} onChange={(e) => setEditAmount(e.target.value)} />
+                                            <Input id={`${uid}-amount`} className="h-8 text-sm" type="number" inputMode="decimal" step="0.01" value={editAmount} onChange={(e) => setEditAmount(e.target.value)} />
                                           </div>
                                         </div>
                                         <div className="grid grid-cols-2 gap-2">
@@ -1199,7 +1199,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                               <Input
                                                 className="h-9 w-20 px-2 sm:h-7"
                                                 type="number"
-                                                inputMode="numeric"
+                                                inputMode="decimal" step="0.01"
                                                 min="0"
                                                 autoFocus
                                                 aria-label={`Amount spent towards ${benefit.benefit_name}`}
@@ -1207,7 +1207,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                                 onChange={(e) => setEditUsageAmount(e.target.value)}
                                                 onKeyDown={(e) => { if (e.key === "Escape") cancelUsageEdit(); }}
                                               />
-                                              <span className="whitespace-nowrap">/ {formatCurrency(benefit.benefit_amount)} spent</span>
+                                              <span className="whitespace-nowrap">/ {formatCents(benefit.benefit_amount)} spent</span>
                                               <Button
                                                 type="submit"
                                                 size="sm"
@@ -1239,7 +1239,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                               onClick={() => startUsageEdit(benefit)}
                                               title={`Edit amount spent towards ${benefit.benefit_name}`}
                                             >
-                                              {formatCurrency(benefit.amount_used)} / {formatCurrency(benefit.benefit_amount)} spent
+                                              {formatCents(benefit.amount_used)} / {formatCents(benefit.benefit_amount)} spent
                                               {pct > 0 && <span className="ml-1">({pct}%)</span>}
                                               <Pencil className="h-2.5 w-2.5 opacity-60 sm:opacity-0 sm:group-hover/usage:opacity-60 sm:group-focus/usage:opacity-60 transition-opacity" />
                                             </button>
@@ -1265,7 +1265,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                         <Input
                                           className="h-9 w-20 text-sm sm:h-7"
                                           type="number"
-                                          inputMode="numeric"
+                                          inputMode="decimal" step="0.01"
                                           min="0"
                                           placeholder="0"
                                           aria-label={`Add to amount spent towards ${benefit.benefit_name}`}

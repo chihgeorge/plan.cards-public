@@ -64,6 +64,7 @@ export interface CardBonus {
   created_at: string;
 }
 
+// Benefit amount fields (benefit_amount, amount_used) are integer cents.
 export interface CardBenefit {
   id: number;
   card_id: number;
@@ -242,7 +243,7 @@ export interface ExportEvent {
 
 export interface ExportBenefit {
   benefit_name: string;
-  benefit_amount: number;
+  benefit_amount: number; // dollars in the export file (may have cents, e.g. 7.5)
   frequency: string;
   reset_type: string;
   benefit_type: string;
