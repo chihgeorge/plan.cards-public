@@ -212,12 +212,14 @@ def sync_item(db: Session, item: PlaidItem) -> None:
         row = ledger(txn["transaction_id"])
         if row is not None:
             reverse(db, row, db.get(Card, row.card_id), item.user_id, today)
-    dismissed = set()
+    dismissed, assigned = set(), {}  # the owner's earlier answers carry over
     for txn in modified:  # modified = remove, then add again below
         row = ledger(txn["transaction_id"])
         if row is not None:
             if row.kind == "ignored":
                 dismissed.add(row.transaction_id)
+            elif row.kind == "credit" and row.applied_benefit_id:
+                assigned[row.transaction_id] = row.applied_benefit_id
             reverse(db, row, db.get(Card, row.card_id), item.user_id, today)
             db.delete(row)
             db.flush()
@@ -226,8 +228,12 @@ def sync_item(db: Session, item: PlaidItem) -> None:
         if card is None or txn.get("pending") or ledger(txn["transaction_id"]) is not None:
             continue
         row = _add(db, item, card, txn, today)
-        if row is not None and row.kind == "review" and row.transaction_id in dismissed:
-            row.kind = "ignored"  # the owner already said "not a benefit"
+        if row is not None and row.kind == "review":
+            benefit = db.get(CardBenefit, assigned.get(row.transaction_id, 0))
+            if row.transaction_id in dismissed:
+                row.kind = "ignored"  # the owner already said "not a benefit"
+            elif benefit is not None and not benefit.retired and benefit.card_id == card.id:
+                apply_credit(row, benefit, card, today)
         db.flush()
 
     item.transactions_cursor = cursor

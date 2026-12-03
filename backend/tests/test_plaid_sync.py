@@ -393,6 +393,19 @@ def test_modified_dismissed_credit_stays_dismissed(client, auth_headers, plaid, 
     assert _review(client, auth_headers) == []
 
 
+# Value: protects=a credit the owner assigned by hand stays applied when Plaid modifies it; fails_when=the re-add runs the "credit"-word gate and sends it back to review with usage undone; why_new=pass-3 red team found this regression; seam=none; no_claim=real Plaid modified payloads
+def test_modified_assigned_credit_stays_applied(client, auth_headers, plaid, linked, db_session):
+    _sync(client, plaid, {"added": [_txn("t1", -5.0, "STORE REFUND")]})
+    [row] = _review(client, auth_headers)
+    r = client.post(f"/api/plaid/review/{row['id']}/assign", headers=auth_headers,
+                    json={"benefit_id": linked["benefit_id"]})
+    assert r.status_code == 204
+    _sync(client, plaid, {"modified": [_txn("t1", -7.0, "STORE REFUND")]})
+    assert _review(client, auth_headers) == []
+    db_session.expire_all()
+    assert _used(db_session, linked["benefit_id"]) == 700
+
+
 # Value: protects=template patterns are normalized like statement names and an empty one matches nothing; fails_when=patterns are compared raw ('uber*eats' never matches) or '' matches every credit; why_new=the one pattern test used a plain word; seam=get_template patched; no_claim=real community templates
 def test_template_patterns_are_normalized_and_empty_ones_ignored(
         client, auth_headers, plaid, linked, db_session, monkeypatch):

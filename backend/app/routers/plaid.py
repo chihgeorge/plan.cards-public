@@ -285,7 +285,8 @@ def review_list(user: User = Depends(require_admin), db: Session = Depends(get_d
 @router.post("/review/{review_id}/assign", status_code=204)
 def review_assign(review_id: int, data: AssignIn, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     """Apply the credit to a benefit and remember the statement name, so the
-    next sync applies the same credit on its own."""
+    next sync applies the same credit on its own (only lines that say
+    "credit" apply on their own; this one stays applied if Plaid modifies it)."""
     row, card = _owned_review(db, user, review_id)
     benefit = db.get(CardBenefit, data.benefit_id)
     if not benefit or benefit.card_id != card.id or benefit.retired:
