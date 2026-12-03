@@ -13,9 +13,11 @@ from app.models.card_bonus_category import CardBonusCategory
 from app.models.card_secret import CardSecret
 from app.models.setting import Setting
 from app.models.bank_account import BankAccount
+from app.models.plaid import PlaidItem, PlaidTransaction, PlaidCreditRule
 
 __all__ = [
     "User", "UserSetting", "SystemConfig", "OAuthAccount", "OAuthProvider",
     "OAuthState", "Profile", "Card", "CardEvent", "CardBenefit", "CardBonus",
     "CardBonusCategory", "CardSecret", "Setting", "BankAccount",
+    "PlaidItem", "PlaidTransaction", "PlaidCreditRule",
 ]

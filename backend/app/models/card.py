@@ -46,6 +46,9 @@ class Card(Base):
 
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True, default=None, index=True)
 
+    # Plaid account this card is linked to; cleared on soft delete (design D4).
+    plaid_account_id: Mapped[str | None] = mapped_column(String(100), nullable=True, unique=True, index=True)
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime, default=lambda: datetime.now(timezone.utc)
     )
