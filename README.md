@@ -91,6 +91,8 @@ cd plan.cards/deploy && git pull && sudo docker compose up -d --build
 
 Database migrations run on start. Download a backup first (see below).
 
+The frontend and the backend must run the same release. Vercel redeploys the frontend as soon as you push, so update the backend right away, and do not edit benefit amounts until it is done. In v1.5.0.0, a new frontend talking to an old backend saves amounts 100 times too large, and the upgrade multiplies them again.
+
 ### Restore a backup on the VM
 
 Upload the backup file to the VM (the SSH window has an upload button; it lands in your home folder), then:
@@ -164,6 +166,8 @@ Know the trade-offs before you invite anyone:
 8. **Close the door.** In the admin panel turn **User Registration** off, then list your guests under **Invited emails**, one address per line. Only those Google accounts can join.
 
 Vercel redeploys both projects on every push to `main`. A new database gets its tables on the first start; later schema changes are applied on start too.
+
+The two projects deploy separately and either can finish first. After a release whose CHANGELOG says so (v1.5.0.0 does), wait until both deployments are done before anyone edits benefit amounts, and reload open tabs.
 
 ## Backup
 
