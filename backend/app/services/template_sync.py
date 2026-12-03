@@ -170,7 +170,8 @@ def _sync_benefit_group(db, card, summary, template_entries, existing, benefit_t
     matched: set[int] = set()
 
     for entry in template_entries:
-        amount = entry.amount if benefit_type == "credit" else entry.spend_required
+        # Templates are whole dollars; card_benefits stores cents.
+        amount = (entry.amount if benefit_type == "credit" else entry.spend_required) * 100
         benefit = _find_existing(entry, by_key, by_name)
 
         if benefit is not None:

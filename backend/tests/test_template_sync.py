@@ -45,7 +45,7 @@ def _make_benefit(
     db: Session,
     card_id: int,
     name: str,
-    amount: int = 100,
+    amount: int = 10000,  # cents
     from_template: bool = True,
     retired: bool = False,
 ) -> CardBenefit:
@@ -184,7 +184,7 @@ def test_update_changed_benefit_amount(db_session):
     profile = _make_profile(db_session)
     card = _make_card(db_session, profile.id, template_version_id="amex_plat_2021_1")
     # Create Uber Cash with old amount
-    _make_benefit(db_session, card.id, "Uber Cash", amount=10, from_template=True)
+    _make_benefit(db_session, card.id, "Uber Cash", amount=1000, from_template=True)
     db_session.commit()
 
     summary = sync_cards_to_templates(db_session)
@@ -194,21 +194,21 @@ def test_update_changed_benefit_amount(db_session):
         CardBenefit.card_id == card.id,
         CardBenefit.benefit_name == "Uber Cash",
     ).first()
-    assert benefit.benefit_amount == 15  # Updated to current template amount
+    assert benefit.benefit_amount == 1500  # Template $15, stored as cents
 
 
 def test_preserve_custom_benefits(db_session):
     """User-custom benefits (from_template=False) should not be touched."""
     profile = _make_profile(db_session)
     card = _make_card(db_session, profile.id, template_version_id="amex_plat_2021_1")
-    custom = _make_benefit(db_session, card.id, "My Custom Perk", amount=50, from_template=False)
+    custom = _make_benefit(db_session, card.id, "My Custom Perk", amount=5000, from_template=False)
     db_session.commit()
 
     sync_cards_to_templates(db_session)
 
     db_session.refresh(custom)
     assert custom.benefit_name == "My Custom Perk"
-    assert custom.benefit_amount == 50
+    assert custom.benefit_amount == 5000
     assert custom.from_template is False
     assert custom.retired is False
 
@@ -242,8 +242,8 @@ def test_multi_version_jump(db_session):
     profile = _make_profile(db_session)
     card = _make_card(db_session, profile.id, template_version_id="amex_plat_2023_1")
     # Add one old benefit and one that still exists
-    _make_benefit(db_session, card.id, "Uber Cash", amount=10, from_template=True)
-    _make_benefit(db_session, card.id, "Ancient Credit", amount=200, from_template=True)
+    _make_benefit(db_session, card.id, "Uber Cash", amount=1000, from_template=True)
+    _make_benefit(db_session, card.id, "Ancient Credit", amount=20000, from_template=True)
     db_session.commit()
 
     summary = sync_cards_to_templates(db_session)
@@ -256,7 +256,7 @@ def test_multi_version_jump(db_session):
         CardBenefit.card_id == card.id,
         CardBenefit.benefit_name == "Uber Cash",
     ).first()
-    assert uber.benefit_amount == 15  # Updated
+    assert uber.benefit_amount == 1500  # Updated (cents)
 
     ancient = db_session.query(CardBenefit).filter(
         CardBenefit.card_id == card.id,
@@ -270,7 +270,7 @@ def test_unretire_readded_benefit(db_session):
     profile = _make_profile(db_session)
     card = _make_card(db_session, profile.id, template_version_id="amex_plat_2021_1")
     # Uber Cash exists in current template — simulate it being retired
-    _make_benefit(db_session, card.id, "Uber Cash", amount=15, from_template=True, retired=True)
+    _make_benefit(db_session, card.id, "Uber Cash", amount=1500, from_template=True, retired=True)
     db_session.commit()
 
     summary = sync_cards_to_templates(db_session)
@@ -292,21 +292,21 @@ def test_user_modified_benefit_is_not_overwritten(db_session):
     the annual fee; benefits had no equivalent."""
     profile = _make_profile(db_session)
     card = _make_card(db_session, profile.id, template_version_id="amex_plat_2020_1")
-    benefit = _make_benefit(db_session, card.id, "Uber Cash", amount=200, from_template=True)
+    benefit = _make_benefit(db_session, card.id, "Uber Cash", amount=20000, from_template=True)
     benefit.frequency = "annual"
     benefit.reset_type = "cardiversary"
     benefit.user_modified = True
-    benefit.amount_used = 150
+    benefit.amount_used = 15000
     db_session.commit()
 
     summary = sync_cards_to_templates(db_session)
     assert summary["benefits_preserved"] >= 1
 
     db_session.refresh(benefit)
-    assert benefit.benefit_amount == 200, "user's amount was overwritten by the template"
+    assert benefit.benefit_amount == 20000, "user's amount was overwritten by the template"
     assert benefit.frequency == "annual"
     assert benefit.reset_type == "cardiversary"
-    assert benefit.amount_used == 150, "user's tracked usage was reset"
+    assert benefit.amount_used == 15000, "user's tracked usage was reset"
 
 
 def test_template_rename_preserves_usage_via_stable_key(db_session):
@@ -316,7 +316,7 @@ def test_template_rename_preserves_usage_via_stable_key(db_session):
     card = _make_card(db_session, profile.id, template_version_id="amex_plat_2020_1")
     benefit = _make_benefit(db_session, card.id, "Old Uber Name", from_template=True)
     benefit.template_key = "uber_cash"
-    benefit.amount_used = 45
+    benefit.amount_used = 4500
     db_session.commit()
 
     class _Credit:
@@ -339,7 +339,7 @@ def test_template_rename_preserves_usage_via_stable_key(db_session):
     assert summary["benefits_added"] == 0, "rename created a duplicate benefit"
     assert summary["benefits_retired"] == 0, "rename retired the original benefit"
     assert benefit.benefit_name == "Uber Cash Credit"
-    assert benefit.amount_used == 45, "usage was lost across the rename"
+    assert benefit.amount_used == 4500, "usage was lost across the rename"
 
 
 def test_frequency_change_reanchors_period(db_session):
@@ -350,7 +350,7 @@ def test_frequency_change_reanchors_period(db_session):
     benefit = _make_benefit(db_session, card.id, "Uber Cash", from_template=True)
     benefit.frequency = "annual"
     benefit.period_start = date(2026, 1, 1)
-    benefit.amount_used = 120
+    benefit.amount_used = 12000
     db_session.commit()
 
     sync_cards_to_templates(db_session)
@@ -388,11 +388,11 @@ def test_adding_a_key_to_an_existing_template_credit_preserves_usage(db_session)
 
     profile = _make_profile(db_session)
     card = _make_card(db_session, profile.id, template_version_id="amex_plat_2020_1")
-    benefit = _make_benefit(db_session, card.id, "Uber Cash", amount=15, from_template=True)
+    benefit = _make_benefit(db_session, card.id, "Uber Cash", amount=1500, from_template=True)
     benefit.template_key = None          # pre-dates the column
     benefit.frequency = "monthly"
     benefit.reset_type = "calendar"
-    benefit.amount_used = 45
+    benefit.amount_used = 4500
     db_session.commit()
 
     class Credit:
@@ -413,7 +413,7 @@ def test_adding_a_key_to_an_existing_template_credit_preserves_usage(db_session)
 
     rows = db_session.query(CardBenefit).filter(CardBenefit.card_id == card.id).all()
     assert len(rows) == 1, f"duplicate created: {[(r.benefit_name, r.template_key) for r in rows]}"
-    assert rows[0].amount_used == 45, "usage lost when the key was adopted"
+    assert rows[0].amount_used == 4500, "usage lost when the key was adopted"
     assert rows[0].template_key == "uber_cash", "key not backfilled"
     assert not rows[0].retired
     assert summary["benefits_added"] == 0 and summary["benefits_retired"] == 0
@@ -466,3 +466,62 @@ def test_user_renamed_bonus_category_is_not_deleted(db_session):
     sync_cards_to_templates(db_session)
 
     assert db_session.get(CardBonusCategory, cat_id) is not None, "user-renamed category deleted"
+
+
+def test_template_dollars_match_stored_cents(db_session):
+    """Templates are whole dollars, card_benefits is cents: $15 in the template
+    must equal 1500 stored, so sync reports no change and keeps usage."""
+    from app.services.template_sync import _sync_benefit_group
+
+    profile = _make_profile(db_session)
+    card = _make_card(db_session, profile.id, template_version_id="amex_plat_2020_1")
+    benefit = _make_benefit(db_session, card.id, "Uber Cash", amount=1500, from_template=True)
+    slug = "uber_cash"
+    benefit.template_key = slug
+    benefit.frequency = "monthly"
+    benefit.amount_used = 750
+    db_session.commit()
+
+    class Credit:
+        key = slug
+        name = "Uber Cash"
+        amount = 15
+        frequency = "monthly"
+        reset_type = "calendar"
+
+    summary = {"benefits_added": 0, "benefits_updated": 0,
+               "benefits_retired": 0, "benefits_preserved": 0}
+    _sync_benefit_group(db_session, card, summary, [Credit()], [benefit], "credit")
+    db_session.commit()
+    db_session.refresh(benefit)
+
+    assert summary["benefits_updated"] == 0, "15 dollars vs 1500 cents read as a change"
+    assert benefit.benefit_amount == 1500
+    assert benefit.amount_used == 750, "sync touched amount_used"
+
+
+def test_new_template_spend_threshold_is_added_in_cents(db_session):
+    """Value: protects=sync adds a new template spend threshold with spend_required stored as cents; fails_when=the x100 is applied only to credits, or dropped on the add path; why_new=sync cents tests cover credit updates only; seam=none; no_claim=none beyond protects"""
+    from app.services.template_sync import _sync_benefit_group
+
+    profile = _make_profile(db_session)
+    card = _make_card(db_session, profile.id, template_version_id="amex_plat_2020_1")
+    db_session.commit()
+
+    class Threshold:
+        key = "free_night"
+        name = "Free Night"
+        spend_required = 15000
+        frequency = "annual"
+        reset_type = "cardiversary"
+        description = None
+
+    summary = {"benefits_added": 0, "benefits_updated": 0,
+               "benefits_retired": 0, "benefits_preserved": 0}
+    _sync_benefit_group(db_session, card, summary, [Threshold()], [], "spend_threshold")
+    db_session.commit()
+
+    added = db_session.query(CardBenefit).filter(CardBenefit.card_id == card.id).one()
+    assert summary["benefits_added"] == 1
+    assert added.benefit_type == "spend_threshold"
+    assert added.benefit_amount == 1_500_000

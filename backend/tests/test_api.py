@@ -407,6 +407,8 @@ def test_populate_endpoint(client, auth_headers):
     names = {b["benefit_name"] for b in benefits}
     assert "Uber Cash" in names
     assert "Airline Fee Credit" in names
+    # Value: protects=populate stores template dollars as cents ($15 -> 1500); fails_when=the x100 in populate_from_template is dropped; why_new=only card-create auto-populate was checked for cents; seam=none; no_claim=none beyond protects
+    assert [b for b in benefits if b["benefit_name"] == "Uber Cash"][0]["benefit_amount"] == 1500
 
     # Populate again — should not create duplicates
     resp = client.post(f"/api/cards/{card['id']}/benefits/populate", headers=auth_headers)
@@ -729,6 +731,120 @@ def test_import_triggers_template_sync(client, auth_headers):
     retired = [b for b in benefits if b["retired"]]
     retired_names = {b["benefit_name"] for b in retired}
     assert "CLEAR Plus Credit" in retired_names
+
+
+def test_import_pre_cents_export_keeps_dollar_values(client, auth_headers):
+    """An export written before benefits moved to cents holds whole-dollar ints.
+    It must import as the same dollars (stored x100) and re-export unchanged."""
+    import_data = {
+        "version": 1,
+        "exported_at": "2026-01-01T00:00:00",
+        "profiles": [{
+            "name": "OldFormat",
+            "cards": [{
+                "card_name": "Custom Card",
+                "issuer": "Chase",
+                "benefits": [{
+                    "benefit_name": "Dining Credit",
+                    "benefit_amount": 300,
+                    "amount_used": 45,
+                    "frequency": "annual",
+                    # Retired rows skip the period refresh, which would zero usage.
+                    "retired": True,
+                }],
+            }],
+        }],
+    }
+    resp = client.post("/api/profiles/import?mode=new", json=import_data, headers=auth_headers)
+    assert resp.status_code == 200, resp.text
+
+    cards = client.get("/api/cards", headers=auth_headers).json()
+    card = [c for c in cards if c["card_name"] == "Custom Card"][0]
+    benefit = client.get(f"/api/cards/{card['id']}/benefits", headers=auth_headers).json()[0]
+    assert benefit["benefit_amount"] == 30000
+    assert benefit["amount_used"] == 4500
+
+    export = client.get("/api/profiles/export", headers=auth_headers).json()
+    exported = [
+        b for p in export["profiles"] for c in p["cards"] for b in c["benefits"]
+        if b["benefit_name"] == "Dining Credit"
+    ][0]
+    assert exported["benefit_amount"] == 300
+    assert exported["amount_used"] == 45
+    assert export["version"] == 1
+
+
+def test_export_keeps_sub_dollar_cents(client, auth_headers):
+    card = _create_card_with_benefit(client, auth_headers)
+    client.post(f"/api/cards/{card['id']}/benefits", json={
+        "benefit_name": "Coffee Credit", "benefit_amount": 750, "frequency": "monthly",
+    }, headers=auth_headers)
+    export = client.get("/api/profiles/export", headers=auth_headers).json()
+    exported = [
+        b for p in export["profiles"] for c in p["cards"] for b in c["benefits"]
+        if b["benefit_name"] == "Coffee Credit"
+    ][0]
+    assert exported["benefit_amount"] == 7.5
+
+
+def test_template_credits_are_stored_as_cents(client, auth_headers):
+    """Templates are whole dollars; created benefits hold cents."""
+    profile = client.post("/api/profiles", json={"name": "CentsTest"}, headers=auth_headers).json()
+    card = client.post("/api/cards", json={
+        "profile_id": profile["id"], "card_name": "Plat", "issuer": "Amex",
+        "template_id": "amex/platinum", "open_date": "2024-01-01",
+    }, headers=auth_headers).json()
+    benefits = client.get(f"/api/cards/{card['id']}/benefits", headers=auth_headers).json()
+    uber = [b for b in benefits if b["benefit_name"] == "Uber Cash"][0]
+    assert uber["benefit_amount"] == 1500
+
+
+def test_template_spend_thresholds_are_stored_as_cents(client, auth_headers):
+    """Value: protects=template spend_required ($15,000) is stored as cents on card create and on populate; fails_when=the x100 on the threshold path of card_service or the populate route is dropped; why_new=only credits were checked; seam=none; no_claim=none beyond protects"""
+    profile = client.post("/api/profiles", json={"name": "ThresholdCents"}, headers=auth_headers).json()
+    card = client.post("/api/cards", json={
+        "profile_id": profile["id"], "card_name": "Hyatt", "issuer": "Chase",
+        "template_id": "chase/hyatt", "open_date": "2024-01-01",
+    }, headers=auth_headers).json()
+    name = "Free Night Award (Category 1-4)"
+    benefits = client.get(f"/api/cards/{card['id']}/benefits", headers=auth_headers).json()
+    created = [b for b in benefits if b["benefit_name"] == name][0]
+    assert created["benefit_amount"] == 1_500_000
+
+    client.delete(f"/api/cards/{card['id']}/benefits/{created['id']}", headers=auth_headers)
+    resp = client.post(f"/api/cards/{card['id']}/benefits/populate", headers=auth_headers)
+    assert resp.status_code == 200, resp.text
+    populated = [b for b in resp.json() if b["benefit_name"] == name][0]
+    assert populated["benefit_amount"] == 1_500_000
+
+
+def test_import_fractional_dollars_rounds_to_exact_cents(client, auth_headers):
+    """Value: protects=fractional dollars in an import file land as exact cents (0.29 -> 29, 7.5 -> 750); fails_when=round() becomes int(), so 0.29*100 truncates to 28; why_new=import tests use whole dollars only; seam=none; no_claim=none beyond protects"""
+    import_data = {
+        "version": 1,
+        "exported_at": "2026-01-01T00:00:00",
+        "profiles": [{
+            "name": "Fractional",
+            "cards": [{
+                "card_name": "Frac Card",
+                "issuer": "Chase",
+                "benefits": [{
+                    "benefit_name": "Coffee Credit",
+                    "benefit_amount": 7.5,
+                    "amount_used": 0.29,
+                    "frequency": "annual",
+                    "retired": True,  # skip the period refresh, which would zero usage
+                }],
+            }],
+        }],
+    }
+    resp = client.post("/api/profiles/import?mode=new", json=import_data, headers=auth_headers)
+    assert resp.status_code == 200, resp.text
+    cards = client.get("/api/cards", headers=auth_headers).json()
+    card = [c for c in cards if c["card_name"] == "Frac Card"][0]
+    benefit = client.get(f"/api/cards/{card['id']}/benefits", headers=auth_headers).json()[0]
+    assert benefit["benefit_amount"] == 750
+    assert benefit["amount_used"] == 29
 
 
 def test_version_aware_af_uses_old_fee(client, auth_headers):
@@ -3940,12 +4056,12 @@ def test_export_import_round_trips_sync_protections(client, setup_complete, auth
     bens = client.get(f"/api/cards/{card['id']}/benefits", headers=auth_headers).json()
     assert bens
     r = client.put(f"/api/cards/{card['id']}/benefits/{bens[0]['id']}",
-                   json={"benefit_amount": 999}, headers=auth_headers)
+                   json={"benefit_amount": 99900}, headers=auth_headers)  # cents
     assert r.status_code == 200
 
     export = client.get("/api/profiles/export", headers=auth_headers).json()
     exported = export["profiles"][0]["cards"][0]["benefits"]
-    edited = [b for b in exported if b["benefit_amount"] == 999]
+    edited = [b for b in exported if b["benefit_amount"] == 999]  # export is dollars
     assert edited, "edited benefit missing from export"
     assert edited[0]["user_modified"] is True, "user_modified not exported"
     assert any(b.get("template_key") is not None or b["from_template"] for b in exported)

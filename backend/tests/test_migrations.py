@@ -257,6 +257,82 @@ def test_leftover_alembic_tmp_does_not_destroy_data(db_path):
     assert "name=Primary" in out
 
 
+def test_benefit_cents_migration_round_trip(db_path):
+    """benefit_amount / amount_used moved from whole dollars to cents: upgrade
+    multiplies every row by 100, downgrade divides it back."""
+    out = _run(
+        """
+        from alembic import command
+        from app.main import _get_alembic_config
+        cfg = _get_alembic_config()
+        command.upgrade(cfg, "d1a7c3e9f042")
+        """,
+        CONNECT,
+        SEED,
+        """
+        # C: a legacy value at the old $99,999,999 cap is clamped to $999,999.
+        for name, amount, used in (("A", 15, 10), ("B", 300, 0), ("C", 99_999_999, 50_000_000)):
+            db.execute(text(
+                "INSERT INTO card_benefits (card_id, benefit_name, benefit_amount, frequency, "
+                "reset_type, from_template, retired, user_modified, amount_used, benefit_type, created_at) "
+                "VALUES (1, :n, :a, 'monthly', 'calendar', 0, 0, 0, :u, 'credit', '2024-01-01 00:00:00')"
+            ), {"n": name, "a": amount, "u": used})
+        db.commit()
+        rows = "SELECT benefit_name, benefit_amount, amount_used FROM card_benefits ORDER BY benefit_name"
+        command.upgrade(cfg, "a4c9e2b7d153")
+        print("up=%s" % db.execute(text(rows)).all())
+        db.commit()
+        command.downgrade(cfg, "d1a7c3e9f042")
+        print("down=%s" % db.execute(text(rows)).all())
+        """,
+        db_path=db_path,
+    )
+    assert "up=[('A', 1500, 1000), ('B', 30000, 0), ('C', 99999900, 99999900)]" in out, out
+    assert "down=[('A', 15, 10), ('B', 300, 0), ('C', 999999, 999999)]" in out, out
+
+
+# Value: protects=the cents migration's SQL runs on Postgres (x100, /100, clamp under int32);
+# fails_when=the UPDATE uses SQLite-only SQL or the clamp is dropped (int32 overflow);
+# why_new=the subprocess harness above is SQLite-only, but hosted Postgres DBs run this
+# upgrade on cold start; seam=none; no_claim=alembic env/stamping on Postgres (runs the
+# revision's upgrade/downgrade on a TEMP card_benefits table that shadows the real one)
+def test_benefit_cents_migration_on_postgres():
+    import importlib.util
+
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from sqlalchemy import text
+
+    from tests.conftest import engine
+
+    if engine.dialect.name != "postgresql":
+        pytest.skip("needs TEST_DATABASE_URL pointing at Postgres")
+    path = os.path.join(BACKEND_DIR, "alembic", "versions", "a4c9e2b7d153_benefit_amounts_to_cents.py")
+    spec = importlib.util.spec_from_file_location("cents_migration", path)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+
+    rows = "SELECT benefit_amount, amount_used FROM card_benefits ORDER BY id"
+    with engine.connect() as conn:
+        trans = conn.begin()
+        try:
+            conn.execute(text(
+                "CREATE TEMP TABLE card_benefits "
+                "(id serial, benefit_amount integer NOT NULL, amount_used integer NOT NULL)"
+            ))
+            conn.execute(text(
+                "INSERT INTO card_benefits (benefit_amount, amount_used) "
+                "VALUES (15, 10), (300, 0), (99999999, 50000000)"
+            ))
+            with Operations.context(MigrationContext.configure(conn)):
+                migration.upgrade()
+                assert conn.execute(text(rows)).all() == [(1500, 1000), (30000, 0), (99999900, 99999900)]
+                migration.downgrade()
+                assert conn.execute(text(rows)).all() == [(15, 10), (300, 0), (999999, 999999)]
+        finally:
+            trans.rollback()
+
+
 # ── Pre-Alembic (legacy) databases ─────────────────────────────────────────
 
 

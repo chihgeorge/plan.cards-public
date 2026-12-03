@@ -147,7 +147,7 @@ def _populate_benefits_from_template(
             benefit = CardBenefit(
                 card_id=card_id,
                 benefit_name=credit.name,
-                benefit_amount=credit.amount,
+                benefit_amount=credit.amount * 100,  # template dollars -> cents
                 frequency=credit.frequency,
                 reset_type=credit.reset_type,
                 template_key=credit.key,
@@ -168,7 +168,7 @@ def _populate_benefits_from_template(
             benefit = CardBenefit(
                 card_id=card_id,
                 benefit_name=threshold.name,
-                benefit_amount=threshold.spend_required,
+                benefit_amount=threshold.spend_required * 100,
                 frequency=threshold.frequency,
                 reset_type=threshold.reset_type,
                 benefit_type="spend_threshold",

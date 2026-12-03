@@ -14,7 +14,8 @@ class ExportEvent(BaseModel):
 
 class ExportBenefit(BaseModel):
     benefit_name: str
-    benefit_amount: int = Field(le=99_999_999)
+    # Dollars in the file (cents in the DB), so pre-cents exports import unchanged.
+    benefit_amount: float = Field(le=999_999.99, allow_inf_nan=False)
     frequency: Literal["monthly", "quarterly", "semi_annual", "annual"]
     reset_type: Literal["calendar", "cardiversary"] = "calendar"
     from_template: bool = False
@@ -25,7 +26,7 @@ class ExportBenefit(BaseModel):
     user_modified: bool = False
     retired: bool = False
     notes: str | None = None
-    amount_used: int = 0
+    amount_used: float = Field(default=0, ge=0, le=999_999.99, allow_inf_nan=False)
     benefit_type: Literal["credit", "spend_threshold"] = "credit"
     period_start: date | None = None
 
