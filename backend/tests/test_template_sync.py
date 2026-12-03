@@ -509,7 +509,7 @@ def test_new_template_spend_threshold_is_added_in_cents(db_session):
     db_session.commit()
 
     class Threshold:
-        key = "free_night"
+        key = "night"
         name = "Free Night"
         spend_required = 15000
         frequency = "annual"
