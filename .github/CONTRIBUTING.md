@@ -23,6 +23,8 @@ benefits:
     - name: Credit Name
       amount: 50
       frequency: annual | monthly
+      transaction_patterns:  # optional, bank sync: text on the statement line
+        - UBER CREDIT
   bonus_categories:
     - category: Category Name
       multiplier: 3x

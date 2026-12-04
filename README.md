@@ -194,7 +194,7 @@ An admin can connect a bank through [Plaid](https://plaid.com) and link its cred
 
 1. Get keys at [dashboard.plaid.com](https://dashboard.plaid.com) and set `PLAID_CLIENT_ID`, `PLAID_SECRET` and `PLAID_ENV` (`sandbox` to try it, `production` for real banks) on the backend. Bank sync stays off in open auth mode.
 2. Run the daily sync:
-   - **Docker:** add a host crontab line, for example `0 11 * * * cd /path/to/plan.cards && docker compose exec -T backend python -m app.services.plaid_sync`
+   - **Docker:** add a host crontab line, for example `0 11 * * * cd /path/to/plan.cards && docker compose exec -T backend python -m app.services.plaid_sync`. On the cloud VM, run it from `plan.cards/deploy` with `sudo docker compose`, and put the Plaid keys in `deploy/.env`.
    - **Vercel backend:** set `CRON_SECRET` (`openssl rand -hex 32`) on the backend project. `backend/vercel.json` already schedules the call.
 3. Open **Admin → Banks → Connect a bank**, then choose for each account which card it is.
 
