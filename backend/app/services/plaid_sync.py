@@ -203,15 +203,21 @@ def _pull(item: PlaidItem) -> tuple[list, list, list, str | None, bool]:
             return added, modified, removed, cursor, complete
 
 
-def _estimate_open_dates(db: Session, item: PlaidItem, cards: list[Card], today: date) -> None:
-    """Fill a blank open date from the account's oldest transaction, once Plaid
-    holds the full history. A first transaction near the start of that history
+def estimate_open_dates(item: PlaidItem, cards: list[Card], today: date) -> None:
+    """Fill blank open dates from each account's oldest transaction. Called once
+    the Item's full history is in, and only then: a date the owner clears later
+    stays clear. A first transaction near the start of the history (what Plaid
+    was asked for, or what the bank actually shared across all its accounts)
     means the card is older than it, so the date stays blank. The estimate counts
     toward 5/24 but builds no fee schedule until the owner confirms it."""
-    edge = today - timedelta(days=item.history_days - ESTIMATE_EDGE_DAYS)
-    for card in cards:
-        if card.open_date is not None:
-            continue
+    blank = [c for c in cards if c.open_date is None]
+    if not blank or not item.history_days:
+        return
+    start = plaid_service.earliest_transaction_date(item, None, today)
+    if start is None:
+        return
+    edge = max(today - timedelta(days=item.history_days), start) + timedelta(days=ESTIMATE_EDGE_DAYS)
+    for card in blank:
         found = plaid_service.earliest_transaction_date(item, card.plaid_account_id, today)
         if found is not None and found > edge:
             card.open_date = found
@@ -221,7 +227,7 @@ def _estimate_open_dates(db: Session, item: PlaidItem, cards: list[Card], today:
 def sync_item(db: Session, item: PlaidItem) -> None:
     """Pull every page first, then apply and save the cursor in one commit,
     so a failure part way leaves the item where it was."""
-    first = item.transactions_cursor is None  # history pull: recent credits go to review
+    first = item.history_complete_at is None  # history still arriving: recent credits go to review
     added, modified, removed, cursor, complete = _pull(item)
     today = get_today(db, item.user_id)
     cards = {
@@ -263,8 +269,9 @@ def sync_item(db: Session, item: PlaidItem) -> None:
     item.transactions_cursor = cursor
     item.last_synced_at = datetime.now(timezone.utc).replace(tzinfo=None)
     db.commit()
-    if complete and item.history_days:
-        _estimate_open_dates(db, item, list(cards.values()), today)
+    if complete and first:
+        estimate_open_dates(item, list(cards.values()), today)
+        item.history_complete_at = item.last_synced_at
         db.commit()
 
 

@@ -41,13 +41,17 @@ def plaid(monkeypatch):
                 raise plaid_service.PlaidError(state["sync_error"])
             page = state["pages"].pop(0) if state["pages"] else {}
             return {"added": [], "modified": [], "removed": [], "has_more": False,
+                    "transactions_update_status": "HISTORICAL_UPDATE_COMPLETE",
                     "next_cursor": "cur-" + secrets.token_hex(2), **page}
         if path == "/transactions/get":
             assert body["access_token"] == PLAID_ACCESS
             if state["txn_error"]:
                 raise plaid_service.PlaidError(state["txn_error"])
             opts = body["options"]
-            dates = state["txn_dates"].get(opts["account_ids"][0], [])
+            if "account_ids" in opts:
+                dates = state["txn_dates"].get(opts["account_ids"][0], [])
+            else:  # every account of the Item
+                dates = sorted((d for ds in state["txn_dates"].values() for d in ds), reverse=True)
             page = dates[opts.get("offset", 0):][:opts["count"]]
             return {"total_transactions": len(dates), "transactions": [{"date": d} for d in page]}
         raise AssertionError(f"unexpected Plaid call {path}")
@@ -95,8 +99,10 @@ def _sync(client, plaid, *pages):
 
 
 def _past_first_sync(db, item_id):
-    """Credits apply on their own only after a connection's first pull."""
-    db.get(PlaidItem, item_id).transactions_cursor = "cur-0"
+    """Credits apply on their own only once a connection's history is in."""
+    item = db.get(PlaidItem, item_id)
+    item.transactions_cursor = "cur-0"
+    item.history_complete_at = item.created_at
     db.commit()
 
 
@@ -509,11 +515,12 @@ def _card(client, headers, card_id):
     return client.get(f"/api/cards/{card_id}", headers=headers).json()
 
 
-def test_sync_estimates_a_blank_open_date_once_history_is_complete(client, auth_headers, plaid, blank):
-    plaid["txn_dates"] = {"acc-1": ["2026-11-10", "2025-06-01", "2025-03-10"]}
-    # Plaid still loading history: no estimate yet.
+def test_sync_estimates_a_blank_open_date_once_history_is_complete(client, auth_headers, plaid, blank, db_session):
+    plaid["txn_dates"] = {"acc-1": ["2026-11-10", "2025-06-01", "2025-03-10"], "acc-chk": ["2024-01-02"]}
+    # Plaid still loading history: no estimate yet, and the pull still counts as history.
     _sync(client, plaid, {"transactions_update_status": "INITIAL_UPDATE_COMPLETE"})
     assert _card(client, auth_headers, blank["card_id"])["open_date"] is None
+    assert db_session.get(PlaidItem, blank["item_id"]).history_complete_at is None
 
     _sync(client, plaid, {"transactions_update_status": "HISTORICAL_UPDATE_COMPLETE"})
     card = _card(client, auth_headers, blank["card_id"])
@@ -526,32 +533,76 @@ def test_sync_estimates_a_blank_open_date_once_history_is_complete(client, auth_
     r = client.put(f"/api/cards/{blank['card_id']}", headers=auth_headers, json={"custom_notes": "metal"})
     assert r.status_code == 200 and r.json()["open_date_estimated"] is True
 
+    # The owner clears it: later syncs leave it clear.
+    r = client.put(f"/api/cards/{blank['card_id']}", headers=auth_headers, json={"open_date": None})
+    assert r.status_code == 200 and r.json()["open_date_estimated"] is False
+    _sync(client, plaid, {"transactions_update_status": "HISTORICAL_UPDATE_COMPLETE"})
+    assert _card(client, auth_headers, blank["card_id"])["open_date"] is None
+
+
+def test_history_credits_arriving_late_still_go_to_review(client, auth_headers, plaid, linked, db_session, monkeypatch):
+    # Day one brings only recent weeks; the older history arrives on a later sync.
+    tmpl = type("T", (), {"transaction_patterns": {"Dining credit": ["grubhub credit"]}})()
+    monkeypatch.setattr(plaid_sync, "get_template", lambda tid: tmpl if tid == "test/card" else None)
+    db_session.get(Card, linked["card_id"]).template_id = "test/card"
+    db_session.commit()
+    _sync(client, plaid, {"transactions_update_status": "INITIAL_UPDATE_COMPLETE"})
+    _sync(client, plaid, {"transactions_update_status": "HISTORICAL_UPDATE_COMPLETE", "added": [
+        _txn("h1", -15.0, "GRUBHUB CREDIT", day="2026-11-01"),
+        _txn("h2", -15.0, "GRUBHUB CREDIT", day="2025-06-01"),
+    ]})
+    assert _used(db_session, linked["benefit_id"]) == 0  # not auto-applied
+    assert [r["amount"] for r in _review(client, auth_headers)] == [1500]  # the old one is ignored
+
 
 def test_sync_skips_an_estimate_at_the_edge_of_history(client, auth_headers, plaid, blank, db_session):
-    # today 2026-11-20; 730 days back is 2024-11-21. A first transaction within
+    # today 2026-11-20; 730 days back is 2024-11-20. A first transaction within
     # 30 days of that means the card is older than the history Plaid shares.
     plaid["txn_dates"] = {"acc-1": ["2026-11-10", "2024-12-15"]}
     _sync(client, plaid, {"transactions_update_status": "HISTORICAL_UPDATE_COMPLETE"})
     assert _card(client, auth_headers, blank["card_id"])["open_date"] is None
 
-    # A connection made before history_days was recorded (90 days) never estimates.
-    plaid["txn_dates"] = {"acc-1": ["2026-11-10", "2026-09-01"]}
-    db_session.get(PlaidItem, blank["item_id"]).history_days = None
-    db_session.commit()
+
+def test_sync_skips_an_estimate_when_the_bank_shares_less_history(client, auth_headers, plaid, blank):
+    # The bank shared only about a year across all accounts: a card whose first
+    # transaction is at that start is older than the history.
+    plaid["txn_dates"] = {"acc-1": ["2026-11-10", "2025-11-25"], "acc-chk": ["2025-11-21"]}
     _sync(client, plaid, {"transactions_update_status": "HISTORICAL_UPDATE_COMPLETE"})
     assert _card(client, auth_headers, blank["card_id"])["open_date"] is None
 
-    # Plaid failing on /transactions/get leaves it blank and the sync succeeds.
-    db_session.get(PlaidItem, blank["item_id"]).history_days = 730
-    db_session.commit()
+
+def test_sync_estimate_survives_plaid_errors(client, auth_headers, plaid, blank, db_session):
     plaid["txn_error"] = "PRODUCT_NOT_READY"
     assert _sync(client, plaid, {"transactions_update_status": "HISTORICAL_UPDATE_COMPLETE"})["synced"] == 1
     assert _card(client, auth_headers, blank["card_id"])["open_date"] is None
+    assert db_session.get(PlaidItem, blank["item_id"]).history_complete_at is not None
+
+
+def test_import_after_history_is_complete_estimates_right_away(client, auth_headers, plaid, blank, db_session):
+    item = db_session.get(PlaidItem, blank["item_id"])
+    item.history_complete_at = item.created_at
+    db_session.commit()
+    client.delete(f"/api/cards/{blank['card_id']}", headers=auth_headers)
+    plaid["txn_dates"] = {"acc-1": ["2026-11-10", "2025-03-10"], "acc-chk": ["2023-05-01"]}
+    r = client.post(f"/api/plaid/items/{blank['item_id']}/import", headers=auth_headers, json={
+        "accounts": [{"account_id": "acc-1", "action": "create"}]})
+    assert r.status_code == 200, r.text
+    card = _card(client, auth_headers, r.json()[0]["card_id"])
+    assert (card["open_date"], card["open_date_estimated"]) == ("2025-03-10", True)
+
+
+def test_import_on_an_old_connection_needs_an_open_date(client, auth_headers, plaid, blank, db_session):
+    db_session.get(PlaidItem, blank["item_id"]).history_days = None
+    db_session.commit()
+    client.delete(f"/api/cards/{blank['card_id']}", headers=auth_headers)
+    r = client.post(f"/api/plaid/items/{blank['item_id']}/import", headers=auth_headers, json={
+        "accounts": [{"account_id": "acc-1", "action": "create"}]})
+    assert r.status_code == 400 and "Open date is required" in r.json()["detail"]
 
 
 def test_confirming_an_estimate_builds_the_fee_schedule(client, auth_headers, plaid, blank, db_session):
     client.put(f"/api/cards/{blank['card_id']}", headers=auth_headers, json={"annual_fee": 95})
-    plaid["txn_dates"] = {"acc-1": ["2026-11-10", "2025-03-10"]}
+    plaid["txn_dates"] = {"acc-1": ["2026-11-10", "2025-03-10"], "acc-chk": ["2023-05-01"]}
     _sync(client, plaid, {"transactions_update_status": "HISTORICAL_UPDATE_COMPLETE"})
     card = _card(client, auth_headers, blank["card_id"])
     assert card["open_date_estimated"] is True and card["annual_fee_date"] is None

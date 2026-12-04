@@ -182,7 +182,8 @@ def import_accounts(
     item_id: int, data: ImportIn, user: User = Depends(require_admin), db: Session = Depends(get_db)
 ):
     """Create or link a card per account. No transaction sync here: the first
-    pull happens on the daily sync (design D10)."""
+    pull happens on the daily sync (design D10). A blank open date is estimated
+    by that sync, or right here once the connection's history is complete."""
     item = _owned_item(db, user, item_id)
     # Accounts come from Plaid, not the request, so only this item's credit
     # accounts can be linked.
@@ -208,6 +209,9 @@ def import_accounts(
                 raise HTTPException(status_code=409, detail=f"{card.card_name} is already linked")
             planned.append((row.account_id, card))
             continue
+        if row.open_date is None and not item.history_days:
+            # Connected before estimates: Plaid holds only 90 days, too few to guess from.
+            raise HTTPException(status_code=400, detail="Open date is required for this bank connection")
         tmpl = get_template(row.template_id) if row.template_id else None
         if row.template_id and tmpl is None:
             raise HTTPException(status_code=400, detail=f"Unknown template {row.template_id}")
@@ -247,6 +251,13 @@ def import_accounts(
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=409, detail="One of these accounts is already linked") from None
+    if item.history_complete_at is not None:
+        # The full history is already in, so the daily sync won't estimate these.
+        try:
+            plaid_sync.estimate_open_dates(item, [card for _, card in cards], get_today(db, item.user_id))
+            db.commit()
+        except VaultDecryptionError:
+            db.rollback()
     return [ImportResultRow(account_id=account_id, card_id=card.id) for account_id, card in cards]
 
 
