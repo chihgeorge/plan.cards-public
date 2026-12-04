@@ -1,14 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
-import type { PlaidAccount, PlaidImportRow, PlaidItemAccounts } from "@/types";
-import { importPlaidAccounts } from "@/lib/api";
+import type { CardTemplate, PlaidAccount, PlaidImportRow, PlaidItemAccounts } from "@/types";
+import { getTemplates, importPlaidAccounts } from "@/lib/api";
 import { useAppStore } from "@/hooks/use-app-store";
 import { toDateStr } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 // "skip", "create", or an existing card id to link ("card:12").
@@ -17,6 +18,22 @@ type Choice = string;
 function initialChoice(acc: PlaidAccount): Choice {
   if (acc.suggestion?.kind === "existing" && acc.suggestion.card_id) return `card:${acc.suggestion.card_id}`;
   return acc.suggestion?.kind === "template" ? "create" : "skip";
+}
+
+// "none" = no template: the card takes the bank's account name.
+const NO_TEMPLATE = "none";
+
+/** Templates matching the search; with no search, the bank's own issuer first. */
+export function filterTemplates(templates: CardTemplate[], search: string, institution: string | null, keep: string) {
+  const q = search.trim().toLowerCase();
+  if (q) {
+    return templates.filter(
+      (t) => t.id === keep || t.name.toLowerCase().includes(q) || t.issuer.toLowerCase().includes(q),
+    );
+  }
+  const bank = (institution ?? "").toLowerCase();
+  const own = templates.filter((t) => t.id === keep || (bank && t.issuer && bank.includes(t.issuer.toLowerCase())));
+  return own.length > (keep ? 1 : 0) ? own : templates;
 }
 
 /**
@@ -40,27 +57,41 @@ export function ImportAccountsDialog({
     () => Object.fromEntries(open.map((a) => [a.account_id, initialChoice(a)])),
   );
   const [dates, setDates] = useState<Record<string, Date | undefined>>({});
+  const [templateIds, setTemplateIds] = useState<Record<string, string>>(() =>
+    Object.fromEntries(open.map((a) => [
+      a.account_id,
+      a.suggestion?.kind === "template" && a.suggestion.template_id ? a.suggestion.template_id : NO_TEMPLATE,
+    ])),
+  );
+  const [searches, setSearches] = useState<Record<string, string>>({});
+  const [templates, setTemplates] = useState<CardTemplate[]>([]);
+  useEffect(() => {
+    getTemplates().then(setTemplates).catch(() => toast.error("Failed to load card templates"));
+  }, []);
   const [saving, setSaving] = useState(false);
 
   const chosenCards = Object.values(choices).filter((c) => c.startsWith("card:"));
   const rows: PlaidImportRow[] = [];
-  let missingDate = false;
   for (const acc of open) {
     const choice = choices[acc.account_id];
     if (choice.startsWith("card:")) {
       rows.push({ account_id: acc.account_id, action: "link", card_id: Number(choice.slice(5)) });
     } else if (choice === "create") {
       const d = dates[acc.account_id];
-      if (!d) missingDate = true;
+      const tid = templateIds[acc.account_id];
       rows.push({
         account_id: acc.account_id,
         action: "create",
-        template_id: acc.suggestion?.kind === "template" ? acc.suggestion.template_id : null,
-        open_date: d ? toDateStr(d) : "",
+        template_id: tid === NO_TEMPLATE ? null : tid,
+        // Blank: the daily sync estimates it once the bank's full history is in.
+        open_date: d ? toDateStr(d) : null,
       });
     }
   }
   const duplicateCard = new Set(chosenCards).size !== chosenCards.length;
+  // Older connections hold 90 days of history, too few to estimate from.
+  const canEstimate = !!data.item.history_days;
+  const missingDate = !canEstimate && rows.some((r) => r.action === "create" && !r.open_date);
 
   const save = async () => {
     setSaving(true);
@@ -110,9 +141,7 @@ export function ImportAccountsDialog({
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="skip">Skip</SelectItem>
-                    <SelectItem value="create">
-                      Add as a new card{acc.suggestion?.kind === "template" ? `: ${acc.suggestion.name}` : ""}
-                    </SelectItem>
+                    <SelectItem value="create">Add as a new card</SelectItem>
                     {profileCards
                       .filter((c) => !c.plaid_linked || c.id === acc.suggestion?.card_id)
                       .map((c) => (
@@ -122,16 +151,53 @@ export function ImportAccountsDialog({
                       ))}
                   </SelectContent>
                 </Select>
-                {choice === "create" && (
-                  <div className="flex items-center gap-2 text-sm">
-                    <span className="text-muted-foreground">Opened</span>
-                    <DatePicker
-                      value={dates[acc.account_id]}
-                      onChange={(d) => setDates((prev) => ({ ...prev, [acc.account_id]: d }))}
-                      placeholder="Open date (required)"
-                    />
-                  </div>
-                )}
+                {choice === "create" && (() => {
+                  const tid = templateIds[acc.account_id];
+                  const shown = filterTemplates(
+                    templates, searches[acc.account_id] ?? "", data.item.institution_name,
+                    tid === NO_TEMPLATE ? "" : tid,
+                  );
+                  return (
+                    <>
+                      <Input
+                        value={searches[acc.account_id] ?? ""}
+                        onChange={(e) => setSearches((prev) => ({ ...prev, [acc.account_id]: e.target.value }))}
+                        placeholder="Search cards"
+                        aria-label={`Search cards for ${label}`}
+                        autoComplete="off"
+                      />
+                      <Select
+                        value={tid}
+                        onValueChange={(v) => setTemplateIds((prev) => ({ ...prev, [acc.account_id]: v }))}
+                      >
+                        <SelectTrigger aria-label={`Card for ${label}`}>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value={NO_TEMPLATE}>No match: use the name &quot;{acc.name}&quot;</SelectItem>
+                          {shown.map((t) => (
+                            <SelectItem key={t.id} value={t.id}>{t.name} ({t.issuer})</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <div className="flex items-center gap-2 text-sm">
+                        <span className="text-muted-foreground">Opened</span>
+                        <DatePicker
+                          value={dates[acc.account_id]}
+                          onChange={(d) => setDates((prev) => ({ ...prev, [acc.account_id]: d }))}
+                          placeholder="Open date"
+                        />
+                      </div>
+                      {!dates[acc.account_id] && canEstimate && (
+                        <p className="text-xs text-muted-foreground">
+                          Left blank, it is estimated from the oldest transaction once the bank shares its
+                          full history (usually by the next day) and marked &quot;estimated&quot; on the card.
+                          Saving the card&apos;s edit form confirms it.
+                        </p>
+                      )}
+                    </>
+                  );
+                })()}
               </div>
             );
           })}
@@ -143,7 +209,7 @@ export function ImportAccountsDialog({
         {duplicateCard && <p className="text-sm text-destructive">Each card can be linked to only one account.</p>}
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button onClick={save} disabled={saving || rows.length === 0 || missingDate || duplicateCard}>
+          <Button onClick={save} disabled={saving || rows.length === 0 || duplicateCard || missingDate}>
             {saving ? "Saving…" : "Save"}
           </Button>
         </div>

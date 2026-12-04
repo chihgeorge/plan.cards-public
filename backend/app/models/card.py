@@ -1,6 +1,6 @@
 from datetime import date, datetime, timezone
 
-from sqlalchemy import String, Integer, Date, DateTime, ForeignKey, JSON, Text, Boolean
+from sqlalchemy import String, Integer, Date, DateTime, ForeignKey, JSON, Text, Boolean, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -25,6 +25,8 @@ class Card(Base):
     card_type: Mapped[str] = mapped_column(String(20), default="personal")  # personal | business
     status: Mapped[str] = mapped_column(String(20), default="active", index=True)  # active | closed
     open_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # Guessed by a bank import from the oldest transaction; cleared on edit.
+    open_date_estimated: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     close_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     annual_fee: Mapped[int | None] = mapped_column(Integer, nullable=True)
     annual_fee_date: Mapped[date | None] = mapped_column(Date, nullable=True)

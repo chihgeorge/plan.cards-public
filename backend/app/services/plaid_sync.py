@@ -31,6 +31,10 @@ FEE_TOLERANCE_CENTS = 100
 FEE_MATCH_DAYS = 30
 PAYMENT_CATEGORIES = {"LOAN_PAYMENTS", "TRANSFER_IN"}
 PAYMENT_WORDS = ("payment", "autopay")
+# A first pull can reach 24 months back; older credits are long settled, so
+# they are recorded as ignored instead of filling the review list.
+REVIEW_HISTORY_DAYS = 90
+ESTIMATE_EDGE_DAYS = 30  # a first transaction this close to the history's start is not an open date
 
 
 def normalize_name(text: str) -> str:
@@ -185,7 +189,7 @@ def _add(db: Session, item: PlaidItem, card: Card, txn: dict, today: date, auto:
     return row
 
 
-def _pull(item: PlaidItem) -> tuple[list, list, list, str | None]:
+def _pull(item: PlaidItem) -> tuple[list, list, list, str | None, bool]:
     added, modified, removed = [], [], []
     cursor = item.transactions_cursor
     while True:
@@ -195,14 +199,43 @@ def _pull(item: PlaidItem) -> tuple[list, list, list, str | None]:
         removed += page.get("removed", [])
         cursor = page.get("next_cursor") or cursor
         if not page.get("has_more"):
-            return added, modified, removed, cursor
+            complete = page.get("transactions_update_status") == "HISTORICAL_UPDATE_COMPLETE"
+            return added, modified, removed, cursor, complete
+
+
+def estimate_open_dates(item: PlaidItem, cards: list[Card], today: date) -> None:
+    """Fill blank open dates from each account's oldest transaction. Called once
+    the Item's full history is in, and only then: a date the owner clears later
+    stays clear. A first transaction near the start of the history (what Plaid
+    was asked for, or what the bank shared on its other accounts) means the card
+    is older than it, so the date stays blank. The estimate counts toward 5/24
+    but builds no fee schedule until the owner confirms it. Raises PlaidError."""
+    blank = [c for c in cards if c.open_date is None]
+    if not blank or not item.history_days:
+        return
+    start = plaid_service.earliest_transaction_date(item, None, today)
+    if start is None:
+        return
+    requested = today - timedelta(days=item.history_days)
+    margin = timedelta(days=ESTIMATE_EDGE_DAYS)
+    for card in blank:
+        found = plaid_service.earliest_transaction_date(item, card.plaid_account_id, today)
+        if found is None:
+            continue
+        # shortcut: the card holding the Item's oldest transaction (always so in a
+        # one-card bank) stays blank, since nothing shows whether the bank cut the
+        # history there; upgrade if banks report how many days they shared.
+        edge = max(requested, start)
+        if found > edge + margin:
+            card.open_date = found
+            card.open_date_estimated = True
 
 
 def sync_item(db: Session, item: PlaidItem) -> None:
     """Pull every page first, then apply and save the cursor in one commit,
     so a failure part way leaves the item where it was."""
-    first = item.transactions_cursor is None  # 90 days of history: credits go to review
-    added, modified, removed, cursor = _pull(item)
+    first = item.history_complete_at is None  # history still arriving: recent credits go to review
+    added, modified, removed, cursor, complete = _pull(item)
     today = get_today(db, item.user_id)
     cards = {
         c.plaid_account_id: c
@@ -234,6 +267,8 @@ def sync_item(db: Session, item: PlaidItem) -> None:
             benefit = db.get(CardBenefit, assigned.get(row.transaction_id, 0))
             if row.transaction_id in dismissed:
                 row.kind = "ignored"  # the owner already said "not a benefit"
+            elif first and row.posted_date < today - timedelta(days=REVIEW_HISTORY_DAYS):
+                row.kind = "ignored"
             elif benefit is not None and not benefit.retired and benefit.card_id == card.id:
                 apply_credit(row, benefit, card, today)
         db.flush()
@@ -241,6 +276,16 @@ def sync_item(db: Session, item: PlaidItem) -> None:
     item.transactions_cursor = cursor
     item.last_synced_at = datetime.now(timezone.utc).replace(tzinfo=None)
     db.commit()
+    if complete and first:
+        try:
+            estimate_open_dates(item, list(cards.values()), today)
+        except plaid_service.PlaidError as err:
+            # Stay in history mode so tomorrow's sync estimates again.
+            db.rollback()
+            logger.info("Open date estimate failed for item %s: %s", item.id, err.error_code)
+            return
+        item.history_complete_at = item.last_synced_at
+        db.commit()
 
 
 def sync_all(db: Session) -> dict:

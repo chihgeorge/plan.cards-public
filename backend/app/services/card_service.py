@@ -353,6 +353,7 @@ def create_card(
 def update_card(db: Session, card: Card, data: CardUpdate, user_id: int | None = None) -> Card:
     old_open_date = card.open_date
     old_annual_fee = card.annual_fee
+    was_estimated = card.open_date_estimated
     update_data = data.model_dump(exclude_unset=True)
     for field, value in update_data.items():
         setattr(card, field, value)
@@ -364,6 +365,10 @@ def update_card(db: Session, card: Card, data: CardUpdate, user_id: int | None =
     # Track that user manually modified the annual fee
     if "annual_fee" in update_data:
         card.annual_fee_user_modified = True
+
+    # The owner set the open date: it is no longer a bank-sync estimate.
+    if "open_date" in update_data:
+        card.open_date_estimated = False
 
     # Validate spend_reminder cross-field dependency
     if card.spend_reminder_enabled and not (card.spend_requirement and card.spend_deadline):
@@ -391,7 +396,8 @@ def update_card(db: Session, card: Card, data: CardUpdate, user_id: int | None =
     # because this same call sets annual_fee_user_modified, template sync would
     # never repair it either. That is the ordinary "$0 first year, then the fee
     # kicks in" and "I mistyped the fee" path.
-    gained_open_date = "open_date" in update_data and old_open_date is None
+    # A bank-sync estimate built no fee history, so confirming it counts as gaining it.
+    gained_open_date = "open_date" in update_data and (old_open_date is None or was_estimated)
     gained_fee = "annual_fee" in update_data and old_annual_fee in (None, 0)
     if (gained_open_date or gained_fee) and card.status == "active":
         existing_af = (

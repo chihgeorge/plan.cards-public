@@ -5,6 +5,23 @@ All notable changes to this fork are recorded here. Versions use four parts,
 `/ship` bumps the version and moves the `## [Unreleased]` notes under the new
 heading.
 
+## [1.8.0.0] - 2026-12-04
+
+### Added
+- Pick the right card when you import from a bank. Each account in the import dialog now has a search box and a list of every card template, so a wrong suggestion can be changed before saving.
+- You can leave a card's open date blank when you import it. The daily sync fills it in from the card's oldest transaction once the bank has sent its full history, usually by the next day. The card shows "(estimated)" next to the date. An estimated date counts toward Chase 5/24, but no annual fee events are built from it until you save the card's edit form, which confirms the date.
+
+### Changed
+- New bank connections ask Plaid for 24 months of transactions instead of 90 days, so older cards can get an estimate.
+- While a new connection is still loading its history, credits older than 90 days are ignored, and newer ones go to the review list as before.
+
+### Known limits
+- Bank connections made before this version still have 90 days of history and still need the open date typed in. To get 24 months, disconnect the bank and connect it again (a new Plaid connection). Some banks, Capital One for one, share only 90 days whatever is asked.
+- No estimate is made for a card whose first transaction is near the start of the shared history, or for the card that holds the bank's oldest transaction. That includes every bank with one card and no other account. Type those dates in.
+- A card that sat unused for a long time gets a recent estimate, and that date counts toward 5/24 until you correct it.
+- A card imported while the daily sync is finishing a bank's history can miss its estimate. Type the date in.
+- Saving the edit form for any reason confirms the estimated date. The "(estimated)" mark is not kept in the JSON export.
+
 ## [1.7.0.0] - 2026-12-03
 
 ### Added

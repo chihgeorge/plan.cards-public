@@ -29,6 +29,7 @@ class PlaidItemOut(BaseModel):
     status: str
     last_synced_at: datetime | None
     created_at: datetime
+    history_days: int | None = None  # None: connected before open-date estimates
 
     model_config = {"from_attributes": True}
 
@@ -59,7 +60,7 @@ class ImportRow(BaseModel):
     action: Literal["link", "create"]
     card_id: int | None = None  # link
     template_id: str | None = None  # create; without one the account name is used
-    open_date: date | None = None  # create, required
+    open_date: date | None = None  # create; blank = estimated from the oldest transaction
 
 
 class ImportIn(BaseModel):

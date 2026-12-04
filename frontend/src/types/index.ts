@@ -27,6 +27,8 @@ export interface Card {
   card_type: "personal" | "business";
   status: "active" | "closed";
   open_date: string | null;
+  /** Guessed by a bank import from the oldest transaction; cleared on edit. */
+  open_date_estimated?: boolean;
   close_date: string | null;
   annual_fee: number | null;
   annual_fee_date: string | null;
@@ -355,6 +357,7 @@ export interface PlaidItem {
   status: "ok" | "login_required";
   last_synced_at: string | null;
   created_at: string;
+  history_days?: number | null; // null: connected before open-date estimates
 }
 
 export interface PlaidAccount {
@@ -373,7 +376,7 @@ export interface PlaidItemAccounts {
 
 export type PlaidImportRow =
   | { account_id: string; action: "link"; card_id: number }
-  | { account_id: string; action: "create"; template_id: string | null; open_date: string };
+  | { account_id: string; action: "create"; template_id: string | null; open_date: string | null };
 
 export interface BankCreditReview {
   id: number;

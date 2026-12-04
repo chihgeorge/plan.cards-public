@@ -33,6 +33,10 @@ class PlaidItem(Base):
     access_token_enc: Mapped[bytes] = mapped_column(LargeBinary)
     transactions_cursor: Mapped[str | None] = mapped_column(Text, nullable=True)
     status: Mapped[str] = mapped_column(String(20), default="ok")  # ok | login_required
+    # days_requested at Link; NULL for Items made before it was recorded (90 days).
+    history_days: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # When Plaid first reported HISTORICAL_UPDATE_COMPLETE; until then every pull is history.
+    history_complete_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     last_synced_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=_now)
 

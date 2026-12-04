@@ -534,7 +534,8 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
       if (ef.card_type !== card.card_type) updates.card_type = ef.card_type;
 
       const newOpenDate = ef.open_date ? format(ef.open_date, "yyyy-MM-dd") : null;
-      if (newOpenDate !== card.open_date) updates.open_date = newOpenDate;
+      // Saving the form confirms a bank-sync estimate, even unchanged.
+      if (newOpenDate !== card.open_date || card.open_date_estimated) updates.open_date = newOpenDate;
 
       // parseMoneyField (lib/utils) throws on an unparseable amount instead of
       // reporting "cleared" — its docblock carries the silent-wipe story this
@@ -743,7 +744,13 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
             ? "text-yellow-600 dark:text-yellow-400"
             : undefined;
           return [
-            { icon: Calendar, label: "Opened", value: formatDate(card.open_date) },
+            {
+              icon: Calendar,
+              label: "Opened",
+              value: card.open_date && card.open_date_estimated
+                ? `${formatDate(card.open_date)} (estimated)`
+                : formatDate(card.open_date),
+            },
             { icon: Calendar, label: "Closed", value: formatDate(card.close_date) },
             { icon: DollarSign, label: "Annual Fee", value: formatCurrency(card.annual_fee) },
             {
