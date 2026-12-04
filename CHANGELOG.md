@@ -5,6 +5,26 @@ All notable changes to this fork are recorded here. Versions use four parts,
 `/ship` bumps the version and moves the `## [Unreleased]` notes under the new
 heading.
 
+## [1.7.0.0] - 2026-12-03
+
+### Added
+- Bank sync now fills in annual fees and statement credits on its own. Once a day the server reads new transactions on linked cards. A posted annual fee replaces the estimated fee event and sets the next fee date. A statement credit adds to the matching benefit's usage for the current period.
+- A **Banks** tab in the admin panel. Connect a bank through Plaid, choose which card each account is, reconnect a bank that asks you to sign in again, or disconnect it.
+- **Review bank credits** on the summary page. A credit the sync can't match waits here. Assign it to a benefit once and later credits with the same statement name apply on their own, or dismiss it.
+- The daily sync runs from Vercel Cron on a hosted backend (set `CRON_SECRET`) or from a host crontab with Docker (`python -m app.services.plaid_sync`). The README's "Bank sync" section has both.
+
+### Changed
+- Only statement lines that say "credit" are applied without asking. A plain merchant refund always goes to the review list.
+- The first sync after connecting a bank reads 90 days of history and sends every credit in it to the review list, so credits you already counted by hand are not counted twice.
+- If the bank removes or corrects a transaction, the sync undoes what it applied. A benefit period that already reset is left alone.
+- Disconnecting a bank or deleting its profile now removes the connection at Plaid, so it stops counting toward your Plaid bill. Two connection attempts for the same bank at once now get a clear error instead of a server error.
+
+### Known limits
+- An "annual fee" charge whose amount doesn't match the card's fee is skipped, so a fee increase the card doesn't know about is not recorded.
+- Transactions on a connected bank account that isn't linked to a card yet are skipped, and they are not read again when you link that account later.
+- If you assign a statement name to one benefit and later to another, the first choice keeps applying to future credits.
+- With Plaid keys removed from the server, a profile that still has a bank connection can't be deleted until the keys are back.
+
 ## [1.6.0.0] - 2026-12-03
 
 ### Added

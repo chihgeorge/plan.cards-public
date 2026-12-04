@@ -17,6 +17,18 @@ Item format: `~/.claude/skills/gstack/review/TODOS-format.md` (local gstack inst
 **Priority:** P1
 **Depends on:** None
 
+### Update a credit rule when its statement name is assigned to another benefit
+
+**What:** In `review_assign`, when a `plaid_credit_rules` row already exists for the card and statement name, point it at the newly chosen benefit instead of leaving it.
+
+**Why:** Assigning a name once saves a rule. If the same name later comes back to the review list (a reconnect's first sync, say) and the owner picks a different benefit, the old rule stays and future matching credits keep counting toward the old benefit.
+
+**Context:** `backend/app/routers/plaid.py` `review_assign`. Raised by the outside review in the final review round while shipping bank sync; the owner chose PR note plus this TODO.
+
+**Effort:** S
+**Priority:** P2
+**Depends on:** None
+
 ### Keep annual fee charges whose amount doesn't match the card
 
 **What:** When a charge's statement line says "annual fee" but the amount is more than $1 away from the card's fee (or the card has none), record it for the owner to confirm instead of dropping it.
@@ -47,6 +59,10 @@ Item format: `~/.claude/skills/gstack/review/TODOS-format.md` (local gstack inst
 
 Connect, import, daily sync, login required, reconnect and disconnect all ran against the real sandbox, plus the Plaid Link screen in a browser. The fee and credit rules ran on real sandbox transactions, but Plaid's sandbox only creates custom transactions on a checking account, so a credit posted to a credit card account was not seen. The walk-through also found issuer names matching inside other words ("platypus bank" contained "us bank"), now fixed.
 
+**Completed:** v1.7.0.0 (2026-12-03)
+
 ### Remove Plaid Items at Plaid when a connection is dropped
 
-Disconnect, profile delete and failed exchanges now call Plaid `/item/remove`; a concurrent exchange returns 409. There is no hard user delete (admins deactivate users), so no Plaid call is needed there. Done on branch `claude/plaid-t4-t6`.
+Disconnect, profile delete and failed exchanges now call Plaid `/item/remove`; a concurrent exchange returns 409. There is no hard user delete (admins deactivate users), so no Plaid call is needed there.
+
+**Completed:** v1.7.0.0 (2026-12-03)
