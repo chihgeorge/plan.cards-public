@@ -572,7 +572,7 @@ def test_sync_skips_an_estimate_when_the_bank_shares_less_history(client, auth_h
 
 
 def test_sync_estimate_retries_after_a_plaid_error(client, auth_headers, plaid, blank, db_session):
-    plaid["txn_dates"] = {"acc-1": ["2026-11-10", "2025-03-10"]}
+    plaid["txn_dates"] = {"acc-1": ["2026-11-10", "2025-03-10"], "acc-chk": ["2023-05-01"]}
     plaid["txn_error"] = "INTERNAL_SERVER_ERROR"
     assert _sync(client, plaid, {"transactions_update_status": "HISTORICAL_UPDATE_COMPLETE"})["synced"] == 1
     assert _card(client, auth_headers, blank["card_id"])["open_date"] is None
@@ -586,12 +586,13 @@ def test_sync_estimate_retries_after_a_plaid_error(client, auth_headers, plaid, 
     assert db_session.get(PlaidItem, blank["item_id"]).history_complete_at is not None
 
 
-def test_sync_estimates_a_one_card_bank(client, auth_headers, plaid, blank):
-    # The card is the bank's only account, so it holds the oldest transaction.
+def test_sync_leaves_the_card_with_the_banks_oldest_transaction_blank(client, auth_headers, plaid, blank):
+    # A one-card bank, or a bank that cut its history at this card's first line:
+    # the two look the same, so no estimate (a wrong one would count toward 5/24).
     plaid["txn_dates"] = {"acc-1": ["2026-11-10", "2026-08-03"]}
     _sync(client, plaid, {"transactions_update_status": "HISTORICAL_UPDATE_COMPLETE"})
     card = _card(client, auth_headers, blank["card_id"])
-    assert (card["open_date"], card["open_date_estimated"]) == ("2026-08-03", True)
+    assert (card["open_date"], card["open_date_estimated"]) == (None, False)
 
 
 def test_import_after_history_is_complete_estimates_right_away(client, auth_headers, plaid, blank, db_session):

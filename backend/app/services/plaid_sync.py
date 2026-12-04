@@ -222,10 +222,10 @@ def estimate_open_dates(item: PlaidItem, cards: list[Card], today: date) -> None
         found = plaid_service.earliest_transaction_date(item, card.plaid_account_id, today)
         if found is None:
             continue
-        # The card holding the Item's oldest transaction (a one-card bank) has no
-        # other account to show where the shared history starts: trust the request.
-        # shortcut: a one-card bank sharing under 730 days can still be misdated.
-        edge = requested if found <= start else max(requested, start)
+        # shortcut: the card holding the Item's oldest transaction (always so in a
+        # one-card bank) stays blank, since nothing shows whether the bank cut the
+        # history there; upgrade if banks report how many days they shared.
+        edge = max(requested, start)
         if found > edge + margin:
             card.open_date = found
             card.open_date_estimated = True
