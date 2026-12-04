@@ -7,11 +7,13 @@ import { AlertsWidget } from "@/components/dashboard/alerts-widget";
 import { FiveTwentyFourWidget } from "@/components/dashboard/five-twenty-four-widget";
 import { PortfolioWidget } from "@/components/dashboard/portfolio-widget";
 import { CreditsWidget } from "@/components/dashboard/credits-widget";
+import { BankCreditsWidget } from "@/components/dashboard/bank-credits-widget";
 import { CardDetailResponsive } from "@/components/card-detail/card-detail-responsive";
 import { DashboardSkeleton } from "@/components/dashboard/dashboard-skeleton";
 
 export default function SummaryPage() {
-  const { cards, profiles, refresh, dataLoading } = useAppStore();
+  const { cards, profiles, refresh, dataLoading, plaidEnabled, currentUser } = useAppStore();
+  const isAdmin = currentUser?.role === "admin";
   const [selectedCardId, setSelectedCardId] = useState<number | null>(null);
 
   const selectedCard = selectedCardId !== null ? cards.find((c) => c.id === selectedCardId) ?? null : null;
@@ -44,6 +46,7 @@ export default function SummaryPage() {
         <FiveTwentyFourWidget onCardClick={(id) => setSelectedCardId(id)} />
         <PortfolioWidget className="lg:col-span-2" onCardClick={(id) => setSelectedCardId(id)} />
         <CreditsWidget className="lg:col-span-2" onCardClick={(id) => setSelectedCardId(id)} />
+        {plaidEnabled && isAdmin && <BankCreditsWidget className="lg:col-span-2" />}
       </div>
 
       {sheetCard && (

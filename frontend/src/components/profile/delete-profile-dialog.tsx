@@ -41,8 +41,8 @@ export function DeleteProfileDialog({
       title="Delete Profile"
       description={
         cardCount > 0
-          ? `This will permanently delete "${profile.name}" and all ${cardCount} card${cardCount !== 1 ? "s" : ""} with their events. Its bank accounts are deleted too.`
-          : `Delete the profile "${profile.name}"? Its bank accounts are deleted too.`
+          ? `This will permanently delete "${profile.name}" and all ${cardCount} card${cardCount !== 1 ? "s" : ""} with their events. Its bank accounts are deleted too, and any connected bank is disconnected.`
+          : `Delete the profile "${profile.name}"? Its bank accounts are deleted too, and any connected bank is disconnected.`
       }
       confirmLabel="Delete"
       pendingLabel="Deleting…"

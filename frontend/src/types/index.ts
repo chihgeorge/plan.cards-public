@@ -44,6 +44,7 @@ export interface Card {
   updated_at: string;
   events: CardEvent[];
   bonuses: CardBonus[];
+  plaid_linked?: boolean;
 }
 
 export interface CardBonus {
@@ -342,6 +343,46 @@ export interface AuthModeResponse {
   registration_enabled: boolean;
   oauth_providers: { name: string; display_name: string }[];
   card_vault_enabled?: boolean;
+  plaid_enabled?: boolean;
+  plaid_needs_sign_in?: boolean;
+}
+
+// Plaid bank sync (admin only; see backend routers/plaid.py)
+export interface PlaidItem {
+  id: number;
+  profile_id: number;
+  institution_name: string | null;
+  status: "ok" | "login_required";
+  last_synced_at: string | null;
+  created_at: string;
+}
+
+export interface PlaidAccount {
+  account_id: string;
+  name: string;
+  mask: string | null;
+  credit_limit: number | null;
+  linked_card_id: number | null;
+  suggestion: { kind: "existing" | "template"; card_id: number | null; template_id: string | null; name: string } | null;
+}
+
+export interface PlaidItemAccounts {
+  item: PlaidItem;
+  accounts: PlaidAccount[];
+}
+
+export type PlaidImportRow =
+  | { account_id: string; action: "link"; card_id: number }
+  | { account_id: string; action: "create"; template_id: string | null; open_date: string };
+
+export interface BankCreditReview {
+  id: number;
+  card_id: number;
+  card_name: string;
+  name: string;
+  amount: number; // cents
+  posted_date: string;
+  benefits: { id: number; benefit_name: string }[];
 }
 
 export interface UserBrief {

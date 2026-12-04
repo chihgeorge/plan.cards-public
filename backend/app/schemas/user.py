@@ -49,3 +49,4 @@ class AuthModeResponse(BaseModel):
     oauth_providers: list[dict] = []
     card_vault_enabled: bool = True
     plaid_enabled: bool = False
+    plaid_needs_sign_in: bool = False  # keys set, but open mode keeps bank sync off

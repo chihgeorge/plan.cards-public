@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState, useCallback } from "react"
 import { useAppStore } from "@/hooks/use-app-store";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
 import { copyToClipboard } from "@/lib/clipboard";
-import { X, Users, Settings, Shield, ShieldMinus, ShieldPlus, Plus, UserCheck, UserX, Key, Trash2, Loader2, AlertTriangle, Check, Copy, Eye, EyeOff } from "lucide-react";
+import { X, Users, Settings, Shield, ShieldMinus, ShieldPlus, Plus, UserCheck, UserX, Key, Trash2, Loader2, AlertTriangle, Check, Copy, Eye, EyeOff, Landmark } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -34,12 +34,13 @@ import {
   getAdminToken,
 } from "@/lib/api";
 import { toast } from "sonner";
+import { BankConnections } from "@/components/bank-sync/bank-connections";
 
 interface AdminPanelProps {
   onClose: () => void;
 }
 
-type AdminTab = "users" | "settings" | "oauth";
+type AdminTab = "users" | "settings" | "oauth" | "banks";
 
 export function AdminPanel({ onClose }: AdminPanelProps) {
   const panelRef = useFocusTrap<HTMLDivElement>();
@@ -116,6 +117,7 @@ export function AdminPanel({ onClose }: AdminPanelProps) {
   }, []);
 
   const currentUser = useAppStore((s) => s.currentUser);
+  const plaidEnabled = useAppStore((s) => s.plaidEnabled);
 
   const tabId = useId();
   const tabRefs = useRef<Partial<Record<AdminTab, HTMLButtonElement | null>>>({});
@@ -130,8 +132,11 @@ export function AdminPanel({ onClose }: AdminPanelProps) {
     if (mode === "multi_user_oauth") {
       list.push({ id: "oauth", label: "OAuth", Icon: Key });
     }
+    if (plaidEnabled) {
+      list.push({ id: "banks", label: "Banks", Icon: Landmark });
+    }
     return list;
-  }, [config?.auth_mode]);
+  }, [config?.auth_mode, plaidEnabled]);
 
   // Which tabs a mode exposes is only known once config lands, and the initial
   // state ("settings") was not always the one rendered first — a multi-user
@@ -251,6 +256,8 @@ export function AdminPanel({ onClose }: AdminPanelProps) {
             </div>
           ) : tab === "users" ? (
             <UsersTab users={users} currentUserId={currentUser?.id ?? null} authMode={config.auth_mode} onRefresh={loadData} />
+          ) : tab === "banks" ? (
+            <BankConnections />
           ) : tab === "oauth" ? (
             <OAuthTab providers={oauthProviders} presets={oauthPresets} authMode={config.auth_mode} onRefresh={loadData} />
           ) : (
@@ -797,6 +804,7 @@ function SettingsTab({
   onRefresh: () => void;
 }) {
   const fetchAuthMode = useAppStore((s) => s.fetchAuthMode);
+  const plaidNeedsSignIn = useAppStore((s) => s.plaidNeedsSignIn);
   const fieldId = useId();
 
   const [togglingRegistration, setTogglingRegistration] = useState(false);
@@ -995,6 +1003,11 @@ function SettingsTab({
         <p className="text-sm text-muted-foreground">
           Current: <span className="font-medium text-foreground">{modeLabels[config.auth_mode] || config.auth_mode}</span>
         </p>
+        {plaidNeedsSignIn && (
+          <p className="text-xs text-muted-foreground">
+            Bank sync is off in open mode. Switch to a password or OAuth mode to connect banks.
+          </p>
+        )}
         {config.auth_mode === "open" && (
           <div className="space-y-1.5 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3">
             <Label htmlFor="admin-token" className="text-xs font-medium">Admin token required</Label>

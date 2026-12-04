@@ -22,7 +22,7 @@ from sqlalchemy import inspect, text
 from app.config import settings
 from app.rate_limit import limiter
 from app.database import IS_SQLITE, Base, engine, SessionLocal
-from app.routers import auth, profiles, cards, card_secrets, events, templates, benefits, bonuses, bonus_categories, settings as settings_router, setup, users, admin, oauth, alerts, bank_accounts, plaid
+from app.routers import auth, profiles, cards, card_secrets, events, templates, benefits, bonuses, bonus_categories, settings as settings_router, setup, users, admin, oauth, alerts, bank_accounts, plaid, cron
 from app.services.bootstrap_token import log_bootstrap_token
 from app.services.setup_service import get_system_config
 from app.services.template_loader import invalidate_fingerprint, load_templates, reload_if_changed
@@ -422,11 +422,16 @@ app.include_router(oauth.router)
 app.include_router(alerts.router)
 app.include_router(bank_accounts.router)
 app.include_router(plaid.router)
+app.include_router(cron.router)
 
 
 @app.middleware("http")
 async def require_proxy_secret(request: Request, call_next):
     expected = settings.proxy_secret
+    # Vercel Cron calls the backend directly, without the proxy header; that
+    # route checks its own CRON_SECRET bearer and 404s otherwise.
+    if request.url.path == "/api/cron/plaid-sync":
+        return await call_next(request)
     if expected and not hmac.compare_digest(
         request.headers.get("x-proxy-secret", "").encode(), expected.encode()
     ):

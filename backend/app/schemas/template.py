@@ -36,6 +36,9 @@ class TemplateCreditOut(BaseModel):
     amount: int
     frequency: TemplateFrequency
     reset_type: TemplateResetType = "calendar"
+    # Case-insensitive substrings of a bank statement line that mark this
+    # credit, for bank sync. Optional.
+    transaction_patterns: list[str] = []
 
 
 class TemplateBonusCategoryOut(BaseModel):

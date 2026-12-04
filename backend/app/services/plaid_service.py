@@ -7,6 +7,7 @@ never logged, returned, exported or put in an error message. PlaidError carries
 only Plaid's error code and type, never the request or response body.
 """
 import difflib
+import logging
 import re
 
 import httpx
@@ -15,13 +16,14 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.models.card import Card
 from app.models.plaid import PlaidItem
-from app.services.card_vault_crypto import decrypt_field, encrypt_field
+from app.services.card_vault_crypto import VaultDecryptionError, decrypt_field, encrypt_field
 from app.services.template_loader import get_all_templates
 
 _BASE_URLS = {
     "sandbox": "https://sandbox.plaid.com",
     "production": "https://production.plaid.com",
 }
+logger = logging.getLogger(__name__)
 _TABLE = "plaid_items"
 _COLUMN = "access_token_enc"
 # Below this similarity no template is suggested; the owner picks one by hand.
@@ -37,18 +39,20 @@ class PlaidError(Exception):
         self.error_type = error_type
 
 
+def plaid_configured() -> bool:
+    return bool(settings.plaid_client_id and settings.plaid_secret and settings.plaid_env in _BASE_URLS)
+
+
 def plaid_enabled(auth_mode: str) -> bool:
     """Bank sync needs Plaid keys and real sign-in: in open mode anyone who can
     reach the server is the admin (design D11)."""
-    return bool(
-        settings.plaid_client_id
-        and settings.plaid_secret
-        and settings.plaid_env in _BASE_URLS
-        and auth_mode != "open"
-    )
+    return plaid_configured() and auth_mode != "open"
 
 
 def _post(path: str, body: dict) -> dict:
+    if not (settings.plaid_client_id and settings.plaid_secret and settings.plaid_env in _BASE_URLS):
+        # Keys removed after a bank was connected: nothing can reach Plaid.
+        raise PlaidError("PLAID_NOT_CONFIGURED")
     payload = {"client_id": settings.plaid_client_id, "secret": settings.plaid_secret, **body}
     try:
         resp = httpx.post(_BASE_URLS[settings.plaid_env] + path, json=payload, timeout=30)
@@ -63,17 +67,22 @@ def _post(path: str, body: dict) -> dict:
     return data
 
 
-def create_link_token(user_id: int) -> str:
-    data = _post("/link/token/create", {
+def create_link_token(user_id: int, item: PlaidItem | None = None) -> str:
+    """With an item, the token opens Link in update mode to sign in to that
+    bank again; the access token stays the same, so nothing is exchanged."""
+    body = {
         "client_name": "plan.cards",
         "language": "en",
         "country_codes": ["US"],
         "user": {"client_user_id": str(user_id)},
-        "products": ["transactions"],
+    }
+    if item is not None:
+        body["access_token"] = access_token_for(item)
+    else:
+        body["products"] = ["transactions"]
         # The first pull happens on the daily sync, not right after connecting (D10).
-        "transactions": {"days_requested": 90},
-    })
-    return data["link_token"]
+        body["transactions"] = {"days_requested": 90}
+    return _post("/link/token/create", body)["link_token"]
 
 
 def exchange_public_token(public_token: str) -> tuple[str, str]:
@@ -93,6 +102,53 @@ def access_token_for(item: PlaidItem) -> str:
     return decrypt_field(
         item.access_token_enc, table=_TABLE, column=_COLUMN, pk=item.id, binding=item.item_id
     )
+
+
+# Plaid answers these when the Item is already gone, which is what we wanted.
+_ALREADY_REMOVED = {"ITEM_NOT_FOUND", "INVALID_ACCESS_TOKEN"}
+
+
+def remove_access_token(access_token: str) -> None:
+    """Delete the Item at Plaid so it stops billing. Raises PlaidError."""
+    try:
+        _post("/item/remove", {"access_token": access_token})
+    except PlaidError as err:
+        if err.error_code not in _ALREADY_REMOVED:
+            raise
+
+
+def remove_item(item: PlaidItem) -> None:
+    """Remove a stored connection at Plaid. A token that can't be decrypted
+    (encryption key lost) can never be used again, so there is nothing to
+    remove and the caller may drop the row."""
+    try:
+        access_token = access_token_for(item)
+    except VaultDecryptionError:
+        logger.warning("Plaid item %s: token undecryptable, not removed at Plaid", item.id)
+        return
+    remove_access_token(access_token)
+
+
+def disconnect_item(db: Session, item: PlaidItem) -> None:
+    """Remove the Item at Plaid, clear its cards' links and delete the row
+    (cascading its ledger). Raises PlaidError before touching the database.
+    The caller commits."""
+    remove_item(item)
+    db.query(Card).filter(Card.plaid_item_id == item.id).update(
+        {Card.plaid_account_id: None, Card.plaid_item_id: None}, synchronize_session=False)
+    # Links from 1.6.0 that the migration could not assign to a connection
+    db.query(Card).filter(
+        Card.profile_id == item.profile_id, Card.plaid_item_id.is_(None), Card.plaid_account_id.isnot(None)
+    ).update({Card.plaid_account_id: None}, synchronize_session=False)
+    db.delete(item)
+
+
+def transactions_sync(item: PlaidItem, cursor: str | None) -> dict:
+    """One page of /transactions/sync: added, modified, removed, next_cursor, has_more."""
+    body = {"access_token": access_token_for(item), "count": 500}
+    if cursor:
+        body["cursor"] = cursor
+    return _post("/transactions/sync", body)
 
 
 def get_credit_accounts(item: PlaidItem) -> list[dict]:
@@ -120,8 +176,10 @@ def issuer_templates(institution_name: str | None) -> list:
     if not institution_name:
         return []
     inst = _norm(institution_name)
-    inst = _ISSUER_ALIASES.get(inst, inst)
-    return [t for t in get_all_templates() if _norm(t.issuer) and _norm(t.issuer) in inst]
+    inst = f" {_ISSUER_ALIASES.get(inst, inst)} "
+    # Whole words: "platypus bank" contains the letters "us bank", and
+    # "citizens" starts with "citi".
+    return [t for t in get_all_templates() if _norm(t.issuer) and f" {_norm(t.issuer)} " in inst]
 
 
 def suggest_template(account_name: str, templates: list):

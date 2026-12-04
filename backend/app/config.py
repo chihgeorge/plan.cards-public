@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     plaid_client_id: str = ""
     plaid_secret: str = ""
     plaid_env: str = ""
+    # Bearer value the daily GET /api/cron/plaid-sync must carry. Unset, the
+    # route answers 404. Vercel Cron sends it from the CRON_SECRET variable.
+    cron_secret: str = ""
     # OAuth mode: when set, the first account (which becomes the admin) must be
     # this provider-verified email. Unset, whoever signs in first is the admin.
     owner_email: str = ""
