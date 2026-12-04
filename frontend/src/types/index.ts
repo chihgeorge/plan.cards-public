@@ -357,6 +357,7 @@ export interface PlaidItem {
   status: "ok" | "login_required";
   last_synced_at: string | null;
   created_at: string;
+  history_days?: number | null; // null: connected before open-date estimates
 }
 
 export interface PlaidAccount {

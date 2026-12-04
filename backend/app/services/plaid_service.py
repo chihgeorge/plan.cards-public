@@ -110,9 +110,9 @@ def access_token_for(item: PlaidItem) -> str:
 
 def earliest_transaction_date(item: PlaidItem, account_id: str | None, today: date) -> date | None:
     """Date of the oldest transaction Plaid holds for one account (every account
-    of the Item when account_id is None), or None when
-    there is none yet (a new Item answers PRODUCT_NOT_READY for a while) or
-    Plaid fails. Plaid returns newest first, so read the count, then the last one."""
+    of the Item when account_id is None), or None when there is none. A Plaid
+    error is raised so the caller can try again later. Plaid returns newest
+    first, so read the count, then the last one."""
     body = {
         "access_token": access_token_for(item),
         "start_date": (today - timedelta(days=3650)).isoformat(),
@@ -126,9 +126,6 @@ def earliest_transaction_date(item: PlaidItem, account_id: str | None, today: da
             return None
         last = _post("/transactions/get", {**body, "options": {**scope, "count": 1, "offset": total - 1}})
         return date.fromisoformat(last["transactions"][0]["date"])
-    except PlaidError as err:
-        logger.info("Open date estimate unavailable: %s", err.error_code)
-        return None
     except (KeyError, IndexError, TypeError, ValueError):
         return None
 

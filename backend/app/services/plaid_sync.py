@@ -207,19 +207,26 @@ def estimate_open_dates(item: PlaidItem, cards: list[Card], today: date) -> None
     """Fill blank open dates from each account's oldest transaction. Called once
     the Item's full history is in, and only then: a date the owner clears later
     stays clear. A first transaction near the start of the history (what Plaid
-    was asked for, or what the bank actually shared across all its accounts)
-    means the card is older than it, so the date stays blank. The estimate counts
-    toward 5/24 but builds no fee schedule until the owner confirms it."""
+    was asked for, or what the bank shared on its other accounts) means the card
+    is older than it, so the date stays blank. The estimate counts toward 5/24
+    but builds no fee schedule until the owner confirms it. Raises PlaidError."""
     blank = [c for c in cards if c.open_date is None]
     if not blank or not item.history_days:
         return
     start = plaid_service.earliest_transaction_date(item, None, today)
     if start is None:
         return
-    edge = max(today - timedelta(days=item.history_days), start) + timedelta(days=ESTIMATE_EDGE_DAYS)
+    requested = today - timedelta(days=item.history_days)
+    margin = timedelta(days=ESTIMATE_EDGE_DAYS)
     for card in blank:
         found = plaid_service.earliest_transaction_date(item, card.plaid_account_id, today)
-        if found is not None and found > edge:
+        if found is None:
+            continue
+        # The card holding the Item's oldest transaction (a one-card bank) has no
+        # other account to show where the shared history starts: trust the request.
+        # shortcut: a one-card bank sharing under 730 days can still be misdated.
+        edge = requested if found <= start else max(requested, start)
+        if found > edge + margin:
             card.open_date = found
             card.open_date_estimated = True
 
@@ -270,7 +277,13 @@ def sync_item(db: Session, item: PlaidItem) -> None:
     item.last_synced_at = datetime.now(timezone.utc).replace(tzinfo=None)
     db.commit()
     if complete and first:
-        estimate_open_dates(item, list(cards.values()), today)
+        try:
+            estimate_open_dates(item, list(cards.values()), today)
+        except plaid_service.PlaidError as err:
+            # Stay in history mode so tomorrow's sync estimates again.
+            db.rollback()
+            logger.info("Open date estimate failed for item %s: %s", item.id, err.error_code)
+            return
         item.history_complete_at = item.last_synced_at
         db.commit()
 

@@ -89,6 +89,9 @@ export function ImportAccountsDialog({
     }
   }
   const duplicateCard = new Set(chosenCards).size !== chosenCards.length;
+  // Older connections hold 90 days of history, too few to estimate from.
+  const canEstimate = !!data.item.history_days;
+  const missingDate = !canEstimate && rows.some((r) => r.action === "create" && !r.open_date);
 
   const save = async () => {
     setSaving(true);
@@ -185,7 +188,7 @@ export function ImportAccountsDialog({
                           placeholder="Open date"
                         />
                       </div>
-                      {!dates[acc.account_id] && (
+                      {!dates[acc.account_id] && canEstimate && (
                         <p className="text-xs text-muted-foreground">
                           Left blank, it is estimated from the oldest transaction once the bank shares its
                           full history (usually by the next day) and marked &quot;estimated&quot; on the card.
@@ -206,7 +209,7 @@ export function ImportAccountsDialog({
         {duplicateCard && <p className="text-sm text-destructive">Each card can be linked to only one account.</p>}
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button onClick={save} disabled={saving || rows.length === 0 || duplicateCard}>
+          <Button onClick={save} disabled={saving || rows.length === 0 || duplicateCard || missingDate}>
             {saving ? "Saving…" : "Save"}
           </Button>
         </div>

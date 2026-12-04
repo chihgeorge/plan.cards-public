@@ -256,8 +256,8 @@ def import_accounts(
         try:
             plaid_sync.estimate_open_dates(item, [card for _, card in cards], get_today(db, item.user_id))
             db.commit()
-        except VaultDecryptionError:
-            db.rollback()
+        except (plaid_service.PlaidError, VaultDecryptionError):
+            db.rollback()  # the cards stay; their dates stay blank
     return [ImportResultRow(account_id=account_id, card_id=card.id) for account_id, card in cards]
 
 

@@ -22,7 +22,8 @@ vi.mock("@/hooks/use-app-store", () => {
 import type { CardTemplate } from "@/types";
 import { filterTemplates, ImportAccountsDialog } from "./import-accounts-dialog";
 
-const item = { id: 4, profile_id: 1, institution_name: "Chase", status: "ok" as const, last_synced_at: null, created_at: "" };
+const item = { id: 4, profile_id: 1, institution_name: "Chase", status: "ok" as const, last_synced_at: null, created_at: "",
+  history_days: 730 };
 
 test("posts the suggested link and leaves linked accounts out", async () => {
   const data: PlaidItemAccounts = {
@@ -54,6 +55,17 @@ test("a new card can go without an open date: the server estimates it", async ()
   await waitFor(() =>
     expect(importPlaidAccounts).toHaveBeenCalledWith(4, [
       { account_id: "a3", action: "create", template_id: "chase/ink", open_date: null }]));
+});
+
+test("an older connection (90 days of history) needs the open date", () => {
+  const data: PlaidItemAccounts = {
+    item: { ...item, history_days: null },
+    accounts: [{ account_id: "a3", name: "Ink", mask: "2222", credit_limit: null, linked_card_id: null,
+      suggestion: { kind: "template", card_id: null, template_id: "chase/ink", name: "Ink Business" } }],
+  };
+  render(<ImportAccountsDialog data={data} onClose={vi.fn()} onImported={vi.fn()} />);
+  expect(screen.queryByText(/estimated from the oldest transaction/)).not.toBeInTheDocument();
+  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
 });
 
 test("card search: the bank's issuer by default, any card by name, the chosen one kept", () => {

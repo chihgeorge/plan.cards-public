@@ -571,11 +571,27 @@ def test_sync_skips_an_estimate_when_the_bank_shares_less_history(client, auth_h
     assert _card(client, auth_headers, blank["card_id"])["open_date"] is None
 
 
-def test_sync_estimate_survives_plaid_errors(client, auth_headers, plaid, blank, db_session):
-    plaid["txn_error"] = "PRODUCT_NOT_READY"
+def test_sync_estimate_retries_after_a_plaid_error(client, auth_headers, plaid, blank, db_session):
+    plaid["txn_dates"] = {"acc-1": ["2026-11-10", "2025-03-10"]}
+    plaid["txn_error"] = "INTERNAL_SERVER_ERROR"
     assert _sync(client, plaid, {"transactions_update_status": "HISTORICAL_UPDATE_COMPLETE"})["synced"] == 1
     assert _card(client, auth_headers, blank["card_id"])["open_date"] is None
+    db_session.expire_all()
+    assert db_session.get(PlaidItem, blank["item_id"]).history_complete_at is None  # tried again tomorrow
+
+    plaid["txn_error"] = None
+    _sync(client, plaid, {"transactions_update_status": "HISTORICAL_UPDATE_COMPLETE"})
+    assert _card(client, auth_headers, blank["card_id"])["open_date"] == "2025-03-10"
+    db_session.expire_all()
     assert db_session.get(PlaidItem, blank["item_id"]).history_complete_at is not None
+
+
+def test_sync_estimates_a_one_card_bank(client, auth_headers, plaid, blank):
+    # The card is the bank's only account, so it holds the oldest transaction.
+    plaid["txn_dates"] = {"acc-1": ["2026-11-10", "2026-08-03"]}
+    _sync(client, plaid, {"transactions_update_status": "HISTORICAL_UPDATE_COMPLETE"})
+    card = _card(client, auth_headers, blank["card_id"])
+    assert (card["open_date"], card["open_date_estimated"]) == ("2026-08-03", True)
 
 
 def test_import_after_history_is_complete_estimates_right_away(client, auth_headers, plaid, blank, db_session):
