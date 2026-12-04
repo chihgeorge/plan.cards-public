@@ -36,7 +36,7 @@ def fake_plaid(monkeypatch, plaid_keys):
     def _post(path, body):
         calls.append(path)
         if path == "/link/token/create":
-            assert body["transactions"] == {"days_requested": 90}
+            assert body["transactions"] == {"days_requested": 730}
             return {"link_token": "link-sandbox-1"}
         if path == "/item/public_token/exchange":
             return {"access_token": PLAID_ACCESS, "item_id": "item-" + body["public_token"]}
@@ -201,6 +201,23 @@ def test_import_creates_and_links_cards_without_syncing(client, auth_headers, fa
     assert r.status_code == 409
 
 
+def test_import_leaves_a_blank_open_date_for_the_sync_to_estimate(client, auth_headers, fake_plaid):
+    pid = _profile(client, auth_headers)
+    item = _connect(client, auth_headers, pid)["item"]
+    r = client.post(f"/api/plaid/items/{item['id']}/import", headers=auth_headers, json={"accounts": [
+        {"account_id": "acc-csp", "action": "create", "open_date": "2025-01-15"},
+        {"account_id": "acc-odd", "action": "create"},
+    ]})
+    assert r.status_code == 200, r.text
+    ids = {row["account_id"]: row["card_id"] for row in r.json()}
+    typed = client.get(f"/api/cards/{ids['acc-csp']}", headers=auth_headers).json()
+    assert (typed["open_date"], typed["open_date_estimated"]) == ("2025-01-15", False)
+    blank = client.get(f"/api/cards/{ids['acc-odd']}", headers=auth_headers).json()
+    assert (blank["open_date"], blank["open_date_estimated"]) == (None, False)
+    # Plaid holds only a few weeks right after Link: no estimate here.
+    assert "/transactions/get" not in fake_plaid["calls"]
+
+
 # Value (link rows, added by the coverage audit): protects=a link row only targets a live,
 # unlinked card in the item's own profile, and one card takes one account; fails_when=the
 # profile, deleted_at, plaid_account_id or duplicate-card check is dropped; why_new=only an
@@ -232,7 +249,6 @@ def test_import_validates_every_row_before_writing(client, auth_headers, fake_pl
     bad_rows = [
         ({"account_id": "acc-chk", "action": "create", "open_date": "2025-01-15"}, 400),  # not a credit account
         ({"account_id": "nope", "action": "create", "open_date": "2025-01-15"}, 400),
-        ({"account_id": "acc-odd", "action": "create"}, 400),  # open date missing
         ({"account_id": "acc-odd", "action": "create", "open_date": "2025-01-15", "template_id": "x/y"}, 400),
         ({"account_id": "acc-odd", "action": "link", "card_id": 999}, 404),
         ({"account_id": "acc-odd", "action": "link", "card_id": other_profile_card}, 404),

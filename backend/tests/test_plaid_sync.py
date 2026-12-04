@@ -27,7 +27,8 @@ def plaid(monkeypatch):
     monkeypatch.setattr(settings, "plaid_secret", secrets.token_hex(8))
     monkeypatch.setattr(settings, "plaid_env", "sandbox")
     monkeypatch.setattr(settings, "cron_secret", CRON_VALUE)
-    state = {"pages": [], "sync_error": None, "today": date(2026, 11, 20)}
+    # txn_dates: account id -> posted dates, newest first, as /transactions/get orders them.
+    state = {"pages": [], "sync_error": None, "today": date(2026, 11, 20), "txn_dates": {}, "txn_error": None}
 
     def _post(path, body):
         if path == "/item/public_token/exchange":
@@ -41,6 +42,14 @@ def plaid(monkeypatch):
             page = state["pages"].pop(0) if state["pages"] else {}
             return {"added": [], "modified": [], "removed": [], "has_more": False,
                     "next_cursor": "cur-" + secrets.token_hex(2), **page}
+        if path == "/transactions/get":
+            assert body["access_token"] == PLAID_ACCESS
+            if state["txn_error"]:
+                raise plaid_service.PlaidError(state["txn_error"])
+            opts = body["options"]
+            dates = state["txn_dates"].get(opts["account_ids"][0], [])
+            page = dates[opts.get("offset", 0):][:opts["count"]]
+            return {"total_transactions": len(dates), "transactions": [{"date": d} for d in page]}
         raise AssertionError(f"unexpected Plaid call {path}")
 
     monkeypatch.setattr(plaid_service, "_post", _post)
@@ -341,6 +350,21 @@ def test_first_sync_sends_matched_credits_to_review(client, auth_headers, plaid,
     assert _used(db_session, linked["benefit_id"]) == 300
 
 
+def test_first_sync_ignores_credits_older_than_90_days(client, auth_headers, plaid, linked, db_session):
+    # today is 2026-11-20: 2026-08-22 is 90 days back, 2026-08-21 one day older.
+    _sync(client, plaid, {"added": [
+        _txn("old", -10.0, "GRUBHUB CREDIT 1", day="2026-08-21"),
+        _txn("edge", -5.0, "GRUBHUB CREDIT 2", day="2026-08-22"),
+    ]})
+    assert [r["amount"] for r in _review(client, auth_headers)] == [500]
+    db_session.expire_all()
+    row = db_session.query(PlaidTransaction).filter(PlaidTransaction.transaction_id == "old").one()
+    assert row.kind == "ignored"
+    # Later pulls keep sending old-dated credits to review: only the history pull is trimmed.
+    _sync(client, plaid, {"added": [_txn("late", -7.0, "GRUBHUB CREDIT 3", day="2026-01-05")]})
+    assert sorted(r["amount"] for r in _review(client, auth_headers)) == [500, 700]
+
+
 # Value: protects=every /transactions/sync page is applied and the last cursor is saved and sent next time; fails_when=has_more is ignored, page 1's cursor is kept, or the saved cursor isn't sent; why_new=other tests use one page; seam=none; no_claim=Plaid's real paging (faked _post)
 def test_sync_follows_every_page_and_resumes_from_the_last_cursor(
         client, auth_headers, plaid, linked, db_session, monkeypatch):
@@ -467,3 +491,77 @@ def test_refund_matching_a_rule_without_credit_goes_to_review(client, auth_heade
     _sync(client, plaid, {"added": [_txn("t2", -4.0, "GRUBHUB 9QQ1", day="2026-11-12")]})
     assert [r["amount"] for r in _review(client, auth_headers)] == [400]
     assert _used(db_session, linked["benefit_id"]) == 1000
+
+
+@pytest.fixture
+def blank(client, auth_headers, plaid):
+    """A connected bank whose one account was imported with the open date left blank."""
+    pid = client.post("/api/profiles", json={"name": "George"}, headers=auth_headers).json()["id"]
+    item_id = client.post("/api/plaid/exchange", headers=auth_headers, json={
+        "profile_id": pid, "public_token": "pub-1", "institution_name": "Chase"}).json()["item"]["id"]
+    r = client.post(f"/api/plaid/items/{item_id}/import", headers=auth_headers, json={
+        "accounts": [{"account_id": "acc-1", "action": "create"}]})
+    assert r.status_code == 200, r.text
+    return {"card_id": r.json()[0]["card_id"], "item_id": item_id}
+
+
+def _card(client, headers, card_id):
+    return client.get(f"/api/cards/{card_id}", headers=headers).json()
+
+
+def test_sync_estimates_a_blank_open_date_once_history_is_complete(client, auth_headers, plaid, blank):
+    plaid["txn_dates"] = {"acc-1": ["2026-11-10", "2025-06-01", "2025-03-10"]}
+    # Plaid still loading history: no estimate yet.
+    _sync(client, plaid, {"transactions_update_status": "INITIAL_UPDATE_COMPLETE"})
+    assert _card(client, auth_headers, blank["card_id"])["open_date"] is None
+
+    _sync(client, plaid, {"transactions_update_status": "HISTORICAL_UPDATE_COMPLETE"})
+    card = _card(client, auth_headers, blank["card_id"])
+    assert (card["open_date"], card["open_date_estimated"]) == ("2025-03-10", True)
+    # A guess builds no fee schedule.
+    assert card["annual_fee_date"] is None
+    assert not any(e["event_type"] == "annual_fee_posted" for e in card["events"])
+
+    # An edit that leaves open_date out keeps the flag.
+    r = client.put(f"/api/cards/{blank['card_id']}", headers=auth_headers, json={"custom_notes": "metal"})
+    assert r.status_code == 200 and r.json()["open_date_estimated"] is True
+
+
+def test_sync_skips_an_estimate_at_the_edge_of_history(client, auth_headers, plaid, blank, db_session):
+    # today 2026-11-20; 730 days back is 2024-11-21. A first transaction within
+    # 30 days of that means the card is older than the history Plaid shares.
+    plaid["txn_dates"] = {"acc-1": ["2026-11-10", "2024-12-15"]}
+    _sync(client, plaid, {"transactions_update_status": "HISTORICAL_UPDATE_COMPLETE"})
+    assert _card(client, auth_headers, blank["card_id"])["open_date"] is None
+
+    # A connection made before history_days was recorded (90 days) never estimates.
+    plaid["txn_dates"] = {"acc-1": ["2026-11-10", "2026-09-01"]}
+    db_session.get(PlaidItem, blank["item_id"]).history_days = None
+    db_session.commit()
+    _sync(client, plaid, {"transactions_update_status": "HISTORICAL_UPDATE_COMPLETE"})
+    assert _card(client, auth_headers, blank["card_id"])["open_date"] is None
+
+    # Plaid failing on /transactions/get leaves it blank and the sync succeeds.
+    db_session.get(PlaidItem, blank["item_id"]).history_days = 730
+    db_session.commit()
+    plaid["txn_error"] = "PRODUCT_NOT_READY"
+    assert _sync(client, plaid, {"transactions_update_status": "HISTORICAL_UPDATE_COMPLETE"})["synced"] == 1
+    assert _card(client, auth_headers, blank["card_id"])["open_date"] is None
+
+
+def test_confirming_an_estimate_builds_the_fee_schedule(client, auth_headers, plaid, blank, db_session):
+    client.put(f"/api/cards/{blank['card_id']}", headers=auth_headers, json={"annual_fee": 95})
+    plaid["txn_dates"] = {"acc-1": ["2026-11-10", "2025-03-10"]}
+    _sync(client, plaid, {"transactions_update_status": "HISTORICAL_UPDATE_COMPLETE"})
+    card = _card(client, auth_headers, blank["card_id"])
+    assert card["open_date_estimated"] is True and card["annual_fee_date"] is None
+
+    # The owner corrects the guess: the schedule follows the real date.
+    r = client.put(f"/api/cards/{blank['card_id']}", headers=auth_headers, json={"open_date": "2024-01-15"})
+    assert r.status_code == 200, r.text
+    card = _card(client, auth_headers, blank["card_id"])
+    assert card["open_date_estimated"] is False
+    # Anniversaries come from 2024-01-15, not the guessed 2025-03-10.
+    fees = sorted(e["event_date"] for e in card["events"] if e["event_type"] == "annual_fee_posted")
+    assert fees[0] == "2024-01-15" and all(d.endswith("-15") for d in fees)
+    assert card["annual_fee_date"].startswith("2027-") and card["annual_fee_date"].endswith("-15")

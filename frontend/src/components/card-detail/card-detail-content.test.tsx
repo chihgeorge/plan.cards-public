@@ -41,3 +41,12 @@ test("vault off: the edit form opens without a Card details block or a secrets l
   expect(screen.queryByText(/Checking for stored details/)).not.toBeInTheDocument();
   expect(getCardSecrets).not.toHaveBeenCalled();
 });
+
+// Value (added by the coverage audit): protects=a bank-import estimated open date shows "(estimated)" after the date, and an owner-set date does not; fails_when=the open_date_estimated check is dropped or inverted in the Opened row; why_new=no test rendered the Opened row; seam=none; no_claim=the API returning the flag (backend test_plaid.py covers that)
+test("the Opened row marks a bank-import estimate and nothing else", () => {
+  const { unmount } = render(<CardDetailContent card={{ ...card, open_date_estimated: true }} onUpdated={() => {}} />);
+  expect(screen.getByText(/\(estimated\)/)).toBeInTheDocument();
+  unmount();
+  render(<CardDetailContent card={card} onUpdated={() => {}} />);
+  expect(screen.queryByText(/\(estimated\)/)).not.toBeInTheDocument();
+});

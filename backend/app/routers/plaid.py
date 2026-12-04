@@ -132,6 +132,7 @@ def exchange(data: ExchangeIn, user: User = Depends(require_admin), db: Session 
         profile_id=data.profile_id,
         item_id=plaid_item_id,
         institution_name=data.institution_name,
+        history_days=plaid_service.HISTORY_DAYS,
         access_token_enc=b"",  # replaced below, once the row has the id the ciphertext binds to
     )
     try:
@@ -207,8 +208,6 @@ def import_accounts(
                 raise HTTPException(status_code=409, detail=f"{card.card_name} is already linked")
             planned.append((row.account_id, card))
             continue
-        if row.open_date is None:
-            raise HTTPException(status_code=400, detail="Open date is required for a new card")
         tmpl = get_template(row.template_id) if row.template_id else None
         if row.template_id and tmpl is None:
             raise HTTPException(status_code=400, detail=f"Unknown template {row.template_id}")

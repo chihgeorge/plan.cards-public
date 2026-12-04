@@ -1,11 +1,12 @@
-// Value: protects=the import screen pre-links an account to the card with the same last digits and posts it as a link row, skips accounts already linked, and won't create a card without an open date; fails_when=the suggestion is ignored, a linked account is re-sent, or a create row goes out without open_date; why_new=new dialog; seam=none; no_claim=Plaid Link and server validation (api module mocked)
+// Value: protects=the import screen pre-links an account to the card with the same last digits and posts it as a link row, skips accounts already linked, sends a blank open date as null for the server to estimate, and the card search narrows to the bank's issuer; fails_when=the suggestion is ignored, a linked account is re-sent, a blank date blocks Save or goes out as an empty string, or the search drops the chosen card; why_new=new dialog; seam=none; no_claim=Plaid Link and server validation (api module mocked)
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import type { PlaidItemAccounts } from "@/types";
 
 const importPlaidAccounts = vi.hoisted(() => vi.fn(async () => []));
+const getTemplates = vi.hoisted(() => vi.fn(async () => []));
 vi.mock("@/lib/api", async (original) => ({
-  ...(await original<typeof import("@/lib/api")>()), importPlaidAccounts,
+  ...(await original<typeof import("@/lib/api")>()), importPlaidAccounts, getTemplates,
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/hooks/use-app-store", () => {
@@ -18,7 +19,8 @@ vi.mock("@/hooks/use-app-store", () => {
   return { useAppStore: (selector: (s: typeof state) => unknown) => selector(state) };
 });
 
-import { ImportAccountsDialog } from "./import-accounts-dialog";
+import type { CardTemplate } from "@/types";
+import { filterTemplates, ImportAccountsDialog } from "./import-accounts-dialog";
 
 const item = { id: 4, profile_id: 1, institution_name: "Chase", status: "ok" as const, last_synced_at: null, created_at: "" };
 
@@ -40,13 +42,27 @@ test("posts the suggested link and leaves linked accounts out", async () => {
   expect(onImported).toHaveBeenCalled();
 });
 
-test("a new card needs an open date before Save", () => {
+test("a new card can go without an open date: the server estimates it", async () => {
   const data: PlaidItemAccounts = {
     item,
     accounts: [{ account_id: "a3", name: "Ink", mask: "2222", credit_limit: null, linked_card_id: null,
       suggestion: { kind: "template", card_id: null, template_id: "chase/ink", name: "Ink Business" } }],
   };
   render(<ImportAccountsDialog data={data} onClose={vi.fn()} onImported={vi.fn()} />);
-  expect(screen.getByText("Open date (required)")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "Save" })).toBeDisabled();
+  expect(screen.getByText(/estimated from the oldest transaction/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  await waitFor(() =>
+    expect(importPlaidAccounts).toHaveBeenCalledWith(4, [
+      { account_id: "a3", action: "create", template_id: "chase/ink", open_date: null }]));
+});
+
+test("card search: the bank's issuer by default, any card by name, the chosen one kept", () => {
+  const t = (id: string, name: string, issuer: string) => ({ id, name, issuer }) as CardTemplate;
+  const all = [t("chase/ink", "Ink Business", "Chase"), t("chase/csp", "Sapphire Preferred", "Chase"),
+    t("amex/gold", "Gold Card", "Amex")];
+  expect(filterTemplates(all, "", "Chase", "").map((x) => x.id)).toEqual(["chase/ink", "chase/csp"]);
+  expect(filterTemplates(all, "", "Some Credit Union", "").length).toBe(3);
+  expect(filterTemplates(all, "gold", "Chase", "chase/ink").map((x) => x.id)).toEqual(["chase/ink", "amex/gold"]);
+  // Value (extension, added by the coverage audit): protects=an unknown bank with a suggested card still lists every card; fails_when=the `keep ? 1 : 0` guard becomes `> 0`, leaving only the suggestion; why_new=no row had keep set with no issuer match; seam=none; no_claim=none beyond protects
+  expect(filterTemplates(all, "", "Some Credit Union", "amex/gold").length).toBe(3);
 });

@@ -9,6 +9,7 @@ only Plaid's error code and type, never the request or response body.
 import difflib
 import logging
 import re
+from datetime import date, timedelta
 
 import httpx
 from sqlalchemy.orm import Session
@@ -25,6 +26,7 @@ _BASE_URLS = {
 }
 logger = logging.getLogger(__name__)
 _TABLE = "plaid_items"
+HISTORY_DAYS = 730  # days_requested for new Items
 _COLUMN = "access_token_enc"
 # Below this similarity no template is suggested; the owner picks one by hand.
 TEMPLATE_MATCH_THRESHOLD = 0.5
@@ -81,7 +83,9 @@ def create_link_token(user_id: int, item: PlaidItem | None = None) -> str:
     else:
         body["products"] = ["transactions"]
         # The first pull happens on the daily sync, not right after connecting (D10).
-        body["transactions"] = {"days_requested": 90}
+        # Plaid's maximum, so a card's open date can be estimated from its first
+        # transaction. Fixed per Item: older Items keep their 90 days.
+        body["transactions"] = {"days_requested": HISTORY_DAYS}
     return _post("/link/token/create", body)["link_token"]
 
 
@@ -102,6 +106,29 @@ def access_token_for(item: PlaidItem) -> str:
     return decrypt_field(
         item.access_token_enc, table=_TABLE, column=_COLUMN, pk=item.id, binding=item.item_id
     )
+
+
+def earliest_transaction_date(item: PlaidItem, account_id: str, today: date) -> date | None:
+    """Date of the oldest transaction Plaid holds for one account, or None when
+    there is none yet (a new Item answers PRODUCT_NOT_READY for a while) or
+    Plaid fails. Plaid returns newest first, so read the count, then the last one."""
+    body = {
+        "access_token": access_token_for(item),
+        "start_date": (today - timedelta(days=3650)).isoformat(),
+        "end_date": today.isoformat(),
+    }
+    try:
+        first = _post("/transactions/get", {**body, "options": {"account_ids": [account_id], "count": 1}})
+        total = int(first.get("total_transactions") or 0)
+        if total == 0:
+            return None
+        last = _post("/transactions/get", {**body, "options": {"account_ids": [account_id], "count": 1, "offset": total - 1}})
+        return date.fromisoformat(last["transactions"][0]["date"])
+    except PlaidError as err:
+        logger.info("Open date estimate unavailable: %s", err.error_code)
+        return None
+    except (KeyError, IndexError, TypeError, ValueError):
+        return None
 
 
 # Plaid answers these when the Item is already gone, which is what we wanted.

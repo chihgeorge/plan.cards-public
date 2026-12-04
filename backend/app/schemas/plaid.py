@@ -59,7 +59,7 @@ class ImportRow(BaseModel):
     action: Literal["link", "create"]
     card_id: int | None = None  # link
     template_id: str | None = None  # create; without one the account name is used
-    open_date: date | None = None  # create, required
+    open_date: date | None = None  # create; blank = estimated from the oldest transaction
 
 
 class ImportIn(BaseModel):

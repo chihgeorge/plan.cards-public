@@ -198,6 +198,7 @@ class CardOut(BaseModel):
     card_type: str
     status: str
     open_date: date | None
+    open_date_estimated: bool = False
     close_date: date | None
     annual_fee: int | None
     annual_fee_date: date | None
