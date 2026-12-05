@@ -691,19 +691,23 @@ def change_template(db: Session, card: Card, template_id: str, user_id: int | No
 
 def _carry_benefit_state(db: Session, card: Card, old_benefits: list[CardBenefit]) -> None:
     """A template fix keeps what was tracked on a benefit both cards share (same
-    template key, else same name): Plaid credit rules always follow it; this
-    period's usage and the credits behind it follow when the period is the same."""
+    template key, else same name): Plaid credit rules always follow it. This
+    period's usage and the credits behind it follow when the period is the same
+    and the usage fits the new amount; otherwise they stay on the retired benefit,
+    so a later Plaid reversal never takes back more than the new benefit holds."""
     new = [b for b in db.query(CardBenefit).filter(
         CardBenefit.card_id == card.id, CardBenefit.from_template.is_(True), CardBenefit.retired.is_(False)
     ).all() if b not in old_benefits]
     for old in old_benefits:
-        match = next((b for b in new if (old.template_key and b.template_key == old.template_key)
-                      or b.benefit_name == old.benefit_name), None)
+        match = next((b for b in new if old.template_key and b.template_key == old.template_key), None) or next(
+            (b for b in new if b.benefit_name == old.benefit_name), None)
         if match is None:
             continue
+        new.remove(match)  # one old benefit per new one
         db.query(PlaidCreditRule).filter(PlaidCreditRule.benefit_id == old.id).update({"benefit_id": match.id})
-        if match.frequency == old.frequency and match.period_start == old.period_start and old.amount_used:
-            match.amount_used = min(old.amount_used, match.benefit_amount)
+        if (match.frequency == old.frequency and match.period_start == old.period_start
+                and 0 < old.amount_used <= match.benefit_amount):
+            match.amount_used = old.amount_used
             old.amount_used = 0
             db.query(PlaidTransaction).filter(PlaidTransaction.applied_benefit_id == old.id).update(
                 {"applied_benefit_id": match.id}

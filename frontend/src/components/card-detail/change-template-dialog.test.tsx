@@ -58,3 +58,10 @@ test("with no search, lists the cards closest to the card's name", async () => {
   expect(await screen.findByRole("option", { name: /Chase Sapphire Preferred/ })).toBeInTheDocument();
   expect(screen.queryByRole("option", { name: /Gold Card/ })).not.toBeInTheDocument();
 });
+
+test("a failed template load says so instead of 'No cards match'", async () => {
+  getTemplates.mockRejectedValue(new Error("network"));
+  render(<ChangeTemplateDialog card={card} onClose={() => {}} onChanged={() => {}} />);
+  expect(await screen.findByText(/Could not load cards/)).toBeInTheDocument();
+  expect(screen.queryByText("No cards match.")).not.toBeInTheDocument();
+});

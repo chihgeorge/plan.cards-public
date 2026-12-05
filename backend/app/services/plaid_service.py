@@ -236,7 +236,9 @@ def template_score(account_name: str, template, institution_name: str | None = N
     drop |= {w for k, v in _ISSUER_ALIASES.items() if v == issuer for w in k.split()}
     a, b = _words(account_name, drop), _words(template.name, drop)
     if a and b:
-        matched = sum(1 for w in a if any(_word_match(w, x) for x in b))
+        # Smaller side's count: "SAPP SAPPHIRE" matches "sapphire" once, not twice.
+        matched = min(sum(1 for w in a if any(_word_match(w, x) for x in b)),
+                      sum(1 for x in b if any(_word_match(w, x) for w in a)))
         overlap = 2 * matched / (len(a) + len(b))
     else:
         overlap = 0.0

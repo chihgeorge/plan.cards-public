@@ -199,3 +199,64 @@ def test_change_template_carries_shared_benefit_usage_and_plaid_rules(client, au
     assert db_session.query(PlaidCreditRule).filter_by(card_id=card["id"]).one().benefit_id == new_uber.id
     assert db_session.query(PlaidTransaction).filter_by(transaction_id="t-uber").one().applied_benefit_id == new_uber.id
     assert db_session.get(CardBenefit, dining.id).retired
+
+
+def test_template_score_never_above_one():
+    chase = plaid_service.issuer_templates("Chase")
+    for t in chase:
+        for name in ("SAPP SAPPHIRE", "SAPPHIRE SAPPHIRE PREFERRED", "SAP", "INK INK BUS"):
+            assert plaid_service.template_score(name, t, "Chase") <= 1, (name, t.name)
+
+
+def test_change_template_leaves_credits_when_usage_exceeds_new_amount(client, auth_headers, db_session):
+    """Platinum ($15 Uber Cash) -> Gold ($10): $15 used does not fit, so usage and
+    the credits behind it stay on the retired benefit; the rule still moves."""
+    from datetime import date
+
+    from app.models.card_benefit import CardBenefit
+    from app.models.plaid import PlaidCreditRule, PlaidItem, PlaidTransaction
+    from app.models.user import User
+
+    card = _card(client, auth_headers, card_name="American Express Platinum Card", template_id="amex/platinum", annual_fee=895)
+    uber = db_session.query(CardBenefit).filter_by(card_id=card["id"], benefit_name="Uber Cash").one()
+    uber.amount_used = 1500
+    item = PlaidItem(user_id=db_session.query(User).first().id, profile_id=card["profile_id"], item_id="item-fix2",
+                     institution_name="American Express", access_token_enc=b"")
+    db_session.add(item)
+    db_session.flush()
+    db_session.add(PlaidCreditRule(card_id=card["id"], benefit_id=uber.id, pattern="uber"))
+    db_session.add(PlaidTransaction(plaid_item_id=item.id, transaction_id="t-uber2", card_id=card["id"], kind="credit",
+                                    name="uber credit", amount=1500, posted_date=date.today(), applied_benefit_id=uber.id,
+                                    applied_amount=1500, applied_period_start=uber.period_start))
+    db_session.commit()
+    assert client.post(f"/api/cards/{card['id']}/change-template", json={"template_id": "amex/gold"}, headers=auth_headers).status_code == 200
+    db_session.expire_all()
+    new_uber = db_session.query(CardBenefit).filter_by(card_id=card["id"], benefit_name="Uber Cash", retired=False).one()
+    assert new_uber.amount_used == 0
+    assert db_session.query(PlaidTransaction).filter_by(transaction_id="t-uber2").one().applied_benefit_id == uber.id
+    assert db_session.query(PlaidCreditRule).filter_by(card_id=card["id"]).one().benefit_id == new_uber.id
+
+
+
+def test_carry_prefers_template_key_over_name(client, auth_headers, db_session):
+    """Old "Travel" (key k1) must go to the new benefit keyed k1, even when another
+    new benefit is named "Travel" and comes first."""
+    from app.models.card_benefit import CardBenefit
+    from app.models.plaid import PlaidCreditRule
+    from app.models.card import Card
+    from app.services.card_service import _carry_benefit_state
+
+    card = _card(client, auth_headers)
+    mk = lambda name, key: CardBenefit(card_id=card["id"], benefit_name=name, template_key=key, benefit_amount=1000,
+                                       frequency="annual", from_template=True)
+    old = mk("Travel", "k1")
+    db_session.add(old)
+    db_session.flush()
+    db_session.add(PlaidCreditRule(card_id=card["id"], benefit_id=old.id, pattern="travel"))
+    db_session.query(CardBenefit).filter(CardBenefit.card_id == card["id"], CardBenefit.id != old.id).update({"retired": True})
+    old.retired = True
+    name_only, by_key = mk("Travel", "other"), mk("Travel Credit", "k1")
+    db_session.add_all([name_only, by_key])
+    db_session.flush()
+    _carry_benefit_state(db_session, db_session.get(Card, card["id"]), [old])
+    assert db_session.query(PlaidCreditRule).filter_by(card_id=card["id"]).one().benefit_id == by_key.id

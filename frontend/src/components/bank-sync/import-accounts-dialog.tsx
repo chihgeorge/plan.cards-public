@@ -35,9 +35,11 @@ export function filterTemplates(
   const kept = templates.filter((t) => t.id === keep);
   const rest = templates.filter((t) => t.id !== keep);
   if (search.trim()) return [...kept, ...rankTemplates(rest, search)];
-  const bank = (institution ?? "").toLowerCase();
-  const own = rest.filter((t) => bank && t.issuer && bank.includes(t.issuer.toLowerCase()));
-  if (!own.length) return templates;
+  // Whole words, dots dropped ("U.S. Bank"), and the backend's alias ("American Express" = Amex).
+  const norm = (s: string) => ` ${s.toLowerCase().replace(/\./g, "").replace(/[^a-z0-9]+/g, " ").trim()} `;
+  const bank = norm(institution ?? "").replace(" american express ", " amex ");
+  const own = rest.filter((t) => t.issuer && bank.trim() && bank.includes(norm(t.issuer)));
+  if (!own.length) return [...kept, ...rest];
   const close = accountName ? rankTemplates(own, accountName) : [];
   return [...kept, ...close, ...own.filter((t) => !close.includes(t))];
 }

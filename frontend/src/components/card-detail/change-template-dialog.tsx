@@ -19,8 +19,12 @@ export function ChangeTemplateDialog({ card, onClose, onChanged }: { card: Card;
   const [search, setSearch] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
   useEffect(() => {
-    getTemplates().then(setTemplates).catch(() => toast.error("Failed to load card templates"));
+    getTemplates().then(setTemplates).catch(() => {
+      setLoadFailed(true);
+      toast.error("Failed to load card templates");
+    });
   }, []);
 
   const others = templates.filter((t) => t.id !== card.template_id);
@@ -73,7 +77,11 @@ export function ChangeTemplateDialog({ card, onClose, onChanged }: { card: Card;
               {t.name} <span className="text-muted-foreground">({t.issuer})</span>
             </button>
           ))}
-          {shown.length === 0 && <p className="px-3 py-2 text-sm text-muted-foreground">No cards match.</p>}
+          {shown.length === 0 && (
+            <p className="px-3 py-2 text-sm text-muted-foreground">
+              {loadFailed ? "Could not load cards. Close and try again." : "No cards match."}
+            </p>
+          )}
         </div>
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
