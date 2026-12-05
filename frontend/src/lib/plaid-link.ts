@@ -1,3 +1,5 @@
+import { tNow } from "@/lib/i18n";
+
 // Plaid Link runs from Plaid's CDN script, loaded only when someone connects
 // a bank (no npm package: one script tag is all Link needs).
 const SCRIPT_URL = "https://cdn.plaid.com/link/v2/stable/link-initialize.js";
@@ -26,7 +28,7 @@ function loadPlaid(): Promise<PlaidGlobal> {
     script.onload = () => resolve((window as unknown as { Plaid: PlaidGlobal }).Plaid);
     script.onerror = () => {
       loading = null;
-      reject(new Error("Couldn't load Plaid Link"));
+      reject(new Error(tNow("Couldn't load Plaid Link")));
     };
     document.head.appendChild(script);
   });

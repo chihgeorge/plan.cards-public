@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Loader2, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { AppFooter } from "@/components/ui/app-footer";
+import { useLocaleStore, useT } from "@/lib/i18n";
 
 /**
  * Boot, auth-check and pre-redirect all used to render a bare centred spinner:
@@ -44,6 +45,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     loadData,
     refresh,
   } = useAppStore();
+  const t = useT();
   const pathname = usePathname();
   const router = useRouter();
   const lastRefreshRef = useRef(Date.now());
@@ -57,6 +59,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (bootRef.current) return;
     bootRef.current = true;
+    useLocaleStore.getState().loadLocale();
     (async () => {
       await checkSetup();
     })();
@@ -120,10 +123,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Handle oauth_linked=1 query param
   useEffect(() => {
     if (authed && typeof window !== "undefined" && window.location.search.includes("oauth_linked=1")) {
-      toast.success("OAuth account linked successfully");
+      toast.success(t("OAuth account linked successfully"));
       window.history.replaceState({}, "", window.location.pathname);
     }
-  }, [authed]);
+  }, [authed, t]);
 
   // Send unauthenticated visitors on a protected route back to the landing page.
   // This is an effect, not a render-body call: navigating during render warns
@@ -143,7 +146,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   // Loading state
   if (setupComplete === null) {
-    return <FullPageStatus label="Starting plan.cards…" />;
+    return <FullPageStatus label={t("Starting plan.cards…")} />;
   }
 
   // Onboarding wizard
@@ -153,7 +156,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   // Auth loading
   if (authLoading) {
-    return <FullPageStatus label="Checking your session…" />;
+    return <FullPageStatus label={t("Checking your session…")} />;
   }
 
   // Public pages: landing page and OAuth callback always render their children
@@ -166,7 +169,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     // Redirect handled in the effect above: calling router.replace() during
     // render warns ("Cannot update a component while rendering a different
     // component") and re-fires on every re-render until the navigation commits.
-    return <FullPageStatus label="Taking you to the sign-in page…" />;
+    return <FullPageStatus label={t("Taking you to the sign-in page…")} />;
   }
 
   // Authenticated user on landing page — let them stay (landing page shows "Go
@@ -182,7 +185,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <AlertTriangle className="h-8 w-8 text-danger" />
         <p className="text-sm text-muted-foreground">{dataError}</p>
         <Button variant="outline" size="sm" onClick={() => { useAppStore.setState({ dataLoading: true, dataError: null }); loadData(); }}>
-          Retry
+          {t("Retry")}
         </Button>
       </div>
     );

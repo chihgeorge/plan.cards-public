@@ -19,6 +19,8 @@ import {
 } from "date-fns";
 import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { useToday } from "@/hooks/use-timezone";
+import { zhTW } from "date-fns/locale/zh-TW";
+import { msg, useLocaleStore, useT } from "@/lib/i18n";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
 interface DatePickerProps {
@@ -29,16 +31,20 @@ interface DatePickerProps {
 }
 
 const WEEKDAYS = [
-  { short: "Su", long: "Sunday" },
-  { short: "Mo", long: "Monday" },
-  { short: "Tu", long: "Tuesday" },
-  { short: "We", long: "Wednesday" },
-  { short: "Th", long: "Thursday" },
-  { short: "Fr", long: "Friday" },
-  { short: "Sa", long: "Saturday" },
+  { short: msg("Su"), long: msg("Sunday") },
+  { short: msg("Mo"), long: msg("Monday") },
+  { short: msg("Tu"), long: msg("Tuesday") },
+  { short: msg("We"), long: msg("Wednesday") },
+  { short: msg("Th"), long: msg("Thursday") },
+  { short: msg("Fr"), long: msg("Friday") },
+  { short: msg("Sa"), long: msg("Saturday") },
 ];
 
-export function DatePicker({ value, onChange, placeholder = "Pick a date", className }: DatePickerProps) {
+export function DatePicker({ value, onChange, placeholder, className }: DatePickerProps) {
+  const t = useT();
+  const zh = useLocaleStore((s) => s.locale) === "zh-TW";
+  // date-fns month/weekday names follow the UI language; English keeps today's exact output.
+  const fmt = (d: Date, en: string, zhPattern: string) => (zh ? format(d, zhPattern, { locale: zhTW }) : format(d, en));
   const today = useToday();
   const [open, setOpen] = React.useState(false);
   // One state drives both the visible month and the grid's single tab stop: the
@@ -136,7 +142,7 @@ export function DatePicker({ value, onChange, placeholder = "Pick a date", class
           )}
         >
           <CalendarDays className="mr-2 h-4 w-4 shrink-0" />
-          {value ? format(value, "MMM d, yyyy") : placeholder}
+          {value ? fmt(value, "MMM d, yyyy", "yyyy年M月d日") : placeholder ?? t("Pick a date")}
         </Button>
       </Popover.Trigger>
       <Popover.Portal>
@@ -149,7 +155,7 @@ export function DatePicker({ value, onChange, placeholder = "Pick a date", class
           <div className="flex items-center justify-between mb-2 gap-1">
             <button
               type="button"
-              aria-label={`Previous month, ${format(subMonths(viewMonth, 1), "MMMM yyyy")}`}
+              aria-label={t("Previous month, {month}", { month: fmt(subMonths(viewMonth, 1), "MMMM yyyy", "yyyy年M月") })}
               className="h-7 w-7 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 shrink-0 inline-flex items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               onClick={() => setFocusedDate(subMonths(viewMonth, 1))}
             >
@@ -166,7 +172,7 @@ export function DatePicker({ value, onChange, placeholder = "Pick a date", class
                 }}
               >
                 <SelectTrigger
-                  aria-label="Month"
+                  aria-label={t("Month")}
                   className="h-7 w-auto border-none shadow-none px-2 py-0 text-sm font-medium"
                 >
                   <SelectValue />
@@ -174,7 +180,7 @@ export function DatePicker({ value, onChange, placeholder = "Pick a date", class
                 <SelectContent>
                   {Array.from({ length: 12 }, (_, i) => (
                     <SelectItem key={i} value={String(i)}>
-                      {format(new Date(2024, i), "MMMM")}
+                      {fmt(new Date(2024, i), "MMMM", "M月")}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -188,7 +194,7 @@ export function DatePicker({ value, onChange, placeholder = "Pick a date", class
                 }}
               >
                 <SelectTrigger
-                  aria-label="Year"
+                  aria-label={t("Year")}
                   className="h-7 w-auto border-none shadow-none px-2 py-0 text-sm font-medium"
                 >
                   <SelectValue />
@@ -203,7 +209,7 @@ export function DatePicker({ value, onChange, placeholder = "Pick a date", class
             </div>
             <button
               type="button"
-              aria-label={`Next month, ${format(addMonths(viewMonth, 1), "MMMM yyyy")}`}
+              aria-label={t("Next month, {month}", { month: fmt(addMonths(viewMonth, 1), "MMMM yyyy", "yyyy年M月") })}
               className="h-7 w-7 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 shrink-0 inline-flex items-center justify-center rounded-md hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
               onClick={() => setFocusedDate(addMonths(viewMonth, 1))}
             >
@@ -214,7 +220,7 @@ export function DatePicker({ value, onChange, placeholder = "Pick a date", class
           {/* Day grid — role="grid" with one roving tab stop and arrow-key navigation */}
           <div
             role="grid"
-            aria-label={format(viewMonth, "MMMM yyyy")}
+            aria-label={fmt(viewMonth, "MMMM yyyy", "yyyy年M月")}
             className="space-y-0.5"
             onKeyDown={handleGridKeyDown}
           >
@@ -223,10 +229,10 @@ export function DatePicker({ value, onChange, placeholder = "Pick a date", class
                 <div
                   key={d.long}
                   role="columnheader"
-                  aria-label={d.long}
+                  aria-label={t(d.long)}
                   className="h-8 w-10 sm:w-8 flex items-center justify-center text-xs text-muted-foreground font-medium"
                 >
-                  <span aria-hidden="true">{d.short}</span>
+                  <span aria-hidden="true">{t(d.short)}</span>
                 </div>
               ))}
             </div>
@@ -250,7 +256,7 @@ export function DatePicker({ value, onChange, placeholder = "Pick a date", class
                         type="button"
                         // Full date, not "7" — a screen reader reading 42 bare
                         // numerals gives no way to tell which month or weekday.
-                        aria-label={format(day, "EEEE, MMMM d, yyyy")}
+                        aria-label={fmt(day, "EEEE, MMMM d, yyyy", "yyyy年M月d日 EEEE")}
                         aria-current={isToday ? "date" : undefined}
                         tabIndex={isRoving ? 0 : -1}
                         onClick={() => handleSelect(day)}
@@ -284,7 +290,7 @@ export function DatePicker({ value, onChange, placeholder = "Pick a date", class
                   setOpen(false);
                 }}
               >
-                <X className="h-3 w-3" /> Clear
+                <X className="h-3 w-3" /> {t("Clear")}
               </button>
             </div>
           )}

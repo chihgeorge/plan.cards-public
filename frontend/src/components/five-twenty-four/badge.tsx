@@ -8,8 +8,10 @@ import { get524 } from "@/lib/api";
 import type { FiveTwentyFourData } from "@/types";
 import { formatDate } from "@/lib/utils";
 import { maskLastDigits } from "@/lib/card-number";
+import { useT } from "@/lib/i18n";
 
 export function FiveTwentyFourBadge({ profileId }: { profileId: number }) {
+  const t = useT();
   const { cards } = useAppStore();
   const [data, setData] = useState<FiveTwentyFourData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -64,9 +66,9 @@ export function FiveTwentyFourBadge({ profileId }: { profileId: number }) {
   // mid-interaction.
   if (loading && !data) {
     return (
-      <div className="flex items-center gap-2" role="status" aria-label="Loading Chase 5/24 status">
+      <div className="flex items-center gap-2" role="status" aria-label={t("Loading Chase 5/24 status")}>
         <div className="h-8 w-16 rounded-full bg-muted animate-pulse" />
-        <span className="text-sm text-muted-foreground">Chase 5/24 Status</span>
+        <span className="text-sm text-muted-foreground">{t("Chase 5/24 Status")}</span>
       </div>
     );
   }
@@ -76,9 +78,9 @@ export function FiveTwentyFourBadge({ profileId }: { profileId: number }) {
   if (failed && !data) {
     return (
       <div className="space-y-2 rounded-lg border border-dashed p-3">
-        <p className="text-sm text-danger">Couldn&apos;t load Chase 5/24 status.</p>
+        <p className="text-sm text-danger">{t("Couldn't load Chase 5/24 status.")}</p>
         <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => load(true)}>
-          Try again
+          {t("Try again")}
         </Button>
       </div>
     );
@@ -94,11 +96,11 @@ export function FiveTwentyFourBadge({ profileId }: { profileId: number }) {
         <Badge variant={variant} className="text-base px-3 py-1">
           {data.count}/24
         </Badge>
-        <span className="text-sm text-muted-foreground">Chase 5/24 Status</span>
+        <span className="text-sm text-muted-foreground">{t("Chase 5/24 Status")}</span>
       </div>
       {data.dropoff_dates.length > 0 && (
         <div className="text-xs text-muted-foreground space-y-1">
-          <p className="font-medium">Drop-off dates:</p>
+          <p className="font-medium">{t("Drop-off dates:")}</p>
           {data.dropoff_dates.map((d) => {
             // Two "Chase Freedom Unlimited" rows are otherwise indistinguishable,
             // which is exactly the situation 5/24 tracking puts people in.
@@ -106,7 +108,7 @@ export function FiveTwentyFourBadge({ profileId }: { profileId: number }) {
             return (
               <p key={d.card_id}>
                 {d.card_name}
-                {mask && <span className="opacity-60"> {mask}</span>}: drops off {formatDate(d.dropoff_date)}
+                {mask && <span className="opacity-60"> {mask}</span>}{t(": drops off {date}", { date: formatDate(d.dropoff_date) })}
               </p>
             );
           })}

@@ -4,6 +4,7 @@ import type { Profile } from "@/types";
 import { deleteProfile } from "@/lib/api";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { useT } from "@/lib/i18n";
 
 interface DeleteProfileDialogProps {
   profile: Profile;
@@ -20,12 +21,13 @@ export function DeleteProfileDialog({
   onClose,
   onDeleted,
 }: DeleteProfileDialogProps) {
+  const t = useT();
   const handleDelete = async () => {
     try {
       await deleteProfile(profile.id);
       onDeleted();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to delete profile");
+      toast.error(e instanceof Error ? e.message : t("Failed to delete profile"));
     }
   };
 
@@ -38,14 +40,16 @@ export function DeleteProfileDialog({
     <ConfirmDialog
       open={open}
       onOpenChange={(v) => !v && onClose()}
-      title="Delete Profile"
+      title={t("Delete Profile")}
       description={
         cardCount > 0
-          ? `This will permanently delete "${profile.name}" and all ${cardCount} card${cardCount !== 1 ? "s" : ""} with their events. Its bank accounts are deleted too, and any connected bank is disconnected.`
-          : `Delete the profile "${profile.name}"? Its bank accounts are deleted too, and any connected bank is disconnected.`
+          ? cardCount === 1
+            ? t("This will permanently delete \"{name}\" and all {n} card with their events. Its bank accounts are deleted too, and any connected bank is disconnected.", { name: profile.name, n: cardCount })
+            : t("This will permanently delete \"{name}\" and all {n} cards with their events. Its bank accounts are deleted too, and any connected bank is disconnected.", { name: profile.name, n: cardCount })
+          : t("Delete the profile \"{name}\"? Its bank accounts are deleted too, and any connected bank is disconnected.", { name: profile.name })
       }
-      confirmLabel="Delete"
-      pendingLabel="Deleting…"
+      confirmLabel={t("Delete")}
+      pendingLabel={t("Deleting…")}
       variant="destructive"
       onConfirm={handleDelete}
     />

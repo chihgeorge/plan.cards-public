@@ -12,6 +12,7 @@ import {
 import { cn, formatCurrency, parseDateStr } from "@/lib/utils";
 import { maskLastDigits } from "@/lib/card-number";
 import type { Card, Profile } from "@/types";
+import { useT } from "@/lib/i18n";
 
 interface CardFeeBreakdown {
   cardId: number;
@@ -110,6 +111,7 @@ export function PastFeesDialog({
   selectedProfileId: string;
   onCardClick?: (cardId: number) => void;
 }) {
+  const t = useT();
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
 
   const { years, grandTotal, scopeLabel, showProfileOnRow } = useMemo(() => {
@@ -121,10 +123,10 @@ export function PastFeesDialog({
     const ys = computeYearBreakdowns(filtered, profilesById);
     const grand = ys.reduce((s, y) => s + y.total, 0);
 
-    let label = "All profiles";
+    let label = t("All profiles");
     if (selectedProfileId !== "all") {
       const p = profilesById.get(parseInt(selectedProfileId));
-      label = p?.name ?? "Selected profile";
+      label = p?.name ?? t("Selected profile");
     }
     const profileIds = new Set(filtered.map((c) => c.profile_id));
     return {
@@ -133,7 +135,7 @@ export function PastFeesDialog({
       scopeLabel: label,
       showProfileOnRow: selectedProfileId === "all" && profileIds.size > 1,
     };
-  }, [cards, profiles, selectedProfileId]);
+  }, [cards, profiles, selectedProfileId, t]);
 
   // Opening a card closes this dialog first: the card sheet is its own overlay,
   // and two bg-black/80 scrims compose to ~96% black behind a panel that then
@@ -160,13 +162,13 @@ export function PastFeesDialog({
         <DialogHeader className="p-6 pb-4 border-b space-y-1.5">
           <DialogTitle className="flex items-center gap-2">
             <DollarSign className="h-5 w-5 text-orange-500" />
-            Past Annual Fees
+            {t("Past Annual Fees")}
           </DialogTitle>
           <DialogDescription asChild>
             <div className="flex items-center justify-between text-sm">
               <span className="truncate pr-4">{scopeLabel}</span>
               <span className="text-foreground font-semibold tabular-nums shrink-0">
-                Lifetime {formatCurrency(grandTotal)}
+                {t("Lifetime {amount}", { amount: formatCurrency(grandTotal) })}
               </span>
             </div>
           </DialogDescription>
@@ -175,7 +177,9 @@ export function PastFeesDialog({
         <div className="overflow-y-auto flex-1 p-3">
           {years.length === 0 ? (
             <div className="text-center text-sm text-muted-foreground py-16">
-              No annual fees recorded{selectedProfileId !== "all" ? " for this profile" : ""} yet.
+              {selectedProfileId !== "all"
+                ? t("No annual fees recorded for this profile yet.")
+                : t("No annual fees recorded yet.")}
             </div>
           ) : (
             <div className="space-y-1.5">
@@ -210,6 +214,7 @@ function YearRow({
   showProfile: boolean;
   onCardClick?: (cardId: number) => void;
 }) {
+  const t = useT();
   const hasPersonal = year.personal !== 0;
   const hasBusiness = year.business !== 0;
   // Every year starts collapsed, so this button is the only way into the
@@ -238,13 +243,13 @@ function YearRow({
             {hasPersonal && (
               <span className="inline-flex items-center gap-1">
                 <span className="h-1.5 w-1.5 rounded-full bg-green-500" />
-                Personal <span className="tabular-nums">{formatCurrency(year.personal)}</span>
+                {t("Personal")} <span className="tabular-nums">{formatCurrency(year.personal)}</span>
               </span>
             )}
             {hasBusiness && (
               <span className="inline-flex items-center gap-1">
                 <span className="h-1.5 w-1.5 rounded-full bg-blue-500" />
-                Business <span className="tabular-nums">{formatCurrency(year.business)}</span>
+                {t("Business")} <span className="tabular-nums">{formatCurrency(year.business)}</span>
               </span>
             )}
           </span>
@@ -288,7 +293,7 @@ function YearRow({
                           : "bg-green-500/10 text-green-600 dark:text-green-400",
                       )}
                     >
-                      {c.cardType === "business" ? "Business" : "Personal"}
+                      {c.cardType === "business" ? t("Business") : t("Personal")}
                     </span>
                     {showProfile && c.profileName && (
                       <>
@@ -300,7 +305,7 @@ function YearRow({
                       <>
                         <span className="text-muted-foreground/50">·</span>
                         <span className="text-orange-600 dark:text-orange-400">
-                          refund {formatCurrency(-c.refunded)}
+                          {t("refund {amount}", { amount: formatCurrency(-c.refunded) })}
                         </span>
                       </>
                     )}

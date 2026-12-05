@@ -35,6 +35,7 @@ import {
 } from "@/lib/api";
 import { toast } from "sonner";
 import { BankConnections } from "@/components/bank-sync/bank-connections";
+import { msg, tNow, useT } from "@/lib/i18n";
 
 interface AdminPanelProps {
   onClose: () => void;
@@ -43,6 +44,7 @@ interface AdminPanelProps {
 type AdminTab = "users" | "settings" | "oauth" | "banks";
 
 export function AdminPanel({ onClose }: AdminPanelProps) {
+  const t = useT();
   const panelRef = useFocusTrap<HTMLDivElement>();
   const backdropPointerDown = useRef(false);
   const [tab, setTab] = useState<AdminTab>("settings");
@@ -66,7 +68,7 @@ export function AdminPanel({ onClose }: AdminPanelProps) {
       setOAuthProviders(providers);
       setOAuthPresets(presets);
     } catch {
-      toast.error("Failed to load admin data");
+      toast.error(tNow("Failed to load admin data"));
     } finally {
       setLoading(false);
     }
@@ -126,14 +128,14 @@ export function AdminPanel({ onClose }: AdminPanelProps) {
     const mode = config?.auth_mode;
     const list: { id: AdminTab; label: string; Icon: typeof Users }[] = [];
     if (mode === "multi_user" || mode === "multi_user_oauth") {
-      list.push({ id: "users", label: "Users", Icon: Users });
+      list.push({ id: "users", label: msg("Users"), Icon: Users });
     }
-    list.push({ id: "settings", label: "Settings", Icon: Settings });
+    list.push({ id: "settings", label: msg("Settings"), Icon: Settings });
     if (mode === "multi_user_oauth") {
       list.push({ id: "oauth", label: "OAuth", Icon: Key });
     }
     if (plaidEnabled) {
-      list.push({ id: "banks", label: "Banks", Icon: Landmark });
+      list.push({ id: "banks", label: msg("Banks"), Icon: Landmark });
     }
     return list;
   }, [config?.auth_mode, plaidEnabled]);
@@ -151,7 +153,7 @@ export function AdminPanel({ onClose }: AdminPanelProps) {
       setTab(visibleTabs[0].id);
       return;
     }
-    setTab((current) => (visibleTabs.some((t) => t.id === current) ? current : visibleTabs[0].id));
+    setTab((current) => (visibleTabs.some((v) => v.id === current) ? current : visibleTabs[0].id));
   }, [config, visibleTabs]);
 
   // The tab bar only exists once config has landed, so the panel below it only
@@ -187,18 +189,18 @@ export function AdminPanel({ onClose }: AdminPanelProps) {
         backdropPointerDown.current = false;
       }}
     >
-      <div ref={panelRef} role="dialog" aria-modal="true" aria-label="Admin Panel" className="fixed inset-y-0 right-0 w-full max-w-lg bg-card border-l shadow-xl flex flex-col" onClick={(e) => e.stopPropagation()}>
+      <div ref={panelRef} role="dialog" aria-modal="true" aria-label={t("Admin Panel")} className="fixed inset-y-0 right-0 w-full max-w-lg bg-card border-l shadow-xl flex flex-col" onClick={(e) => e.stopPropagation()}>
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b">
           <h2 className="text-lg font-semibold flex items-center gap-2">
             <Shield className="h-5 w-5" />
-            Admin Panel
+            {t("Admin Panel")}
           </h2>
           <Button
             variant="ghost"
             size="icon"
             onClick={onClose}
-            aria-label="Close admin panel"
+            aria-label={t("Close admin panel")}
             className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0"
           >
             <X className="h-4 w-4" />
@@ -208,7 +210,7 @@ export function AdminPanel({ onClose }: AdminPanelProps) {
         {/* Tabs — held back until config lands, so the bar doesn't render with
             Settings selected and then have Users appear to its left. */}
         {tabsVisible && (
-        <div role="tablist" aria-label="Admin sections" className="flex border-b px-6">
+        <div role="tablist" aria-label={t("Admin sections")} className="flex border-b px-6">
           {visibleTabs.map(({ id, label, Icon }, index) => (
             <button
               key={id}
@@ -229,7 +231,7 @@ export function AdminPanel({ onClose }: AdminPanelProps) {
               }`}
             >
               <Icon className="h-4 w-4 inline mr-1.5" />
-              {label}
+              {t(label)}
             </button>
           ))}
         </div>
@@ -251,8 +253,8 @@ export function AdminPanel({ onClose }: AdminPanelProps) {
             // `config!` turned any failed admin fetch into a TypeError that the
             // ErrorBoundary answered by replacing the entire app.
             <div className="flex flex-col items-center gap-3 py-8 text-center">
-              <p className="text-sm text-muted-foreground">Couldn&apos;t load admin data.</p>
-              <Button size="sm" variant="outline" onClick={retry}>Retry</Button>
+              <p className="text-sm text-muted-foreground">{t("Couldn't load admin data.")}</p>
+              <Button size="sm" variant="outline" onClick={retry}>{t("Retry")}</Button>
             </div>
           ) : tab === "users" ? (
             <UsersTab users={users} currentUserId={currentUser?.id ?? null} authMode={config.auth_mode} onRefresh={loadData} />
@@ -272,11 +274,12 @@ export function AdminPanel({ onClose }: AdminPanelProps) {
 /** Status chips render Title Case everywhere — "admin"/"inactive" lowercase in
  *  one panel while the rest of the app writes "Active"/"Closed" read as two
  *  different vocabularies for the same idea. */
-const ROLE_LABELS: Record<string, string> = { admin: "Admin", user: "User" };
+const ROLE_LABELS: Record<string, string> = { admin: msg("Admin"), user: msg("User") };
 
 type UserAction = "deactivate" | "demote" | "promote";
 
 function UsersTab({ users, currentUserId, authMode, onRefresh }: { users: AdminUser[]; currentUserId: number | null; authMode?: string; onRefresh: () => void }) {
+  const t = useT();
   const formId = useId();
   const [showCreate, setShowCreate] = useState(false);
   const [newUsername, setNewUsername] = useState("");
@@ -298,17 +301,17 @@ function UsersTab({ users, currentUserId, authMode, onRefresh }: { users: AdminU
     e?.preventDefault();
     if (creating) return;
     if (!newUsername.trim() || newPassword.length < 8) {
-      toast.error("A username and a password of at least 8 characters are required");
+      toast.error(t("A username and a password of at least 8 characters are required"));
       return;
     }
     setCreating(true);
     try {
       await createAdminUser({ username: newUsername.trim(), password: newPassword, role: newRole });
-      toast.success("User created");
+      toast.success(t("User created"));
       resetCreateForm();
       onRefresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to create user");
+      toast.error(e instanceof Error ? e.message : t("Failed to create user"));
     } finally {
       setCreating(false);
     }
@@ -321,10 +324,10 @@ function UsersTab({ users, currentUserId, authMode, onRefresh }: { users: AdminU
     }
     try {
       await updateAdminUser(user.id, { is_active: true });
-      toast.success(`${user.username} activated`);
+      toast.success(t("{name} activated", { name: user.username }));
       onRefresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to update user");
+      toast.error(e instanceof Error ? e.message : t("Failed to update user"));
     }
   };
 
@@ -341,39 +344,39 @@ function UsersTab({ users, currentUserId, authMode, onRefresh }: { users: AdminU
     try {
       if (action === "deactivate") {
         await deactivateAdminUser(user.id);
-        toast.success(`${user.username} deactivated`);
+        toast.success(t("{name} deactivated", { name: user.username }));
       } else if (action === "promote") {
         await updateAdminUser(user.id, { role: "admin" });
-        toast.success(`${user.username} is now admin`);
+        toast.success(t("{name} is now admin", { name: user.username }));
       } else {
         await updateAdminUser(user.id, { role: "user" });
-        toast.success(`${user.username} is now user`);
+        toast.success(t("{name} is now user", { name: user.username }));
       }
       onRefresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to update user");
+      toast.error(e instanceof Error ? e.message : t("Failed to update user"));
     }
     setConfirmTarget(null);
   };
 
   const confirmCopy: Record<UserAction, { title: string; describe: (name: string) => string; label: string; pending: string }> = {
     deactivate: {
-      title: "Deactivate User",
-      describe: (name) => `Deactivate ${name}? They will lose access.`,
-      label: "Deactivate",
-      pending: "Deactivating…",
+      title: t("Deactivate User"),
+      describe: (name) => t("Deactivate {name}? They will lose access.", { name }),
+      label: t("Deactivate"),
+      pending: t("Deactivating…"),
     },
     demote: {
-      title: "Demote Admin",
-      describe: (name) => `Demote ${name} from admin to user?`,
-      label: "Demote",
-      pending: "Demoting…",
+      title: t("Demote Admin"),
+      describe: (name) => t("Demote {name} from admin to user?", { name }),
+      label: t("Demote"),
+      pending: t("Demoting…"),
     },
     promote: {
-      title: "Promote to Admin",
-      describe: (name) => `Promote ${name} to admin? They will be able to manage every user, the auth mode and OAuth settings.`,
-      label: "Promote",
-      pending: "Promoting…",
+      title: t("Promote to Admin"),
+      describe: (name) => t("Promote {name} to admin? They will be able to manage every user, the auth mode and OAuth settings.", { name }),
+      label: t("Promote"),
+      pending: t("Promoting…"),
     },
   };
   const copy = confirmCopy[confirmTarget?.action ?? "deactivate"];
@@ -381,7 +384,7 @@ function UsersTab({ users, currentUserId, authMode, onRefresh }: { users: AdminU
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h3 className="font-medium">{users.length} user{users.length !== 1 ? "s" : ""}</h3>
+        <h3 className="font-medium">{users.length === 1 ? t("{n} user", { n: users.length }) : t("{n} users", { n: users.length })}</h3>
         {authMode !== "multi_user_oauth" && (
           <Button
             size="sm"
@@ -389,7 +392,7 @@ function UsersTab({ users, currentUserId, authMode, onRefresh }: { users: AdminU
             onClick={() => (showCreate ? resetCreateForm() : setShowCreate(true))}
           >
             <Plus className="h-4 w-4 mr-1" />
-            Add User
+            {t("Add User")}
           </Button>
         )}
       </div>
@@ -397,7 +400,7 @@ function UsersTab({ users, currentUserId, authMode, onRefresh }: { users: AdminU
       {showCreate && (
         <form className="border rounded-lg p-4 space-y-3 bg-muted/30" onSubmit={handleCreate}>
           <div className="space-y-1.5">
-            <Label htmlFor={`${formId}-username`}>Username</Label>
+            <Label htmlFor={`${formId}-username`}>{t("Username")}</Label>
             <Input
               id={`${formId}-username`}
               value={newUsername}
@@ -407,7 +410,7 @@ function UsersTab({ users, currentUserId, authMode, onRefresh }: { users: AdminU
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor={`${formId}-password`}>Password</Label>
+            <Label htmlFor={`${formId}-password`}>{t("Password")}</Label>
             <Input
               id={`${formId}-password`}
               type="password"
@@ -417,21 +420,21 @@ function UsersTab({ users, currentUserId, authMode, onRefresh }: { users: AdminU
               enterKeyHint="done"
             />
             {newPassword.length > 0 && newPassword.length < 8 && (
-              <p className="text-xs text-muted-foreground">Password must be at least 8 characters</p>
+              <p className="text-xs text-muted-foreground">{t("Password must be at least 8 characters")}</p>
             )}
           </div>
           <div className="space-y-1.5">
             {/* Was a raw <select>: no chevron, a different focus ring from every
                 other control in the panel, and — with no `color-scheme` anywhere
                 in the CSS — a white native option list over a dark panel. */}
-            <Label htmlFor={`${formId}-role`}>Role</Label>
+            <Label htmlFor={`${formId}-role`}>{t("Role")}</Label>
             <Select value={newRole} onValueChange={setNewRole}>
               <SelectTrigger id={`${formId}-role`}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="user">User</SelectItem>
-                <SelectItem value="admin">Admin</SelectItem>
+                <SelectItem value="user">{t("User")}</SelectItem>
+                <SelectItem value="admin">{t("Admin")}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -441,9 +444,9 @@ function UsersTab({ users, currentUserId, authMode, onRefresh }: { users: AdminU
               size="sm"
               disabled={creating || !newUsername.trim() || newPassword.length < 8}
             >
-              {creating ? "Creating…" : "Create"}
+              {creating ? t("Creating…") : t("Create")}
             </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={resetCreateForm} disabled={creating}>Cancel</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={resetCreateForm} disabled={creating}>{t("Cancel")}</Button>
           </div>
         </form>
       )}
@@ -460,11 +463,11 @@ function UsersTab({ users, currentUserId, authMode, onRefresh }: { users: AdminU
                 <span className={`text-xs px-1.5 py-0.5 rounded shrink-0 ${
                   user.role === "admin" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
                 }`}>
-                  {ROLE_LABELS[user.role] ?? user.role}
+                  {ROLE_LABELS[user.role] ? t(ROLE_LABELS[user.role]) : user.role}
                 </span>
                 {!user.is_active && (
                   <span className="text-xs px-1.5 py-0.5 rounded shrink-0 bg-destructive/10 text-danger">
-                    Inactive
+                    {t("Inactive")}
                   </span>
                 )}
               </div>
@@ -474,7 +477,7 @@ function UsersTab({ users, currentUserId, authMode, onRefresh }: { users: AdminU
             </div>
             <div className="flex items-center gap-2 sm:gap-1 shrink-0">
               {user.id === currentUserId ? (
-                <span className="text-xs text-muted-foreground px-2">You</span>
+                <span className="text-xs text-muted-foreground px-2">{t("You")}</span>
               ) : (
                 <>
                   {/* Promote and demote were the same Shield glyph, separated
@@ -485,8 +488,8 @@ function UsersTab({ users, currentUserId, authMode, onRefresh }: { users: AdminU
                     size="icon"
                     className="min-h-[44px] min-w-[44px] sm:h-8 sm:w-8 sm:min-h-0 sm:min-w-0"
                     onClick={() => handleToggleRole(user)}
-                    aria-label={user.role === "admin" ? `Demote ${user.username} to user` : `Promote ${user.username} to admin`}
-                    title={user.role === "admin" ? "Demote to user" : "Promote to admin"}
+                    aria-label={user.role === "admin" ? t("Demote {name} to user", { name: user.username }) : t("Promote {name} to admin", { name: user.username })}
+                    title={user.role === "admin" ? t("Demote to user") : t("Promote to admin")}
                   >
                     {user.role === "admin" ? <ShieldMinus className="h-3.5 w-3.5" /> : <ShieldPlus className="h-3.5 w-3.5" />}
                   </Button>
@@ -495,8 +498,8 @@ function UsersTab({ users, currentUserId, authMode, onRefresh }: { users: AdminU
                     size="icon"
                     className="min-h-[44px] min-w-[44px] sm:h-8 sm:w-8 sm:min-h-0 sm:min-w-0"
                     onClick={() => handleToggleActive(user)}
-                    aria-label={user.is_active ? `Deactivate ${user.username}` : `Activate ${user.username}`}
-                    title={user.is_active ? "Deactivate" : "Activate"}
+                    aria-label={user.is_active ? t("Deactivate {name}", { name: user.username }) : t("Activate {name}", { name: user.username })}
+                    title={user.is_active ? t("Deactivate") : t("Activate")}
                   >
                     {user.is_active ? <UserX className="h-3.5 w-3.5" /> : <UserCheck className="h-3.5 w-3.5" />}
                   </Button>
@@ -522,6 +525,7 @@ function UsersTab({ users, currentUserId, authMode, onRefresh }: { users: AdminU
 }
 
 function RedirectUriDisplay({ provider }: { provider: string }) {
+  const t = useT();
   const [copied, setCopied] = useState(false);
   const redirectUri = typeof window !== "undefined"
     ? `${window.location.origin}/auth/callback?provider=${provider}`
@@ -537,11 +541,11 @@ function RedirectUriDisplay({ provider }: { provider: string }) {
     // execCommand and reports which path it took.
     const result = await copyToClipboard(redirectUri);
     if (result === "failed") {
-      toast.error("Couldn't copy the redirect URI. Select it and copy manually.");
+      toast.error(t("Couldn't copy the redirect URI. Select it and copy manually."));
       return;
     }
     if (result === "fallback") {
-      toast.success("Redirect URI copied — via the legacy path; the Clipboard API is blocked here");
+      toast.success(t("Redirect URI copied — via the legacy path; the Clipboard API is blocked here"));
     }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -549,9 +553,9 @@ function RedirectUriDisplay({ provider }: { provider: string }) {
 
   return (
     <div className="space-y-1.5">
-      <Label>Redirect URI</Label>
+      <Label>{t("Redirect URI")}</Label>
       <p className="text-xs text-muted-foreground">
-        Add this URI to your OAuth provider&apos;s allowed redirect URIs. It must match exactly.
+        {t("Add this URI to your OAuth provider's allowed redirect URIs. It must match exactly.")}
       </p>
       <div className="flex items-center gap-2">
         <code className="flex-1 min-w-0 text-xs bg-muted rounded-md px-3 py-2 break-all select-all">
@@ -563,8 +567,8 @@ function RedirectUriDisplay({ provider }: { provider: string }) {
           size="icon"
           className="min-h-[44px] min-w-[44px] sm:h-8 sm:w-8 sm:min-h-0 sm:min-w-0 shrink-0"
           onClick={handleCopy}
-          aria-label={copied ? "Redirect URI copied" : "Copy redirect URI"}
-          title="Copy redirect URI"
+          aria-label={copied ? t("Redirect URI copied") : t("Copy redirect URI")}
+          title={t("Copy redirect URI")}
         >
           {copied ? <Check className="h-3.5 w-3.5 text-green-600 dark:text-green-400" /> : <Copy className="h-3.5 w-3.5" />}
         </Button>
@@ -584,6 +588,7 @@ function OAuthTab({
   authMode?: string;
   onRefresh: () => void;
 }) {
+  const t = useT();
   const formId = useId();
   const [showAdd, setShowAdd] = useState(false);
   const [selectedPreset, setSelectedPreset] = useState("");
@@ -614,7 +619,7 @@ function OAuthTab({
     e?.preventDefault();
     if (adding) return;
     if (!selectedPreset || !clientId.trim() || !clientSecret) {
-      toast.error("Pick a provider and fill in both the client ID and secret");
+      toast.error(t("Pick a provider and fill in both the client ID and secret"));
       return;
     }
     setAdding(true);
@@ -625,11 +630,11 @@ function OAuthTab({
         client_secret: clientSecret,
         enabled: true,
       });
-      toast.success("OAuth provider added");
+      toast.success(t("OAuth provider added"));
       resetAddForm();
       onRefresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to add provider");
+      toast.error(e instanceof Error ? e.message : t("Failed to add provider"));
     } finally {
       setAdding(false);
     }
@@ -639,10 +644,10 @@ function OAuthTab({
     if (!deleteTarget) return;
     try {
       await deleteOAuthProvider(deleteTarget);
-      toast.success("Provider removed");
+      toast.success(t("Provider removed"));
       onRefresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to remove provider");
+      toast.error(e instanceof Error ? e.message : t("Failed to remove provider"));
     }
     setDeleteTarget(null);
   };
@@ -650,7 +655,7 @@ function OAuthTab({
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h3 className="font-medium">OAuth Providers</h3>
+        <h3 className="font-medium">{t("OAuth Providers")}</h3>
         {availablePresets.length > 0 && (
           <Button
             size="sm"
@@ -662,7 +667,7 @@ function OAuthTab({
             }}
           >
             <Plus className="h-4 w-4 mr-1" />
-            Add Provider
+            {t("Add Provider")}
           </Button>
         )}
       </div>
@@ -670,10 +675,10 @@ function OAuthTab({
       {showAdd && (
         <form className="border rounded-lg p-4 space-y-3 bg-muted/30" onSubmit={handleAdd}>
           <div className="space-y-1.5">
-            <Label htmlFor={`${formId}-provider`}>Provider</Label>
+            <Label htmlFor={`${formId}-provider`}>{t("Provider")}</Label>
             <Select value={selectedPreset} onValueChange={setSelectedPreset}>
               <SelectTrigger id={`${formId}-provider`}>
-                <SelectValue placeholder="Select provider" />
+                <SelectValue placeholder={t("Select provider")} />
               </SelectTrigger>
               <SelectContent>
                 {availablePresets.map((p) => (
@@ -693,7 +698,7 @@ function OAuthTab({
               id={`${formId}-client-id`}
               value={clientId}
               onChange={(e) => setClientId(e.target.value)}
-              placeholder="OAuth client ID"
+              placeholder={t("OAuth client ID")}
               autoComplete="off"
               enterKeyHint="next"
             />
@@ -705,7 +710,7 @@ function OAuthTab({
               type="password"
               value={clientSecret}
               onChange={(e) => setClientSecret(e.target.value)}
-              placeholder="OAuth client secret"
+              placeholder={t("OAuth client secret")}
               autoComplete="off"
               enterKeyHint="done"
             />
@@ -717,15 +722,15 @@ function OAuthTab({
               size="sm"
               disabled={adding || !selectedPreset || !clientId.trim() || !clientSecret}
             >
-              {adding ? "Adding…" : "Add"}
+              {adding ? t("Adding…") : t("Add")}
             </Button>
-            <Button type="button" size="sm" variant="ghost" onClick={resetAddForm} disabled={adding}>Cancel</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={resetAddForm} disabled={adding}>{t("Cancel")}</Button>
           </div>
         </form>
       )}
 
       {providers.length === 0 ? (
-        <p className="text-sm text-muted-foreground text-center py-4">No OAuth providers configured</p>
+        <p className="text-sm text-muted-foreground text-center py-4">{t("No OAuth providers configured")}</p>
       ) : (
         <div className="space-y-2">
           {providers.map((provider) => (
@@ -737,14 +742,14 @@ function OAuthTab({
                   <span className={`text-xs px-1.5 py-0.5 rounded shrink-0 ${
                     provider.enabled ? "bg-green-500/10 text-green-600 dark:text-green-400" : "bg-muted text-muted-foreground"
                   }`}>
-                    {provider.enabled ? "Enabled" : "Disabled"}
+                    {provider.enabled ? t("Enabled") : t("Disabled")}
                   </span>
                 </div>
                 {/* One truncation rule for the client ID, with the full value in
                     the title — this row used to cut at 16 chars and the upgrade
                     wizard at 12, neither recoverable. */}
                 <p className="text-xs text-muted-foreground mt-0.5 truncate" title={provider.client_id}>
-                  Client ID: {provider.client_id}
+                  {t("Client ID: {id}", { id: provider.client_id })}
                 </p>
               </div>
               {/* The button stays put and goes disabled rather than vanishing:
@@ -759,7 +764,7 @@ function OAuthTab({
                   the description. */}
               <span
                 className="flex shrink-0"
-                title={isLastProvider ? "Cannot remove the only sign-in provider" : "Remove provider"}
+                title={isLastProvider ? t("Cannot remove the only sign-in provider") : t("Remove provider")}
               >
                 <Button
                   variant="ghost"
@@ -767,8 +772,8 @@ function OAuthTab({
                   className="min-h-[44px] min-w-[44px] sm:h-8 sm:w-8 sm:min-h-0 sm:min-w-0 shrink-0 text-danger hover:text-danger"
                   onClick={() => setDeleteTarget(provider.provider_name)}
                   disabled={isLastProvider}
-                  aria-label={`Remove ${provider.display_name || provider.provider_name}`}
-                  title={isLastProvider ? "Cannot remove the only sign-in provider" : "Remove provider"}
+                  aria-label={t("Remove {provider}", { provider: provider.display_name || provider.provider_name })}
+                  title={isLastProvider ? t("Cannot remove the only sign-in provider") : t("Remove provider")}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </Button>
@@ -781,10 +786,10 @@ function OAuthTab({
       <ConfirmDialog
         open={!!deleteTarget}
         onOpenChange={(open) => { if (!open) setDeleteTarget(null); }}
-        title="Remove OAuth Provider"
-        description={`Remove the ${deleteTarget ? providerLabel(deleteTarget) : ""} provider? Users who rely on it will lose access.`}
-        confirmLabel="Remove"
-        pendingLabel="Removing…"
+        title={t("Remove OAuth Provider")}
+        description={t("Remove the {provider} provider? Users who rely on it will lose access.", { provider: deleteTarget ? providerLabel(deleteTarget) : "" })}
+        confirmLabel={t("Remove")}
+        pendingLabel={t("Removing…")}
         variant="destructive"
         onConfirm={handleDelete}
       />
@@ -803,6 +808,7 @@ function SettingsTab({
   oauthPresets: OAuthPreset[];
   onRefresh: () => void;
 }) {
+  const t = useT();
   const fetchAuthMode = useAppStore((s) => s.fetchAuthMode);
   const plaidNeedsSignIn = useAppStore((s) => s.plaidNeedsSignIn);
   const fieldId = useId();
@@ -817,10 +823,10 @@ function SettingsTab({
       const emails = invited.split(/[\s,]+/).filter(Boolean);
       const saved = await updateAdminConfig({ invited_emails: emails });
       setInvited((saved.invited_emails ?? []).join("\n"));
-      toast.success("Invite list saved");
+      toast.success(t("Invite list saved"));
       onRefresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Check the addresses and try again");
+      toast.error(e instanceof Error ? e.message : t("Check the addresses and try again"));
     } finally {
       setSavingInvited(false);
     }
@@ -831,10 +837,10 @@ function SettingsTab({
     setTogglingRegistration(true);
     try {
       await updateAdminConfig({ registration_enabled: !config.registration_enabled });
-      toast.success(`Registration ${config.registration_enabled ? "disabled" : "enabled"}`);
+      toast.success(config.registration_enabled ? t("Registration disabled") : t("Registration enabled"));
       onRefresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to update");
+      toast.error(e instanceof Error ? e.message : t("Failed to update"));
     } finally {
       setTogglingRegistration(false);
     }
@@ -853,9 +859,9 @@ function SettingsTab({
     setBackingUp(true);
     try {
       await downloadDatabaseBackup();
-      toast.success("Backup downloaded");
+      toast.success(t("Backup downloaded"));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Backup failed");
+      toast.error(e instanceof Error ? e.message : t("Backup failed"));
     } finally {
       setBackingUp(false);
     }
@@ -874,10 +880,10 @@ function SettingsTab({
   const availableUpgrades = modes.slice(currentIndex + 1);
 
   const modeLabels: Record<string, string> = {
-    open: "No Password",
-    single_password: "Simple Password",
-    multi_user: "Multi-User",
-    multi_user_oauth: "OAuth (SSO)",
+    open: t("No Password"),
+    single_password: t("Simple Password"),
+    multi_user: t("Multi-User"),
+    multi_user_oauth: t("OAuth (SSO)"),
   };
 
   // Load OAuth presets/providers when selecting OAuth target
@@ -907,7 +913,7 @@ function SettingsTab({
         client_secret: clientSecret,
         enabled: true,
       });
-      toast.success("OAuth provider added");
+      toast.success(t("OAuth provider added"));
       setClientId("");
       setClientSecret("");
       // Reload providers
@@ -918,7 +924,7 @@ function SettingsTab({
       setSelectedPreset(available.length > 0 ? available[0].name : "");
       onRefresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to add provider");
+      toast.error(e instanceof Error ? e.message : t("Failed to add provider"));
     } finally {
       setOauthLoading(false);
     }
@@ -935,11 +941,11 @@ function SettingsTab({
         { credentials: "include", headers: token ? { Authorization: `Bearer ${token}` } : {} }
       );
       const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || "Failed to start OAuth");
+      if (!res.ok) throw new Error(data.detail || t("Failed to start OAuth"));
       window.location.href = data.authorization_url;
     } catch (e) {
       localStorage.removeItem("oauth_flow_type");
-      toast.error(e instanceof Error ? e.message : "Failed to start OAuth flow");
+      toast.error(e instanceof Error ? e.message : t("Failed to start OAuth flow"));
     }
   };
 
@@ -955,7 +961,7 @@ function SettingsTab({
       }
       // multi_user_oauth: no password needed
       const result = await upgradeAuthMode(data);
-      toast.success(`Upgraded to ${modeLabels[upgradeTarget]}`);
+      toast.success(t("Upgraded to {mode}", { mode: modeLabels[upgradeTarget] }));
       if (result.warning) {
         toast.warning(result.warning);
       }
@@ -971,7 +977,7 @@ function SettingsTab({
       await fetchAuthMode();
       onRefresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Upgrade failed");
+      toast.error(e instanceof Error ? e.message : t("Upgrade failed"));
     }
   };
 
@@ -999,29 +1005,26 @@ function SettingsTab({
     <div className="space-y-6">
       {/* Current auth mode */}
       <div className="space-y-2">
-        <h3 className="font-medium">Authentication Mode</h3>
+        <h3 className="font-medium">{t("Authentication Mode")}</h3>
         <p className="text-sm text-muted-foreground">
-          Current: <span className="font-medium text-foreground">{modeLabels[config.auth_mode] || config.auth_mode}</span>
+          {t("Current:")} <span className="font-medium text-foreground">{modeLabels[config.auth_mode] || config.auth_mode}</span>
         </p>
         {plaidNeedsSignIn && (
           <p className="text-xs text-muted-foreground">
-            Bank sync is off in open mode. Switch to a password or OAuth mode to connect banks.
+            {t("Bank sync is off in open mode. Switch to a password or OAuth mode to connect banks.")}
           </p>
         )}
         {config.auth_mode === "open" && (
           <div className="space-y-1.5 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3">
-            <Label htmlFor="admin-token" className="text-xs font-medium">Admin token required</Label>
+            <Label htmlFor="admin-token" className="text-xs font-medium">{t("Admin token required")}</Label>
             <p className="text-xs text-muted-foreground">
-              In open mode anyone who can reach this instance is treated as an
-              admin, so changing the auth mode or configuring OAuth needs a token
-              that proves you have access to the server. Find it in the backend
-              container logs on startup:{" "}
+              {t("In open mode anyone who can reach this instance is treated as an admin, so changing the auth mode or configuring OAuth needs a token that proves you have access to the server. Find it in the backend container logs on startup:")}{" "}
               <code className="text-[11px]">docker compose logs backend | grep X-Admin-Token</code>
             </p>
             <Input
               id="admin-token"
               value={adminToken}
-              placeholder="Paste the token from your container logs"
+              placeholder={t("Paste the token from your container logs")}
               onChange={(e) => { setAdminTokenInput(e.target.value); setAdminToken(e.target.value.trim()); }}
               className="h-8 font-mono text-xs"
             />
@@ -1029,17 +1032,17 @@ function SettingsTab({
         )}
         {availableUpgrades.length > 0 && !showUpgrade && (
           <Button size="sm" variant="outline" onClick={() => { setShowUpgrade(true); handleTargetChange(availableUpgrades[0]); }}>
-            Upgrade Auth Mode
+            {t("Upgrade Auth Mode")}
           </Button>
         )}
         {showUpgrade && (
           <div className="border rounded-lg p-4 space-y-4 bg-muted/30">
             <div className="flex items-start gap-2 text-xs text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/30 rounded-md p-2.5">
               <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
-              <span>Auth mode upgrades are permanent and cannot be reversed.</span>
+              <span>{t("Auth mode upgrades are permanent and cannot be reversed.")}</span>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor={`${fieldId}-target`}>Upgrade to</Label>
+              <Label htmlFor={`${fieldId}-target`}>{t("Upgrade to")}</Label>
               <Select value={upgradeTarget} onValueChange={handleTargetChange}>
                 <SelectTrigger id={`${fieldId}-target`}>
                   <SelectValue />
@@ -1061,7 +1064,7 @@ function SettingsTab({
               <>
                 <div className="space-y-1.5">
                   <Label htmlFor={`${fieldId}-pw`}>
-                    {upgradeTarget === "single_password" ? "Shared Password" : "Admin Password"}
+                    {upgradeTarget === "single_password" ? t("Shared Password") : t("Admin Password")}
                   </Label>
                   <div className="flex items-center gap-2">
                     <Input
@@ -1078,18 +1081,18 @@ function SettingsTab({
                       size="icon"
                       className="min-h-[44px] min-w-[44px] sm:h-9 sm:w-9 sm:min-h-0 sm:min-w-0 shrink-0"
                       onClick={() => setShowUpgradePassword((v) => !v)}
-                      aria-label={showUpgradePassword ? "Hide password" : "Show password"}
+                      aria-label={showUpgradePassword ? t("Hide password") : t("Show password")}
                       aria-pressed={showUpgradePassword}
                     >
                       {showUpgradePassword ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
                     </Button>
                   </div>
                   {upgradePassword.length > 0 && upgradePassword.length < 8 && (
-                    <p className="text-xs text-muted-foreground">Password must be at least 8 characters</p>
+                    <p className="text-xs text-muted-foreground">{t("Password must be at least 8 characters")}</p>
                   )}
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor={`${fieldId}-pw-confirm`}>Confirm Password</Label>
+                  <Label htmlFor={`${fieldId}-pw-confirm`}>{t("Confirm Password")}</Label>
                   <Input
                     id={`${fieldId}-pw-confirm`}
                     type={showUpgradePassword ? "text" : "password"}
@@ -1099,7 +1102,7 @@ function SettingsTab({
                     enterKeyHint="done"
                   />
                   {upgradePasswordConfirm && upgradePassword !== upgradePasswordConfirm && (
-                    <p className="text-xs text-danger">Passwords do not match</p>
+                    <p className="text-xs text-danger">{t("Passwords do not match")}</p>
                   )}
                 </div>
               </>
@@ -1114,7 +1117,7 @@ function SettingsTab({
                     <span className={`flex items-center justify-center h-5 w-5 rounded-full text-xs font-bold ${hasProvider ? "bg-green-500 text-white" : "bg-muted-foreground/20 text-muted-foreground"}`}>
                       {hasProvider ? "\u2713" : "1"}
                     </span>
-                    <Label className="text-sm font-medium">Configure an OAuth provider</Label>
+                    <Label className="text-sm font-medium">{t("Configure an OAuth provider")}</Label>
                   </div>
                   {wizardProviders.length > 0 && (
                     <div className="ml-7 space-y-1">
@@ -1140,8 +1143,8 @@ function SettingsTab({
                           visible <Label> — an sr-only one would still take a
                           space-y slot and push the box open. */}
                       <Select value={selectedPreset} onValueChange={setSelectedPreset}>
-                        <SelectTrigger className="h-8" aria-label="Provider">
-                          <SelectValue placeholder="Select provider" />
+                        <SelectTrigger className="h-8" aria-label={t("Provider")}>
+                          <SelectValue placeholder={t("Select provider")} />
                         </SelectTrigger>
                         <SelectContent>
                           {availablePresets.map((p) => (
@@ -1154,11 +1157,11 @@ function SettingsTab({
                           ))}
                         </SelectContent>
                       </Select>
-                      <Input size={1} value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="Client ID" aria-label="Client ID" autoComplete="off" className="h-8 text-sm" />
-                      <Input size={1} type="password" value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} placeholder="Client Secret" aria-label="Client Secret" autoComplete="off" className="h-8 text-sm" />
+                      <Input size={1} value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder={t("Client ID")} aria-label={t("Client ID")} autoComplete="off" className="h-8 text-sm" />
+                      <Input size={1} type="password" value={clientSecret} onChange={(e) => setClientSecret(e.target.value)} placeholder={t("Client Secret")} aria-label={t("Client Secret")} autoComplete="off" className="h-8 text-sm" />
                       <RedirectUriDisplay provider={selectedPreset} />
                       <Button type="button" size="sm" onClick={handleAddProvider} disabled={oauthLoading || !selectedPreset || !clientId.trim() || !clientSecret}>
-                        {oauthLoading ? "Adding..." : "Add Provider"}
+                        {oauthLoading ? t("Adding...") : t("Add Provider")}
                       </Button>
                     </div>
                   )}
@@ -1170,22 +1173,22 @@ function SettingsTab({
                     <span className={`flex items-center justify-center h-5 w-5 rounded-full text-xs font-bold ${adminLinked ? "bg-green-500 text-white" : "bg-muted-foreground/20 text-muted-foreground"}`}>
                       {adminLinked ? "\u2713" : "2"}
                     </span>
-                    <Label className="text-sm font-medium">Connect your admin account</Label>
+                    <Label className="text-sm font-medium">{t("Connect your admin account")}</Label>
                   </div>
                   {adminLinked ? (
-                    <p className="ml-7 text-xs text-green-600 dark:text-green-400">Account linked</p>
+                    <p className="ml-7 text-xs text-green-600 dark:text-green-400">{t("Account linked")}</p>
                   ) : hasProvider ? (
                     <div className="ml-7 space-y-1.5">
-                      <p className="text-xs text-muted-foreground">Sign in with your OAuth provider to link your admin account.</p>
+                      <p className="text-xs text-muted-foreground">{t("Sign in with your OAuth provider to link your admin account.")}</p>
                       {wizardProviders.map((p) => (
                         <Button key={p.id} size="sm" variant="outline" onClick={() => handleOAuthConnect(p.provider_name)}>
                           <OAuthProviderIcon provider={p.provider_name} className="h-3.5 w-3.5 mr-1.5" />
-                          Connect with {p.display_name || p.provider_name}
+                          {t("Connect with {provider}", { provider: p.display_name || p.provider_name })}
                         </Button>
                       ))}
                     </div>
                   ) : (
-                    <p className="ml-7 text-xs text-muted-foreground">Configure a provider first</p>
+                    <p className="ml-7 text-xs text-muted-foreground">{t("Configure a provider first")}</p>
                   )}
                 </div>
 
@@ -1194,7 +1197,7 @@ function SettingsTab({
                   <span className={`flex items-center justify-center h-5 w-5 rounded-full text-xs font-bold ${hasProvider && adminLinked ? "bg-primary text-white" : "bg-muted-foreground/20 text-muted-foreground"}`}>
                     3
                   </span>
-                  <Label className="text-sm font-medium">Complete upgrade</Label>
+                  <Label className="text-sm font-medium">{t("Complete upgrade")}</Label>
                 </div>
               </div>
             )}
@@ -1202,14 +1205,14 @@ function SettingsTab({
             <div className="flex gap-2">
               {isOAuthTarget ? (
                 <Button type="button" size="sm" onClick={() => setShowUpgradeConfirm(true)} disabled={!hasProvider || !adminLinked}>
-                  Upgrade to OAuth
+                  {t("Upgrade to OAuth")}
                 </Button>
               ) : (
                 <Button type="button" size="sm" onClick={() => setShowUpgradeConfirm(true)} disabled={!passwordReady}>
-                  Upgrade
+                  {t("Upgrade")}
                 </Button>
               )}
-              <Button type="button" size="sm" variant="ghost" onClick={cancelUpgrade}>Cancel</Button>
+              <Button type="button" size="sm" variant="ghost" onClick={cancelUpgrade}>{t("Cancel")}</Button>
             </div>
           </div>
         )}
@@ -1219,8 +1222,8 @@ function SettingsTab({
       {(config.auth_mode === "multi_user" || config.auth_mode === "multi_user_oauth") && (
         <div className="flex items-center justify-between gap-4">
           <div className="min-w-0">
-            <Label htmlFor={`${fieldId}-registration`} className="text-sm font-medium">User Registration</Label>
-            <p className="text-xs text-muted-foreground">Allow new users to create accounts</p>
+            <Label htmlFor={`${fieldId}-registration`} className="text-sm font-medium">{t("User Registration")}</Label>
+            <p className="text-xs text-muted-foreground">{t("Allow new users to create accounts")}</p>
           </div>
           {/* The hand-rolled version painted a bg-white knob on a bg-muted
               track — about 1.1:1 in light mode's OFF state, i.e. a blank pill.
@@ -1238,9 +1241,9 @@ function SettingsTab({
       {/* Invite list: who may still sign in while registration is off */}
       {config.auth_mode === "multi_user_oauth" && !config.registration_enabled && (
         <div className="space-y-2">
-          <Label htmlFor={`${fieldId}-invited`} className="text-sm font-medium">Invited emails</Label>
+          <Label htmlFor={`${fieldId}-invited`} className="text-sm font-medium">{t("Invited emails")}</Label>
           <p className="text-xs text-muted-foreground">
-            One address per line. These people can sign in with their provider account while registration is off.
+            {t("One address per line. These people can sign in with their provider account while registration is off.")}
           </p>
           <textarea
             id={`${fieldId}-invited`}
@@ -1251,35 +1254,33 @@ function SettingsTab({
             className="w-full rounded-md border border-input bg-background px-3 py-2 text-base md:text-sm font-mono focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
           />
           <Button type="button" size="sm" onClick={handleSaveInvited} disabled={savingInvited}>
-            {savingInvited ? "Saving..." : "Save invite list"}
+            {savingInvited ? t("Saving...") : t("Save invite list")}
           </Button>
         </div>
       )}
 
       {/* Backup */}
       <div className="space-y-2 pt-2 border-t">
-        <h3 className="font-medium">Backup</h3>
+        <h3 className="font-medium">{t("Backup")}</h3>
         <div className="flex items-center justify-between gap-4">
           <p className="text-xs text-muted-foreground">
-            Downloads a complete snapshot of the database — every profile, plus
-            users, auth mode and OAuth configuration. Safe to run while the app
-            is in use. To restore: stop the stack, replace{" "}
-            <code className="text-[11px]">/data/cards.db</code> with this file, start it again.
+            {t("Downloads a complete snapshot of the database — every profile, plus users, auth mode and OAuth configuration. Safe to run while the app is in use. To restore: stop the stack, replace")}{" "}
+            <code className="text-[11px]">/data/cards.db</code>{" "}
+            {t("with this file, start it again.")}
           </p>
           <Button size="sm" variant="outline" onClick={handleDownloadBackup} disabled={backingUp}>
-            {backingUp ? "Preparing…" : "Download backup"}
+            {backingUp ? t("Preparing…") : t("Download backup")}
           </Button>
         </div>
         <div className="flex gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-2.5 text-xs">
           <AlertTriangle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-amber-600 dark:text-amber-500" />
           <p className="text-muted-foreground">
             <span className="font-medium text-foreground">
-              The encryption key is not in this file.
+              {t("The encryption key is not in this file.")}
             </span>{" "}
-            Stored card details and OAuth client secrets are encrypted with{" "}
-            <code className="text-[11px]">/data/.encryption_key</code>, which lives outside the
-            database. That keeps a leaked backup unreadable — but it also means restoring onto a
-            fresh volume leaves those values undecryptable unless you copy the key file across too.
+            {t("Stored card details and OAuth client secrets are encrypted with")}{" "}
+            <code className="text-[11px]">/data/.encryption_key</code>
+            {t(", which lives outside the database. That keeps a leaked backup unreadable — but it also means restoring onto a fresh volume leaves those values undecryptable unless you copy the key file across too.")}
           </p>
         </div>
       </div>
@@ -1287,10 +1288,10 @@ function SettingsTab({
       <ConfirmDialog
         open={showUpgradeConfirm}
         onOpenChange={setShowUpgradeConfirm}
-        title="Upgrade Auth Mode"
-        description={`Upgrade to ${modeLabels[upgradeTarget] || upgradeTarget}? This cannot be undone.`}
-        confirmLabel="Upgrade"
-        pendingLabel="Upgrading…"
+        title={t("Upgrade Auth Mode")}
+        description={t("Upgrade to {mode}? This cannot be undone.", { mode: modeLabels[upgradeTarget] || upgradeTarget })}
+        confirmLabel={t("Upgrade")}
+        pendingLabel={t("Upgrading…")}
         variant="destructive"
         // Returned, not fired and forgotten: ConfirmDialog disables both
         // buttons and spins the confirm for as long as the promise is pending,

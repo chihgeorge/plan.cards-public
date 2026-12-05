@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import { toast } from "sonner";
+import { tNow } from "@/lib/i18n";
 import type { Card, Profile, AppSettings, AuthMode, UserBrief } from "@/types";
 import {
   login as apiLogin,
@@ -260,7 +261,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       const detail = e instanceof Error ? e.message.trim() : "";
       set({
         dataLoading: false,
-        dataError: detail || "Failed to load data. Check your connection.",
+        dataError: detail || tNow("Failed to load data. Check your connection."),
       });
     }
   },
@@ -292,7 +293,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       // Keep the server's reason ("Unknown timezone: ...", a 403, a connection
       // failure) instead of replacing every one of them with the same sentence.
       const detail = e instanceof Error ? e.message.trim() : "";
-      throw new Error(detail || "Failed to update timezone");
+      throw new Error(detail || tNow("Failed to update timezone"));
     }
   },
 }));
@@ -345,7 +346,7 @@ if (typeof window !== "undefined" && !_authListenerAttached) {
       // text). Claimed before the toast so an exception in sonner can't leave
       // both sides thinking the other one spoke.
       event.preventDefault();
-      toast.error(SESSION_EXPIRED_MESSAGE, { id: "session-expired" });
+      toast.error(tNow(SESSION_EXPIRED_MESSAGE), { id: "session-expired" });
       clearSession();
     }
   });

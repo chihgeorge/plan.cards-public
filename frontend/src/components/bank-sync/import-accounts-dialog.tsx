@@ -6,6 +6,7 @@ import type { CardTemplate, PlaidAccount, PlaidImportRow, PlaidItemAccounts } fr
 import { getTemplates, importPlaidAccounts } from "@/lib/api";
 import { useAppStore } from "@/hooks/use-app-store";
 import { toDateStr } from "@/lib/utils";
+import { tNow, useT } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -50,6 +51,7 @@ export function ImportAccountsDialog({
   onClose: () => void;
   onImported: () => void;
 }) {
+  const t = useT();
   const cards = useAppStore((s) => s.cards);
   const profileCards = cards.filter((c) => c.profile_id === data.item.profile_id);
   const open = data.accounts.filter((a) => a.linked_card_id === null);
@@ -66,7 +68,7 @@ export function ImportAccountsDialog({
   const [searches, setSearches] = useState<Record<string, string>>({});
   const [templates, setTemplates] = useState<CardTemplate[]>([]);
   useEffect(() => {
-    getTemplates().then(setTemplates).catch(() => toast.error("Failed to load card templates"));
+    getTemplates().then(setTemplates).catch(() => toast.error(tNow("Failed to load card templates")));
   }, []);
   const [saving, setSaving] = useState(false);
 
@@ -97,10 +99,10 @@ export function ImportAccountsDialog({
     setSaving(true);
     try {
       await importPlaidAccounts(data.item.id, rows);
-      toast.success(`${rows.length} card${rows.length === 1 ? "" : "s"} linked`);
+      toast.success(rows.length === 1 ? t("{n} card linked", { n: 1 }) : t("{n} cards linked", { n: rows.length }));
       onImported();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Import failed");
+      toast.error(e instanceof Error ? e.message : t("Import failed"));
     } finally {
       setSaving(false);
     }
@@ -110,10 +112,9 @@ export function ImportAccountsDialog({
     <Dialog open onOpenChange={(v) => !v && !saving && onClose()}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Link accounts: {data.item.institution_name ?? "Bank"}</DialogTitle>
+          <DialogTitle>{t("Link accounts: {bank}", { bank: data.item.institution_name ?? t("Bank") })}</DialogTitle>
           <DialogDescription>
-            Link each credit card account to a card you track, or add it as a new card. Fees and
-            credits start filling in on the next daily sync.
+            {t("Link each credit card account to a card you track, or add it as a new card. Fees and credits start filling in on the next daily sync.")}
           </DialogDescription>
         </DialogHeader>
 
@@ -124,7 +125,7 @@ export function ImportAccountsDialog({
               const card = cards.find((c) => c.id === acc.linked_card_id);
               return (
                 <div key={acc.account_id} className="rounded-lg border p-3 text-sm text-muted-foreground">
-                  {label}: linked to {card?.card_name ?? "a card"}
+                  {t("{label}: linked to {card}", { label, card: card?.card_name ?? t("a card") })}
                 </div>
               );
             }
@@ -136,17 +137,17 @@ export function ImportAccountsDialog({
                   value={choice}
                   onValueChange={(v) => setChoices((prev) => ({ ...prev, [acc.account_id]: v }))}
                 >
-                  <SelectTrigger aria-label={`What to do with ${label}`}>
+                  <SelectTrigger aria-label={t("What to do with {label}", { label })}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="skip">Skip</SelectItem>
-                    <SelectItem value="create">Add as a new card</SelectItem>
+                    <SelectItem value="skip">{t("Skip")}</SelectItem>
+                    <SelectItem value="create">{t("Add as a new card")}</SelectItem>
                     {profileCards
                       .filter((c) => !c.plaid_linked || c.id === acc.suggestion?.card_id)
                       .map((c) => (
                         <SelectItem key={c.id} value={`card:${c.id}`}>
-                          Link to {c.card_name}{c.last_digits ? ` ··${c.last_digits}` : ""}
+                          {t("Link to {card}", { card: `${c.card_name}${c.last_digits ? ` ··${c.last_digits}` : ""}` })}
                         </SelectItem>
                       ))}
                   </SelectContent>
@@ -162,37 +163,35 @@ export function ImportAccountsDialog({
                       <Input
                         value={searches[acc.account_id] ?? ""}
                         onChange={(e) => setSearches((prev) => ({ ...prev, [acc.account_id]: e.target.value }))}
-                        placeholder="Search cards"
-                        aria-label={`Search cards for ${label}`}
+                        placeholder={t("Search cards")}
+                        aria-label={t("Search cards for {label}", { label })}
                         autoComplete="off"
                       />
                       <Select
                         value={tid}
                         onValueChange={(v) => setTemplateIds((prev) => ({ ...prev, [acc.account_id]: v }))}
                       >
-                        <SelectTrigger aria-label={`Card for ${label}`}>
+                        <SelectTrigger aria-label={t("Card for {label}", { label })}>
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value={NO_TEMPLATE}>No match: use the name &quot;{acc.name}&quot;</SelectItem>
-                          {shown.map((t) => (
-                            <SelectItem key={t.id} value={t.id}>{t.name} ({t.issuer})</SelectItem>
+                          <SelectItem value={NO_TEMPLATE}>{t("No match: use the name \"{name}\"", { name: acc.name })}</SelectItem>
+                          {shown.map((tpl) => (
+                            <SelectItem key={tpl.id} value={tpl.id}>{tpl.name} ({tpl.issuer})</SelectItem>
                           ))}
                         </SelectContent>
                       </Select>
                       <div className="flex items-center gap-2 text-sm">
-                        <span className="text-muted-foreground">Opened</span>
+                        <span className="text-muted-foreground">{t("Opened")}</span>
                         <DatePicker
                           value={dates[acc.account_id]}
                           onChange={(d) => setDates((prev) => ({ ...prev, [acc.account_id]: d }))}
-                          placeholder="Open date"
+                          placeholder={t("Open date")}
                         />
                       </div>
                       {!dates[acc.account_id] && canEstimate && (
                         <p className="text-xs text-muted-foreground">
-                          Left blank, it is estimated from the oldest transaction once the bank shares its
-                          full history (usually by the next day) and marked &quot;estimated&quot; on the card.
-                          Saving the card&apos;s edit form confirms it.
+                          {t("Left blank, it is estimated from the oldest transaction once the bank shares its full history (usually by the next day) and marked \"estimated\" on the card. Saving the card's edit form confirms it.")}
                         </p>
                       )}
                     </>
@@ -202,15 +201,15 @@ export function ImportAccountsDialog({
             );
           })}
           {open.length === 0 && (
-            <p className="text-sm text-muted-foreground">Every account at this bank is already linked.</p>
+            <p className="text-sm text-muted-foreground">{t("Every account at this bank is already linked.")}</p>
           )}
         </div>
 
-        {duplicateCard && <p className="text-sm text-destructive">Each card can be linked to only one account.</p>}
+        {duplicateCard && <p className="text-sm text-destructive">{t("Each card can be linked to only one account.")}</p>}
         <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button variant="outline" onClick={onClose} disabled={saving}>{t("Cancel")}</Button>
           <Button onClick={save} disabled={saving || rows.length === 0 || duplicateCard || missingDate}>
-            {saving ? "Saving…" : "Save"}
+            {saving ? t("Saving…") : t("Save")}
           </Button>
         </div>
       </DialogContent>

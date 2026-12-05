@@ -33,6 +33,7 @@ import {
 } from "@/lib/card-number";
 import { Loader2, Lock, Check, AlertCircle, AlertTriangle, Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
+import { currentDateLocale, tNow, useT } from "@/lib/i18n";
 
 /** Index just after the Nth digit of a formatted string. */
 function caretIndexAfterDigits(formatted: string, n: number): number {
@@ -51,7 +52,7 @@ function caretIndexAfterDigits(formatted: string, n: number): number {
 function orList(items: readonly number[]): string {
   const parts = items.map(String);
   try {
-    return new Intl.ListFormat("en", { style: "long", type: "disjunction" }).format(parts);
+    return new Intl.ListFormat(currentDateLocale(), { style: "long", type: "disjunction" }).format(parts);
   } catch {
     // Intl.ListFormat is missing on a handful of older WebViews.
     return parts.join(" or ");
@@ -92,6 +93,7 @@ export function CardSecretDialog({
   existing = null,
   lockCard = false,
 }: CardSecretDialogProps) {
+  const t = useT();
   const profiles = useAppStore((st) => st.profiles);
   const [selectedId, setSelectedId] = useState<string>(cardId ? String(cardId) : "");
   const [pan, setPan] = useState("");
@@ -227,7 +229,7 @@ export function CardSecretDialog({
         // A toast alone left an empty "Edit card details" form that looked
         // exactly like an unstored card — and typing into it would overwrite a
         // row that was fine. Say what happened and make the overwrite explicit.
-        const message = e instanceof Error ? e.message : "Could not load details";
+        const message = e instanceof Error ? e.message : tNow("Could not load details");
         setLoadError(message);
         toast.error(message);
       })
@@ -244,7 +246,7 @@ export function CardSecretDialog({
    */
   useEffect(() => {
     if (open) return;
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       setPan("");
       setExp("");
       setCvv("");
@@ -252,7 +254,7 @@ export function CardSecretDialog({
       setHolder("");
       baselineRef.current = EMPTY_DRAFT;
     }, 250);
-    return () => clearTimeout(t);
+    return () => clearTimeout(timer);
   }, [open]);
 
   /**
@@ -381,27 +383,31 @@ export function CardSecretDialog({
 
   const panMessage = (() => {
     if (!digits.length) return null;
-    if (!network) return { kind: "hint" as const, text: "Network not recognised — pick one below if you know it." };
+    if (!network) return { kind: "hint" as const, text: t("Network not recognised — pick one below if you know it.") };
     if (!lenOk) {
       // Below the shortest PAN any network issues, "you have 4 digits" is just
       // telling someone mid-type that they haven't finished typing.
       if (digits.length < MIN_PAN_LENGTH) {
-        return { kind: "hint" as const, text: `${network} · ${digits.length} digits` };
+        return { kind: "hint" as const, text: t("{network} · {n} digits", { network, n: digits.length }) };
       }
       return {
         kind: "hint" as const,
-        text: `${network} numbers are ${orList(validLengths(network))} digits. You have ${digits.length}.`,
+        text: t("{network} numbers are {lengths} digits. You have {n}.", {
+          network,
+          lengths: orList(validLengths(network)),
+          n: digits.length,
+        }),
       };
     }
-    if (!luhnOk) return { kind: "bad" as const, text: "That number fails its check digit — likely a typo." };
-    return { kind: "good" as const, text: `${network} · ${digits.length} digits · check digit valid` };
+    if (!luhnOk) return { kind: "bad" as const, text: t("That number fails its check digit — likely a typo.") };
+    return { kind: "good" as const, text: t("{network} · {n} digits · check digit valid", { network, n: digits.length }) };
   })();
 
   const expMessage = (() => {
     if (exp.length === 5 && !expWellFormed) {
-      return { kind: "bad" as const, text: "That isn't a real month — use MM/YY." };
+      return { kind: "bad" as const, text: t("That isn't a real month — use MM/YY.") };
     }
-    if (expPast) return { kind: "warn" as const, text: "This date has passed." };
+    if (expPast) return { kind: "warn" as const, text: t("This date has passed.") };
     return null;
   })();
 
@@ -410,11 +416,11 @@ export function CardSecretDialog({
   const saveBlocker = (() => {
     // The "Decrypting…" line above already says why Save is dead right now.
     if (loading) return null;
-    if (!selectedId) return "Pick a card first.";
-    if (!digits.length) return "Enter the card number.";
-    if (!lenOk || !luhnOk) return "Check the card number.";
-    if (!expWellFormed) return "Enter the expiry as MM/YY.";
-    if (!cvvOk) return `${codeLabel(network)} must be ${codeLength(network)} digits.`;
+    if (!selectedId) return t("Pick a card first.");
+    if (!digits.length) return t("Enter the card number.");
+    if (!lenOk || !luhnOk) return t("Check the card number.");
+    if (!expWellFormed) return t("Enter the expiry as MM/YY.");
+    if (!cvvOk) return t("{label} must be {n} digits.", { label: codeLabel(network), n: codeLength(network) });
     return null;
   })();
 
@@ -457,12 +463,12 @@ export function CardSecretDialog({
       // keeps showing, and copying, the pre-edit number until auto-hide fires.
       // Done here rather than at each call site so every caller gets it.
       useCardVault.getState().hide(Number(selectedId));
-      toast.success("Card details saved");
+      toast.success(t("Card details saved"));
       baselineRef.current = { pan, exp, cvv, zip, holder, override };
       onSaved();
       onClose();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to save card details");
+      toast.error(e instanceof Error ? e.message : t("Failed to save card details"));
     } finally {
       setSubmitting(false);
     }
@@ -474,12 +480,12 @@ export function CardSecretDialog({
     try {
       await deleteCardSecret(cardId);
       useCardVault.getState().hide(cardId);
-      toast.success("Card details deleted");
+      toast.success(t("Card details deleted"));
       baselineRef.current = EMPTY_DRAFT;
       onSaved();
       onClose();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to delete card details");
+      toast.error(e instanceof Error ? e.message : t("Failed to delete card details"));
     } finally {
       setSubmitting(false);
       setConfirmDelete(false);
@@ -501,9 +507,9 @@ export function CardSecretDialog({
             whole form sideways. A form dialog never wants that. */}
         <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto overflow-x-hidden">
           <DialogHeader>
-            <DialogTitle>{existing ? "Edit card details" : "Add card details"}</DialogTitle>
+            <DialogTitle>{existing ? t("Edit card details") : t("Add card details")}</DialogTitle>
             <DialogDescription>
-              Optional. Everything here is encrypted before it reaches the database.
+              {t("Optional. Everything here is encrypted before it reaches the database.")}
             </DialogDescription>
           </DialogHeader>
 
@@ -514,7 +520,7 @@ export function CardSecretDialog({
           {loading && (
             <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <Loader2 className="h-3 w-3 animate-spin" />
-              Decrypting the stored details…
+              {t("Decrypting the stored details…")}
             </p>
           )}
 
@@ -524,20 +530,19 @@ export function CardSecretDialog({
               <div className="space-y-2 text-xs text-muted-foreground">
                 <p>
                   <span className="font-medium text-foreground">
-                    Couldn&apos;t decrypt this card&apos;s stored details.
+                    {t("Couldn't decrypt this card's stored details.")}
                   </span>{" "}
                   {loadError}
                 </p>
                 <p>
-                  The encrypted row is still there — this is not an empty card. If this instance was
-                  restored from a database backup without{" "}
-                  <code className="text-[11px]">/data/.encryption_key</code>, the stored values
-                  cannot be recovered and re-entering them is the only fix.
+                  {t("The encrypted row is still there — this is not an empty card. If this instance was restored from a database backup without")}{" "}
+                  <code className="text-[11px]">/data/.encryption_key</code>
+                  {t(", the stored values cannot be recovered and re-entering them is the only fix.")}
                 </p>
                 {!replaceUndecryptable && (
                   <div className="flex flex-wrap gap-2 pt-0.5">
                     <Button type="button" size="sm" variant="outline" onClick={retryLoad}>
-                      Try again
+                      {t("Try again")}
                     </Button>
                     <Button
                       type="button"
@@ -545,7 +550,7 @@ export function CardSecretDialog({
                       variant="outline"
                       onClick={() => setReplaceUndecryptable(true)}
                     >
-                      Replace with new details
+                      {t("Replace with new details")}
                     </Button>
                     <Button
                       type="button"
@@ -555,14 +560,13 @@ export function CardSecretDialog({
                       onClick={() => setConfirmDelete(true)}
                       disabled={submitting}
                     >
-                      Delete details
+                      {t("Delete details")}
                     </Button>
                   </div>
                 )}
                 {replaceUndecryptable && (
                   <p className="font-medium text-foreground">
-                    Saving now replaces the stored record. Nothing is overwritten until you press
-                    Save.
+                    {t("Saving now replaces the stored record. Nothing is overwritten until you press Save.")}
                   </p>
                 )}
               </div>
@@ -580,7 +584,7 @@ export function CardSecretDialog({
               className="space-y-3"
             >
               <div>
-                <Label htmlFor={cardFieldId}>Which card?</Label>
+                <Label htmlFor={cardFieldId}>{t("Which card?")}</Label>
                 <Select
                   value={selectedId}
                   onValueChange={(v) => {
@@ -603,7 +607,7 @@ export function CardSecretDialog({
                         : undefined
                     }
                   >
-                    <SelectValue placeholder="Select a card…" />
+                    <SelectValue placeholder={t("Select a card…")} />
                   </SelectTrigger>
                   {/* Cap the menu at the field's width — card names are
                       user-supplied and can be long enough to balloon the
@@ -628,7 +632,7 @@ export function CardSecretDialog({
 
               <div>
                 <div className="flex items-center justify-between gap-2">
-                  <Label htmlFor={panId}>Card number</Label>
+                  <Label htmlFor={panId}>{t("Card number")}</Label>
                   <button
                     type="button"
                     onClick={() => setMasked((m) => !m)}
@@ -640,8 +644,8 @@ export function CardSecretDialog({
                     className="inline-flex min-h-[44px] -my-1.5 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring outline-none sm:min-h-0 sm:my-0 sm:py-1"
                   >
                     {masked ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-                    {masked ? "Show" : "Hide"}
-                    <span className="sr-only"> the number and security code</span>
+                    {masked ? t("Show") : t("Hide")}
+                    <span className="sr-only"> {t("the number and security code")}</span>
                   </button>
                 </div>
                 <Input
@@ -683,7 +687,7 @@ export function CardSecretDialog({
                   "Security code is 4 digits." onto three lines. */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <Label htmlFor={expId}>Expires</Label>
+                  <Label htmlFor={expId}>{t("Expires")}</Label>
                   <Input
                     id={expId}
                     ref={expRef}
@@ -732,17 +736,17 @@ export function CardSecretDialog({
                       left Save disabled with nothing explaining why. */}
                   {cvv.length > 0 && !cvvOk ? (
                     <p id={cvvMsgId} className="text-xs mt-1 text-danger">
-                      {codeLabel(network)} is {codeLength(network)} digits.
+                      {t("{label} is {n} digits.", { label: codeLabel(network), n: codeLength(network) })}
                     </p>
                   ) : network === "Amex" ? (
-                    <p className="text-xs mt-1 text-muted-foreground">4 digits, front</p>
+                    <p className="text-xs mt-1 text-muted-foreground">{t("4 digits, front")}</p>
                   ) : null}
                 </div>
                 <div>
                   {/* "Postcode", not "ZIP": the field below deliberately accepts
                       letters, spaces and hyphens up to 16 characters, so a
                       US-only label contradicts its own validation. */}
-                  <Label htmlFor={zipId}>Billing postcode</Label>
+                  <Label htmlFor={zipId}>{t("Billing postcode")}</Label>
                   <Input
                     id={zipId}
                     value={zip}
@@ -757,7 +761,7 @@ export function CardSecretDialog({
               </div>
 
               <div>
-                <Label htmlFor={holderId}>Cardholder name</Label>
+                <Label htmlFor={holderId}>{t("Cardholder name")}</Label>
                 <Input
                   id={holderId}
                   value={holder}
@@ -770,27 +774,28 @@ export function CardSecretDialog({
                   enterKeyHint="done"
                   spellCheck={false}
                   disabled={loading}
-                  placeholder="As printed on the card"
+                  placeholder={t("As printed on the card")}
                   aria-describedby={
                     !existing && !holderTouched && holder ? holderMsgId : undefined
                   }
                 />
                 {!existing && !holderTouched && holder && (
                   <p id={holderMsgId} className="text-xs mt-1 text-muted-foreground">
-                    Prefilled from the profile name — edit if the card says something else.
+                    {t("Prefilled from the profile name — edit if the card says something else.")}
                   </p>
                 )}
               </div>
 
               <div>
-                <Label htmlFor={networkId}>Network</Label>
+                <Label htmlFor={networkId}>{t("Network")}</Label>
                 <Select value={override} onValueChange={setOverride} disabled={loading}>
                   <SelectTrigger id={networkId}>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="auto">
-                      Detected from the number{detected ? ` — ${detected}` : ""}
+                      {t("Detected from the number")}
+                      {detected ? ` — ${detected}` : ""}
                     </SelectItem>
                     {KNOWN_NETWORKS.map((n) => (
                       <SelectItem key={n} value={n}>
@@ -801,20 +806,18 @@ export function CardSecretDialog({
                 </Select>
                 <p className="text-xs mt-1 text-muted-foreground">
                   {detected && override !== "auto" && override !== detected
-                    ? `Detected ${detected} from the number; you've overridden it to ${override}.`
-                    : "Some cards are co-badged — your answer wins over the detected value."}
+                    ? t("Detected {detected} from the number; you've overridden it to {override}.", { detected, override })
+                    : t("Some cards are co-badged — your answer wins over the detected value.")}
                 </p>
               </div>
 
               <div className="flex gap-2 rounded-xl border bg-muted/40 p-3 text-xs text-muted-foreground">
                 <Lock className="h-3.5 w-3.5 shrink-0 mt-0.5" />
                 <span>
-                  Encrypted with a key held on this server, in a table separate from the rest of the
-                  card record. Never included in the JSON profile export. A database backup contains
-                  it encrypted but <strong className="font-medium text-foreground">does not include
-                  the key</strong> — keep <code className="text-[11px]">/data/.encryption_key</code>{" "}
-                  if you want to restore elsewhere. Anyone who can sign in here, or who can read both
-                  the database and the key file, can read these values.
+                  {t("Encrypted with a key held on this server, in a table separate from the rest of the card record. Never included in the JSON profile export. A database backup contains it encrypted but")}{" "}
+                  <strong className="font-medium text-foreground">{t("does not include the key")}</strong>{" "}
+                  {t("— keep")} <code className="text-[11px]">/data/.encryption_key</code>{" "}
+                  {t("if you want to restore elsewhere. Anyone who can sign in here, or who can read both the database and the key file, can read these values.")}
                 </span>
               </div>
 
@@ -828,7 +831,7 @@ export function CardSecretDialog({
                       onClick={() => setConfirmDelete(true)}
                       disabled={submitting}
                     >
-                      Delete
+                      {t("Delete")}
                     </Button>
                   )}
                   <Button
@@ -838,7 +841,7 @@ export function CardSecretDialog({
                     aria-describedby={saveBlocker && !submitting ? saveHintId : undefined}
                   >
                     {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />}
-                    {submitting ? "Saving…" : existing ? "Save changes" : "Save details"}
+                    {submitting ? t("Saving…") : existing ? t("Save changes") : t("Save details")}
                   </Button>
                 </div>
                 {/* Announced, not just greyed out — Save spends most of its life
@@ -857,10 +860,10 @@ export function CardSecretDialog({
       <ConfirmDialog
         open={confirmDelete}
         onOpenChange={setConfirmDelete}
-        title="Delete card details?"
-        description="The stored number, security code, name and postcode for this card will be removed. The card itself stays."
-        confirmLabel="Delete details"
-        pendingLabel="Deleting…"
+        title={t("Delete card details?")}
+        description={t("The stored number, security code, name and postcode for this card will be removed. The card itself stays.")}
+        confirmLabel={t("Delete details")}
+        pendingLabel={t("Deleting…")}
         variant="destructive"
         loading={submitting}
         onConfirm={handleDelete}
@@ -869,10 +872,10 @@ export function CardSecretDialog({
       <ConfirmDialog
         open={confirmDiscard}
         onOpenChange={setConfirmDiscard}
-        title="Discard these details?"
-        description="The number, expiry and security code you've typed here haven't been saved and will be lost."
-        confirmLabel="Discard"
-        cancelLabel="Keep editing"
+        title={t("Discard these details?")}
+        description={t("The number, expiry and security code you've typed here haven't been saved and will be lost.")}
+        confirmLabel={t("Discard")}
+        cancelLabel={t("Keep editing")}
         variant="destructive"
         onConfirm={() => {
           setConfirmDiscard(false);

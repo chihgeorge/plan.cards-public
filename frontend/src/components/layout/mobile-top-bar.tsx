@@ -30,6 +30,8 @@ import {
 import { ImportExportDialog } from "@/components/profile/import-export-dialog";
 import { DeleteProfileDialog } from "@/components/profile/delete-profile-dialog";
 import { TimezoneSelector } from "@/components/settings/timezone-selector";
+import { LanguageToggle } from "@/components/settings/language-toggle";
+import { useT } from "@/lib/i18n";
 import {
   Menu,
   UserPlus,
@@ -48,6 +50,7 @@ import { AdminPanel } from "@/components/admin/admin-panel";
 import { AccountMenu } from "@/components/settings/account-menu";
 
 export function MobileTopBar() {
+  const t = useT();
   const {
     profiles,
     cards,
@@ -75,8 +78,8 @@ export function MobileTopBar() {
 
   const selectedProfileName =
     selectedProfileId === "all"
-      ? "All Profiles"
-      : profiles.find((p) => p.id.toString() === selectedProfileId)?.name ?? "All Profiles";
+      ? t("All Profiles")
+      : profiles.find((p) => p.id.toString() === selectedProfileId)?.name ?? t("All Profiles");
 
   const handleAddProfile = async () => {
     // Guarded here and not only on the button: Enter in the name field submits
@@ -90,7 +93,7 @@ export function MobileTopBar() {
       setShowAddProfile(false);
       await refresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to create profile");
+      toast.error(e instanceof Error ? e.message : t("Failed to create profile"));
     } finally {
       setAddingProfile(false);
     }
@@ -123,13 +126,13 @@ export function MobileTopBar() {
         <Select value={selectedProfileId} onValueChange={setSelectedProfileId}>
           <SelectTrigger
             className="w-[130px] h-11 text-xs"
-            aria-label="Filter by profile"
+            aria-label={t("Filter by profile")}
             title={selectedProfileName}
           >
-            <SelectValue placeholder="All Profiles" />
+            <SelectValue placeholder={t("All Profiles")} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Profiles</SelectItem>
+            <SelectItem value="all">{t("All Profiles")}</SelectItem>
             {profiles.map((p) => (
               <SelectItem key={p.id} value={p.id.toString()}>
                 {p.name}
@@ -145,7 +148,7 @@ export function MobileTopBar() {
           variant="ghost"
           className="h-11 w-11 shrink-0"
           onClick={() => setDrawerOpen(true)}
-          aria-label="Open settings menu"
+          aria-label={t("Open settings menu")}
           aria-haspopup="dialog"
           aria-expanded={drawerOpen}
         >
@@ -157,8 +160,8 @@ export function MobileTopBar() {
       <Drawer open={drawerOpen} onOpenChange={setDrawerOpen}>
         <DrawerContent>
           <DrawerHeader className="text-left">
-            <DrawerTitle>Settings</DrawerTitle>
-            <DrawerDescription>App preferences and actions</DrawerDescription>
+            <DrawerTitle>{t("Settings")}</DrawerTitle>
+            <DrawerDescription>{t("App preferences and actions")}</DrawerDescription>
           </DrawerHeader>
           <div className="px-4 pb-6 space-y-1 max-h-[70vh] overflow-y-auto">
             {/* Dark mode */}
@@ -169,8 +172,10 @@ export function MobileTopBar() {
               {darkMode
                 ? <Sun className="h-4 w-4 shrink-0" aria-hidden="true" />
                 : <Moon className="h-4 w-4 shrink-0" aria-hidden="true" />}
-              <span className="text-sm">{darkMode ? "Light Mode" : "Dark Mode"}</span>
+              <span className="text-sm">{darkMode ? t("Light Mode") : t("Dark Mode")}</span>
             </button>
+
+            <LanguageToggle variant="row" />
 
             {/* Timezone. No leading Globe: TimezoneSelector draws one inside its
                 own trigger, and this was the only row in the drawer rendering
@@ -178,7 +183,7 @@ export function MobileTopBar() {
                 icon-led rows, and the 28px it gives back is what stops the
                 180px trigger line-clamping at 320px. */}
             <div className="flex items-center gap-3 px-3 py-3">
-              <span className="text-sm flex-1 min-w-0 pl-7">Timezone</span>
+              <span className="text-sm flex-1 min-w-0 pl-7">{t("Timezone")}</span>
               <TimezoneSelector />
             </div>
 
@@ -188,7 +193,7 @@ export function MobileTopBar() {
               className="flex items-center gap-3 w-full px-3 py-3 rounded-lg hover:bg-muted transition-colors"
             >
               <UserPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="text-sm">Add Profile</span>
+              <span className="text-sm">{t("Add Profile")}</span>
             </button>
 
             {/* Import / Export */}
@@ -197,7 +202,7 @@ export function MobileTopBar() {
               className="flex items-center gap-3 w-full px-3 py-3 rounded-lg hover:bg-muted transition-colors"
             >
               <ArrowUpDown className="h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="text-sm">Import / Export</span>
+              <span className="text-sm">{t("Import / Export")}</span>
             </button>
 
             {/* Delete Profile */}
@@ -207,7 +212,7 @@ export function MobileTopBar() {
                 className="flex items-center gap-3 w-full px-3 py-3 rounded-lg hover:bg-muted transition-colors text-danger"
               >
                 <Trash2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="text-sm">Delete Profile</span>
+                <span className="text-sm">{t("Delete Profile")}</span>
               </button>
             )}
 
@@ -220,7 +225,7 @@ export function MobileTopBar() {
                 className="flex items-center gap-3 w-full px-3 py-3 rounded-lg hover:bg-muted transition-colors"
               >
                 <Shield className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="text-sm">Admin Panel</span>
+                <span className="text-sm">{t("Admin Panel")}</span>
               </button>
             )}
 
@@ -231,7 +236,7 @@ export function MobileTopBar() {
                 className="flex items-center gap-3 w-full px-3 py-3 rounded-lg hover:bg-muted transition-colors"
               >
                 <User className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="text-sm">Account</span>
+                <span className="text-sm">{t("Account")}</span>
               </button>
             )}
 
@@ -242,7 +247,7 @@ export function MobileTopBar() {
                 className="flex items-center gap-3 w-full px-3 py-3 rounded-lg hover:bg-muted transition-colors"
               >
                 <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span className="text-sm">Logout</span>
+                <span className="text-sm">{t("Logout")}</span>
               </button>
             )}
           </div>
@@ -253,8 +258,8 @@ export function MobileTopBar() {
       <Dialog open={showAddProfile} onOpenChange={(v) => !v && setShowAddProfile(false)}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>Add Profile</DialogTitle>
-            <DialogDescription>Create a new profile to track cards for a household member.</DialogDescription>
+            <DialogTitle>{t("Add Profile")}</DialogTitle>
+            <DialogDescription>{t("Create a new profile to track cards for a household member.")}</DialogDescription>
           </DialogHeader>
           {/* A real form so Enter submits through the same guarded path as the
               button instead of calling the handler behind its disabled state. */}
@@ -266,10 +271,10 @@ export function MobileTopBar() {
             }}
           >
             <div>
-              <Label htmlFor={profileNameId} className="sr-only">Profile name</Label>
+              <Label htmlFor={profileNameId} className="sr-only">{t("Profile name")}</Label>
               <Input
                 id={profileNameId}
-                placeholder="Profile name"
+                placeholder={t("Profile name")}
                 value={newProfileName}
                 onChange={(e) => setNewProfileName(e.target.value)}
                 maxLength={100}
@@ -280,10 +285,10 @@ export function MobileTopBar() {
             </div>
             <div className="flex gap-2 justify-end">
               <Button type="button" variant="outline" onClick={() => setShowAddProfile(false)} disabled={addingProfile}>
-                Cancel
+                {t("Cancel")}
               </Button>
               <Button type="submit" disabled={addingProfile || !newProfileName.trim()}>
-                {addingProfile ? "Adding..." : "Add"}
+                {addingProfile ? t("Adding...") : t("Add")}
               </Button>
             </div>
           </form>

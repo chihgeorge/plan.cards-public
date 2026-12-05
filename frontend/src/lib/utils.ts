@@ -1,4 +1,5 @@
 import { type ClassValue, clsx } from "clsx";
+import { currentDateLocale, tNow } from "@/lib/i18n";
 import { twMerge } from "tailwind-merge";
 import { useAppStore } from "@/hooks/use-app-store";
 
@@ -62,7 +63,7 @@ export function addMonthsClamped(d: Date, months: number): Date {
 export function formatDate(dateStr: string | null): string {
   if (!dateStr) return "—";
   const d = new Date(dateStr + "T00:00:00Z");
-  return d.toLocaleDateString("en-US", {
+  return d.toLocaleDateString(currentDateLocale(), {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -138,7 +139,7 @@ export function parseMoneyField(raw: string, label: string): number | null {
   const normalized = trimmed.replace(/[$,\s]/g, "");
   const num = Number(normalized);
   if (!normalized || !Number.isInteger(num)) {
-    throw new Error(`${label} must be a whole dollar amount`);
+    throw new Error(tNow("{label} must be a whole dollar amount", { label }));
   }
   return num;
 }

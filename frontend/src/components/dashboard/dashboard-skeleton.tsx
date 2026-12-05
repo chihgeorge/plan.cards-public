@@ -1,4 +1,7 @@
+"use client";
+
 import { Skeleton } from "@/components/ui/skeleton";
+import { useT } from "@/lib/i18n";
 
 /**
  * Mirrors the summary grid in src/app/summary/page.tsx: Alerts and 5/24 share a
@@ -7,11 +10,12 @@ import { Skeleton } from "@/components/ui/skeleton";
  * widgets made a whole full-width panel pop into existence on first paint.
  */
 export function DashboardSkeleton() {
+  const t = useT();
   return (
     <div
       role="status"
       aria-busy="true"
-      aria-label="Loading summary"
+      aria-label={t("Loading summary")}
       className="grid grid-cols-1 lg:grid-cols-2 gap-6"
     >
       {Array.from({ length: 4 }).map((_, i) => (

@@ -13,6 +13,7 @@ import { useToday } from "@/hooks/use-timezone";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { DollarSign, Pencil, Check, X, Trash2, Plus, ChevronDown, Loader2 } from "lucide-react";
+import { useT } from "@/lib/i18n";
 
 interface AnnualFeeHistorySectionProps {
   card: Card;
@@ -75,6 +76,7 @@ function formatFeeDate(event: CardEvent): string {
 }
 
 export function AnnualFeeHistorySection({ card, accentTint, onUpdated, expanded, onToggleExpand, onExpand }: AnnualFeeHistorySectionProps) {
+  const t = useT();
   const today = useToday();
   const [editingEventId, setEditingEventId] = useState<number | null>(null);
   const [editFeeValue, setEditFeeValue] = useState("");
@@ -110,10 +112,10 @@ export function AnnualFeeHistorySection({ card, accentTint, onUpdated, expanded,
   const yearEntries = afEvents.map((event, i) => ({
     event,
     yearLabel: event.event_type === "annual_fee_refund"
-      ? "Refund"
+      ? t("Refund")
       : openYear != null
-        ? `Year ${parseDateStr(event.event_date).getFullYear() - openYear + 1}`
-        : `Year ${i + 1}`,
+        ? t("Year {n}", { n: parseDateStr(event.event_date).getFullYear() - openYear + 1 })
+        : t("Year {n}", { n: i + 1 }),
     fee: extractFee(event, card.annual_fee),
     date: event.event_date,
   }));
@@ -158,9 +160,9 @@ export function AnnualFeeHistorySection({ card, accentTint, onUpdated, expanded,
       setEditDateValue(undefined);
       setEditDescription("");
       onUpdated();
-      toast.success("Fee event updated");
+      toast.success(t("Fee event updated"));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to update fee");
+      toast.error(e instanceof Error ? e.message : t("Failed to update fee"));
     } finally {
       setSaving(false);
     }
@@ -171,12 +173,12 @@ export function AnnualFeeHistorySection({ card, accentTint, onUpdated, expanded,
   // Enter do nothing at all with no explanation.
   const commitEdit = (event: CardEvent) => {
     if (!editFeeValue.trim()) {
-      toast.error("Enter a fee amount");
+      toast.error(t("Enter a fee amount"));
       return;
     }
     const val = parseIntStrict(editFeeValue);
     if (val === null) {
-      toast.error("Fee amount must be a whole dollar amount");
+      toast.error(t("Fee amount must be a whole dollar amount"));
       return;
     }
     handleSave(event, val);
@@ -191,9 +193,9 @@ export function AnnualFeeHistorySection({ card, accentTint, onUpdated, expanded,
       await deleteEvent(eventId);
       setDeletingEventId(null);
       onUpdated();
-      toast.success("Fee event deleted");
+      toast.success(t("Fee event deleted"));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to delete event");
+      toast.error(e instanceof Error ? e.message : t("Failed to delete event"));
     } finally {
       setSaving(false);
       setDeleteInFlight(false);
@@ -208,18 +210,18 @@ export function AnnualFeeHistorySection({ card, accentTint, onUpdated, expanded,
     if (saving) return;
     const fee = parseIntStrict(addFeeValue);
     if (addFeeValue.trim() && fee === null) {
-      toast.error("Fee amount must be a whole dollar amount");
+      toast.error(t("Fee amount must be a whole dollar amount"));
       return;
     }
     // Both of these used to `return` silently while the Check button sat
     // disabled, so Enter (the natural gesture in the autofocused amount field)
     // looked like a dead key. The button is now enabled and both paths explain.
     if (fee === null) {
-      toast.error("Enter a fee amount");
+      toast.error(t("Enter a fee amount"));
       return;
     }
     if (!addDateValue) {
-      toast.error("Pick a date for this fee event");
+      toast.error(t("Pick a date for this fee event"));
       return;
     }
     setSaving(true);
@@ -233,9 +235,9 @@ export function AnnualFeeHistorySection({ card, accentTint, onUpdated, expanded,
       });
       resetAddForm();
       onUpdated();
-      toast.success("Fee event added");
+      toast.success(t("Fee event added"));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to add event");
+      toast.error(e instanceof Error ? e.message : t("Failed to add event"));
     } finally {
       setSaving(false);
     }
@@ -268,12 +270,12 @@ export function AnnualFeeHistorySection({ card, accentTint, onUpdated, expanded,
         <button onClick={onToggleExpand} aria-expanded={expanded} className={SECTION_HEADER_CLASS}>
           <ChevronDown className={`h-3.5 w-3.5 text-muted-foreground transition-transform ${!expanded ? "-rotate-90" : ""}`} />
           <DollarSign className="h-4 w-4 text-muted-foreground" />
-          <h4 className="font-medium text-sm">Annual Fee History</h4>
+          <h4 className="font-medium text-sm">{t("Annual Fee History")}</h4>
         </button>
         <div className="flex items-center gap-2">
           {totalFees !== 0 && (
             <Badge variant="secondary" className="text-xs">
-              {hasNegatives ? "Net" : "Total"}: {formatCurrency(totalFees)}
+              {hasNegatives ? t("Net: {amount}", { amount: formatCurrency(totalFees) }) : t("Total: {amount}", { amount: formatCurrency(totalFees) })}
             </Badge>
           )}
           <Button
@@ -283,7 +285,7 @@ export function AnnualFeeHistorySection({ card, accentTint, onUpdated, expanded,
             onClick={() => { onExpand(); setShowAddForm(true); setEditingEventId(null); setDeletingEventId(null); }}
           >
             <Plus className="h-3 w-3" />
-            Add
+            {t("Add")}
           </Button>
         </div>
       </div>
@@ -293,7 +295,7 @@ export function AnnualFeeHistorySection({ card, accentTint, onUpdated, expanded,
             posted events yet expanded to an empty box. Say so, like the three
             sibling sections do. */}
         {yearEntries.length === 0 && !nextFeeDate && !showAddForm && (
-          <p className="text-sm text-muted-foreground">No annual fee events recorded.</p>
+          <p className="text-sm text-muted-foreground">{t("No annual fee events recorded.")}</p>
         )}
 
         {yearEntries.map(({ event, yearLabel, fee }) => {
@@ -307,14 +309,14 @@ export function AnnualFeeHistorySection({ card, accentTint, onUpdated, expanded,
                       <span className="w-12 shrink-0 text-xs text-muted-foreground">{yearLabel}</span>
                       {/* DatePicker defaults to w-full h-9; left alone it fought the
                           h-8 amount field beside it and tried to claim the row. */}
-                      <DatePicker value={editDateValue} onChange={setEditDateValue} placeholder="Date" className="h-8 w-auto px-2 text-xs" />
+                      <DatePicker value={editDateValue} onChange={setEditDateValue} placeholder={t("Date")} className="h-8 w-auto px-2 text-xs" />
                     </div>
                     <div className="flex items-center gap-1.5">
                       <Input
                         className="h-8 w-24 text-sm"
                         type="number"
                         inputMode="numeric"
-                        aria-label={`${yearLabel} fee amount`}
+                        aria-label={t("{year} fee amount", { year: yearLabel })}
                         value={editFeeValue}
                         onChange={(e) => setEditFeeValue(e.target.value)}
                         onKeyDown={(e) => {
@@ -328,7 +330,7 @@ export function AnnualFeeHistorySection({ card, accentTint, onUpdated, expanded,
                         variant="ghost"
                         className="h-8 w-8 p-0 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0"
                         disabled={saving}
-                        aria-label={`Save the ${yearLabel} fee event`}
+                        aria-label={t("Save the {year} fee event", { year: yearLabel })}
                         onClick={() => commitEdit(event)}
                       >
                         {saving ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
@@ -338,7 +340,7 @@ export function AnnualFeeHistorySection({ card, accentTint, onUpdated, expanded,
                         variant="ghost"
                         className="h-8 w-8 p-0 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0"
                         disabled={saving}
-                        aria-label={`Cancel editing the ${yearLabel} fee event`}
+                        aria-label={t("Cancel editing the {year} fee event", { year: yearLabel })}
                         onClick={cancelEdit}
                       >
                         <X className="h-3 w-3" />
@@ -347,8 +349,8 @@ export function AnnualFeeHistorySection({ card, accentTint, onUpdated, expanded,
                   </div>
                   <Input
                     className="h-8 text-xs"
-                    placeholder="Description (optional)"
-                    aria-label={`${yearLabel} fee description`}
+                    placeholder={t("Description (optional)")}
+                    aria-label={t("{year} fee description", { year: yearLabel })}
                     maxLength={1000}
                     enterKeyHint="done"
                     value={editDescription}
@@ -379,7 +381,7 @@ export function AnnualFeeHistorySection({ card, accentTint, onUpdated, expanded,
                     <button
                       onClick={() => startEdit(event, fee)}
                       className={ROW_ACTION_CLASS}
-                      aria-label={`Edit the ${yearLabel} fee event`}
+                      aria-label={t("Edit the {year} fee event", { year: yearLabel })}
                     >
                       <Pencil className="h-3 w-3 text-muted-foreground" />
                     </button>
@@ -394,15 +396,15 @@ export function AnnualFeeHistorySection({ card, accentTint, onUpdated, expanded,
                           onClick={() => handleDelete(event.id)}
                           className="inline-flex min-h-[44px] items-center px-1 text-[10px] font-medium text-danger hover:underline sm:min-h-0"
                           disabled={saving}
-                          aria-label={`Confirm delete the ${yearLabel} fee event`}
+                          aria-label={t("Confirm delete the {year} fee event", { year: yearLabel })}
                         >
-                          {deleteInFlight ? "Deleting..." : "Delete?"}
+                          {deleteInFlight ? t("Deleting...") : t("Delete?")}
                         </button>
                         <button
                           onClick={() => setDeletingEventId(null)}
                           className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded p-0.5 hover:bg-muted sm:min-h-0 sm:min-w-0"
                           disabled={saving}
-                          aria-label={`Keep the ${yearLabel} fee event`}
+                          aria-label={t("Keep the {year} fee event", { year: yearLabel })}
                         >
                           <X className="h-3 w-3 text-muted-foreground" />
                         </button>
@@ -412,7 +414,7 @@ export function AnnualFeeHistorySection({ card, accentTint, onUpdated, expanded,
                         onClick={() => setDeletingEventId(event.id)}
                         className={ROW_ACTION_CLASS}
                         disabled={saving}
-                        aria-label={`Delete the ${yearLabel} fee event`}
+                        aria-label={t("Delete the {year} fee event", { year: yearLabel })}
                       >
                         <Trash2 className="h-3 w-3 text-muted-foreground hover:text-danger" />
                       </button>
@@ -439,7 +441,7 @@ export function AnnualFeeHistorySection({ card, accentTint, onUpdated, expanded,
                     className={`px-2 py-0.5 rounded transition-colors ${!addIsRefund ? "bg-background shadow-sm font-medium" : "text-muted-foreground hover:text-foreground"}`}
                     onClick={() => setAddIsRefund(false)}
                   >
-                    Fee
+                    {t("Fee")}
                   </button>
                   <button
                     type="button"
@@ -447,18 +449,18 @@ export function AnnualFeeHistorySection({ card, accentTint, onUpdated, expanded,
                     className={`px-2 py-0.5 rounded transition-colors ${addIsRefund ? "bg-background shadow-sm font-medium text-green-600 dark:text-green-400" : "text-muted-foreground hover:text-foreground"}`}
                     onClick={() => setAddIsRefund(true)}
                   >
-                    Refund
+                    {t("Refund")}
                   </button>
                 </div>
-                <DatePicker value={addDateValue} onChange={setAddDateValue} placeholder="Date" className="h-8 w-auto px-2 text-xs" />
+                <DatePicker value={addDateValue} onChange={setAddDateValue} placeholder={t("Date")} className="h-8 w-auto px-2 text-xs" />
               </div>
               <div className="flex items-center gap-1.5">
                 <Input
                   className="h-8 w-24 text-sm"
                   type="number"
                   inputMode="numeric"
-                  placeholder="Amount"
-                  aria-label={addIsRefund ? "Refund amount" : "Fee amount"}
+                  placeholder={t("Amount")}
+                  aria-label={addIsRefund ? t("Refund amount") : t("Fee amount")}
                   value={addFeeValue}
                   onChange={(e) => setAddFeeValue(e.target.value)}
                   onKeyDown={(e) => {
@@ -472,7 +474,7 @@ export function AnnualFeeHistorySection({ card, accentTint, onUpdated, expanded,
                   variant="ghost"
                   className="h-8 w-8 p-0 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0"
                   disabled={saving}
-                  aria-label={addIsRefund ? "Add refund event" : "Add fee event"}
+                  aria-label={addIsRefund ? t("Add refund event") : t("Add fee event")}
                   onClick={handleAdd}
                 >
                   {saving ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
@@ -482,7 +484,7 @@ export function AnnualFeeHistorySection({ card, accentTint, onUpdated, expanded,
                   variant="ghost"
                   className="h-8 w-8 p-0 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0"
                   disabled={saving}
-                  aria-label="Cancel adding a fee event"
+                  aria-label={t("Cancel adding a fee event")}
                   onClick={resetAddForm}
                 >
                   <X className="h-3 w-3" />
@@ -491,8 +493,8 @@ export function AnnualFeeHistorySection({ card, accentTint, onUpdated, expanded,
             </div>
             <Input
               className="h-8 text-xs"
-              placeholder={addIsRefund ? "Description (e.g., Prorated refund, Retention credit)" : "Description (optional)"}
-              aria-label="Description"
+              placeholder={addIsRefund ? t("Description (e.g., Prorated refund, Retention credit)") : t("Description (optional)")}
+              aria-label={t("Description")}
               maxLength={1000}
               enterKeyHint="done"
               value={addDescription}
@@ -514,7 +516,7 @@ export function AnnualFeeHistorySection({ card, accentTint, onUpdated, expanded,
                 the next fee date to roughly 2.2:1. */}
             <div className="flex items-center justify-between rounded-md px-2 py-1.5 italic">
               <div className="flex items-center gap-3 text-sm">
-                <span className="w-12 shrink-0 text-xs text-muted-foreground">Year {nextYearNumber}</span>
+                <span className="w-12 shrink-0 text-xs text-muted-foreground">{t("Year {n}", { n: nextYearNumber })}</span>
                 <span className="text-muted-foreground">
                   ~{format(nextFeeDate, "MMM yyyy")}
                 </span>

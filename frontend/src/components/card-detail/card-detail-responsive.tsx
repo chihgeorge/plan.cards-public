@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/drawer";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CardDetailContent } from "./card-detail-content";
+import { useT } from "@/lib/i18n";
 
 interface CardDetailResponsiveProps {
   card: Card;
@@ -30,6 +31,7 @@ interface CardDetailResponsiveProps {
 }
 
 export function CardDetailResponsive({ card, open, onClose, onUpdated, onDeleted, profileName }: CardDetailResponsiveProps) {
+  const t = useT();
   const isDesktop = useMediaQuery("(min-width: 768px)");
 
   // The Edit Card form guards its own X and Cancel with a Discard prompt, but
@@ -56,9 +58,9 @@ export function CardDetailResponsive({ card, open, onClose, onUpdated, onDeleted
     <ConfirmDialog
       open={confirmDiscard}
       onOpenChange={setConfirmDiscard}
-      title="Discard Changes"
-      description="This card has unsaved changes in the Edit Card form. Discard them?"
-      confirmLabel="Discard"
+      title={t("Discard Changes")}
+      description={t("This card has unsaved changes in the Edit Card form. Discard them?")}
+      confirmLabel={t("Discard")}
       variant="destructive"
       onConfirm={() => { setConfirmDiscard(false); setDirty(false); onClose(); }}
     />

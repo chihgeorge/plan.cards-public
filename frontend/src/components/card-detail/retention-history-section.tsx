@@ -14,6 +14,9 @@ import { formatCurrency, formatDate, parseIntStrict, parseDateStr } from "@/lib/
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { Gift, Pencil, Check, X, Trash2, Plus, ChevronDown } from "lucide-react";
+import { useT, tNow, translate, type Vars } from "@/lib/i18n";
+
+type Translate = (en: string, vars?: Vars) => string;
 
 interface RetentionHistorySectionProps {
   card: Card;
@@ -50,17 +53,18 @@ const SECTION_HEADER_CLASS =
 function parseOfferField(raw: string, label: string): number | null {
   if (!raw.trim()) return null; // explicitly cleared
   const num = parseIntStrict(raw);
-  if (num === null) throw new Error(`${label} must be a whole number`);
+  if (num === null) throw new Error(tNow("{field} must be a whole number", { field: label }));
   return num;
 }
 
-function formatOfferDetails(meta: Record<string, unknown>): string {
+// `t` defaults to English: the same summary goes into a bonus description saved on the server.
+function formatOfferDetails(meta: Record<string, unknown>, t: Translate = (en, vars) => translate("en", en, vars)): string {
   const parts: string[] = [];
   // Locale pinned to match formatCurrency: on a de-DE browser the two halves of
   // this string would otherwise group digits differently in the same sentence.
-  if (meta.offer_points) parts.push(`${Number(meta.offer_points).toLocaleString("en-US")} points`);
-  if (meta.offer_credit) parts.push(`${formatCurrency(Number(meta.offer_credit))} credit`);
-  return parts.length > 0 ? parts.join(" + ") : "No offer details";
+  if (meta.offer_points) parts.push(t("{points} points", { points: Number(meta.offer_points).toLocaleString("en-US") }));
+  if (meta.offer_credit) parts.push(t("{amount} credit", { amount: formatCurrency(Number(meta.offer_credit)) }));
+  return parts.length > 0 ? parts.join(" + ") : t("No offer details");
 }
 
 function findLinkedBonus(card: Card, eventId: number): CardBonus | undefined {
@@ -68,14 +72,15 @@ function findLinkedBonus(card: Card, eventId: number): CardBonus | undefined {
 }
 
 /** Human-readable summary of what a linked bonus is tracking, for the confirm copy. */
-function describeBonus(bonus: CardBonus): string {
+function describeBonus(bonus: CardBonus, t: Translate): string {
   const bits: string[] = [];
-  if (bonus.spend_requirement) bits.push(`${formatCurrency(bonus.spend_requirement)} of spend`);
-  if (bonus.spend_deadline) bits.push(`due ${formatDate(bonus.spend_deadline)}`);
-  return bits.length > 0 ? ` (${bits.join(", ")})` : "";
+  if (bonus.spend_requirement) bits.push(t("{amount} of spend", { amount: formatCurrency(bonus.spend_requirement) }));
+  if (bonus.spend_deadline) bits.push(t("due {date}", { date: formatDate(bonus.spend_deadline) }));
+  return bits.length > 0 ? t(" ({details})", { details: bits.join(t(", ")) }) : "";
 }
 
 export function RetentionHistorySection({ card, accentTint, onUpdated, expanded, onToggleExpand, onExpand }: RetentionHistorySectionProps) {
+  const t = useT();
   // One id prefix per form. Radix's Label creates no implicit association and
   // neither form wraps its controls, so without these every field announced
   // unlabelled and clicking a label focused nothing.
@@ -121,15 +126,15 @@ export function RetentionHistorySection({ card, accentTint, onUpdated, expanded,
   const handleAdd = async () => {
     if (saving) return;
     if (!addDate) {
-      setError("Pick a date for this offer.");
+      setError(t("Pick a date for this offer."));
       return;
     }
     setSaving(true);
     setError(null);
     try {
-      const points = parseOfferField(addPoints, "Points");
-      const credit = parseOfferField(addCredit, "Credit");
-      const spendReq = addHasSpend && addAccepted ? parseOfferField(addSpendReq, "Spend") : null;
+      const points = parseOfferField(addPoints, t("Points"));
+      const credit = parseOfferField(addCredit, t("Credit"));
+      const spendReq = addHasSpend && addAccepted ? parseOfferField(addSpendReq, t("Spend")) : null;
 
       await createRetentionOffer(card.id, {
         event_date: format(addDate, "yyyy-MM-dd"),
@@ -143,9 +148,9 @@ export function RetentionHistorySection({ card, accentTint, onUpdated, expanded,
       });
       resetAddForm();
       onUpdated();
-      toast.success("Retention offer added");
+      toast.success(t("Retention offer added"));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to add retention offer");
+      setError(e instanceof Error ? e.message : t("Failed to add retention offer"));
     } finally {
       setSaving(false);
     }
@@ -174,7 +179,7 @@ export function RetentionHistorySection({ card, accentTint, onUpdated, expanded,
   const performSave = async (event: CardEvent, allowBonusDelete: boolean) => {
     if (saving) return;
     if (!editDate) {
-      setError("Pick a date for this offer.");
+      setError(t("Pick a date for this offer."));
       return;
     }
     setSaving(true);
@@ -186,12 +191,12 @@ export function RetentionHistorySection({ card, accentTint, onUpdated, expanded,
     try {
       // Parse everything up front so an unparseable field aborts before the
       // first write instead of half-applying.
-      const points = parseOfferField(editPoints, "Points");
-      const credit = parseOfferField(editCredit, "Credit");
+      const points = parseOfferField(editPoints, t("Points"));
+      const credit = parseOfferField(editCredit, t("Credit"));
       // Only parsed when the spend section is actually in play — otherwise a
       // stale value left behind by toggling the section off would abort a save
       // over a field the user can no longer see. Matches handleAdd.
-      const spendReq = editAccepted && editHasSpend ? parseOfferField(editSpendReq, "Spend") : null;
+      const spendReq = editAccepted && editHasSpend ? parseOfferField(editSpendReq, t("Spend")) : null;
 
       const metadata: Record<string, unknown> = { accepted: editAccepted };
       if (points !== null) metadata.offer_points = points;
@@ -237,10 +242,10 @@ export function RetentionHistorySection({ card, accentTint, onUpdated, expanded,
 
       cancelEdit();
       onUpdated();
-      toast.success("Retention offer updated");
+      toast.success(t("Retention offer updated"));
     } catch (e) {
-      const message = e instanceof Error ? e.message : "Failed to update retention offer";
-      setError(eventSaved ? `Offer saved, but its spend tracker did not: ${message}` : message);
+      const message = e instanceof Error ? e.message : t("Failed to update retention offer");
+      setError(eventSaved ? t("Offer saved, but its spend tracker did not: {message}", { message }) : message);
       if (eventSaved) onUpdated();
     } finally {
       setSaving(false);
@@ -252,7 +257,7 @@ export function RetentionHistorySection({ card, accentTint, onUpdated, expanded,
     // Checked here as well as in performSave so a missing date is reported
     // before the confirm below, not after the user has agreed to it.
     if (!editDate) {
-      setError("Pick a date for this offer.");
+      setError(t("Pick a date for this offer."));
       return;
     }
     const linkedBonus = findLinkedBonus(card, event.id);
@@ -278,9 +283,9 @@ export function RetentionHistorySection({ card, accentTint, onUpdated, expanded,
       await deleteEvent(eventId);
       setDeletingEventId(null);
       onUpdated();
-      toast.success("Retention offer deleted");
+      toast.success(t("Retention offer deleted"));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to delete event");
+      setError(e instanceof Error ? e.message : t("Failed to delete event"));
     } finally {
       setSaving(false);
       setDeleteInFlight(false);
@@ -331,7 +336,7 @@ export function RetentionHistorySection({ card, accentTint, onUpdated, expanded,
         <button onClick={onToggleExpand} aria-expanded={expanded} className={SECTION_HEADER_CLASS}>
           <ChevronDown className={`h-3.5 w-3.5 text-muted-foreground transition-transform ${!expanded ? "-rotate-90" : ""}`} />
           <Gift className="h-4 w-4 text-muted-foreground" />
-          <h4 className="font-medium text-sm">Retention History</h4>
+          <h4 className="font-medium text-sm">{t("Retention History")}</h4>
         </button>
         <Button
           size="sm"
@@ -340,20 +345,20 @@ export function RetentionHistorySection({ card, accentTint, onUpdated, expanded,
           onClick={() => { onExpand(); setShowAddForm(true); setEditingEventId(null); setDeletingEventId(null); }}
         >
           <Plus className="h-3 w-3" />
-          Add
+          {t("Add")}
         </Button>
       </div>
 
       {error && (
         <div className="rounded-lg border border-destructive/50 bg-destructive/5 p-2 text-xs text-danger flex items-center justify-between">
           <span>{error}</span>
-          <button onClick={() => setError(null)} className="ml-2 hover:opacity-70" aria-label="Dismiss error"><X className="h-3 w-3" /></button>
+          <button onClick={() => setError(null)} className="ml-2 hover:opacity-70" aria-label={t("Dismiss error")}><X className="h-3 w-3" /></button>
         </div>
       )}
 
       {expanded && <>
       {retentionEvents.length === 0 && !showAddForm && (
-        <p className="text-sm text-muted-foreground">No retention offers recorded.</p>
+        <p className="text-sm text-muted-foreground">{t("No retention offers recorded.")}</p>
       )}
 
       <div className="space-y-1">
@@ -364,32 +369,32 @@ export function RetentionHistorySection({ card, accentTint, onUpdated, expanded,
               {/* DatePicker takes no id, so the label names the group instead of
                   pointing at a control that cannot carry the association. */}
               <div className="space-y-1" role="group" aria-labelledby={`${addId}-date-label`}>
-                <Label id={`${addId}-date-label`} className="text-xs">Date</Label>
-                <DatePicker value={addDate} onChange={setAddDate} placeholder="Date" />
+                <Label id={`${addId}-date-label`} className="text-xs">{t("Date")}</Label>
+                <DatePicker value={addDate} onChange={setAddDate} placeholder={t("Date")} />
               </div>
               <div className="flex items-center gap-2 pt-5">
                 {/* The text beside this switch is its STATE, not its name, so the
                     Switch carries an aria-label and this stays a plain <span> —
                     a <Label> here would be a caption bound to no control. */}
-                <Switch checked={addAccepted} onCheckedChange={setAddAccepted} aria-label="Offer accepted" />
-                <span className="text-xs font-normal leading-snug">{addAccepted ? "Accepted" : "Declined"}</span>
+                <Switch checked={addAccepted} onCheckedChange={setAddAccepted} aria-label={t("Offer accepted")} />
+                <span className="text-xs font-normal leading-snug">{addAccepted ? t("Accepted") : t("Declined")}</span>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
-                <Label htmlFor={`${addId}-points`} className="text-xs">Points</Label>
-                <Input id={`${addId}-points`} className="h-7 text-sm" type="number" inputMode="numeric" min="1" value={addPoints} onChange={(e) => setAddPoints(e.target.value)} placeholder="e.g. 30000" />
+                <Label htmlFor={`${addId}-points`} className="text-xs">{t("Points")}</Label>
+                <Input id={`${addId}-points`} className="h-7 text-sm" type="number" inputMode="numeric" min="1" value={addPoints} onChange={(e) => setAddPoints(e.target.value)} placeholder={t("e.g. 30000")} />
               </div>
               <div className="space-y-1">
-                <Label htmlFor={`${addId}-credit`} className="text-xs">Credit ($)</Label>
-                <Input id={`${addId}-credit`} className="h-7 text-sm" type="number" inputMode="numeric" min="1" value={addCredit} onChange={(e) => setAddCredit(e.target.value)} placeholder="e.g. 75" />
+                <Label htmlFor={`${addId}-credit`} className="text-xs">{t("Credit ($)")}</Label>
+                <Input id={`${addId}-credit`} className="h-7 text-sm" type="number" inputMode="numeric" min="1" value={addCredit} onChange={(e) => setAddCredit(e.target.value)} placeholder={t("e.g. 75")} />
               </div>
             </div>
             <Input
               id={`${addId}-description`}
               className="h-7 text-xs"
-              placeholder="Description (optional)"
-              aria-label="Description"
+              placeholder={t("Description (optional)")}
+              aria-label={t("Description")}
               maxLength={1000}
               enterKeyHint="done"
               value={addDescription}
@@ -401,25 +406,25 @@ export function RetentionHistorySection({ card, accentTint, onUpdated, expanded,
               <div className="space-y-2">
                 <div className="flex items-center gap-2">
                   <Switch id={`${addId}-hasspend`} checked={addHasSpend} onCheckedChange={setAddHasSpend} />
-                  <Label htmlFor={`${addId}-hasspend`} className="text-xs font-normal">Spend requirement</Label>
+                  <Label htmlFor={`${addId}-hasspend`} className="text-xs font-normal">{t("Spend requirement")}</Label>
                 </div>
                 {addHasSpend && (
                   <div className="rounded-lg border bg-muted/20 p-2 space-y-2">
                     <div className="grid grid-cols-2 gap-2">
                       <div className="space-y-1">
-                        <Label htmlFor={`${addId}-spend`} className="text-xs">Spend ($)</Label>
-                        <Input id={`${addId}-spend`} className="h-7 text-sm" type="number" inputMode="numeric" min="1" value={addSpendReq} onChange={(e) => setAddSpendReq(e.target.value)} placeholder="e.g. 3000" />
+                        <Label htmlFor={`${addId}-spend`} className="text-xs">{t("Spend ($)")}</Label>
+                        <Input id={`${addId}-spend`} className="h-7 text-sm" type="number" inputMode="numeric" min="1" value={addSpendReq} onChange={(e) => setAddSpendReq(e.target.value)} placeholder={t("e.g. 3000")} />
                       </div>
                       <div className="space-y-1" role="group" aria-labelledby={`${addId}-deadline-label`}>
-                        <Label id={`${addId}-deadline-label`} className="text-xs">Deadline</Label>
-                        <DatePicker value={addSpendDeadline} onChange={setAddSpendDeadline} placeholder="Deadline" />
+                        <Label id={`${addId}-deadline-label`} className="text-xs">{t("Deadline")}</Label>
+                        <DatePicker value={addSpendDeadline} onChange={setAddSpendDeadline} placeholder={t("Deadline")} />
                       </div>
                     </div>
                     <Input
                       id={`${addId}-spendnotes`}
                       className="h-7 text-xs"
-                      placeholder="Spend notes (optional)"
-                      aria-label="Spend notes"
+                      placeholder={t("Spend notes (optional)")}
+                      aria-label={t("Spend notes")}
                       maxLength={1000}
                       enterKeyHint="done"
                       value={addSpendNotes}
@@ -432,10 +437,10 @@ export function RetentionHistorySection({ card, accentTint, onUpdated, expanded,
 
             <div className="flex gap-1.5">
               <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={saving || !addDate} onClick={handleAdd}>
-                <Check className="h-3 w-3 mr-1" />{saving ? "Adding..." : "Add"}
+                <Check className="h-3 w-3 mr-1" />{saving ? t("Adding...") : t("Add")}
               </Button>
               <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={saving} onClick={resetAddForm}>
-                <X className="h-3 w-3 mr-1" />Cancel
+                <X className="h-3 w-3 mr-1" />{t("Cancel")}
               </Button>
             </div>
           </div>
@@ -446,7 +451,7 @@ export function RetentionHistorySection({ card, accentTint, onUpdated, expanded,
           const isEditing = editingEventId === event.id;
           const accepted = meta.accepted !== false;
           const linkedBonus = findLinkedBonus(card, event.id);
-          const offerLabel = `${formatDate(event.event_date)} retention offer`;
+          const offerLabel = t("{date} retention offer", { date: formatDate(event.event_date) });
 
           return (
             <div key={event.id} className="group flex items-center justify-between rounded-md px-2 py-1.5 hover:bg-muted/40">
@@ -454,30 +459,30 @@ export function RetentionHistorySection({ card, accentTint, onUpdated, expanded,
                 <div className="flex-1 space-y-2">
                   <div className="grid grid-cols-2 gap-2">
                     <div className="space-y-1" role="group" aria-labelledby={`${editId}-date-label`}>
-                      <Label id={`${editId}-date-label`} className="text-xs">Date</Label>
-                      <DatePicker value={editDate} onChange={setEditDate} placeholder="Date" />
+                      <Label id={`${editId}-date-label`} className="text-xs">{t("Date")}</Label>
+                      <DatePicker value={editDate} onChange={setEditDate} placeholder={t("Date")} />
                     </div>
                     <div className="flex items-center gap-2 pt-5">
                       {/* State, not a name — see the add form above. */}
-                      <Switch checked={editAccepted} onCheckedChange={setEditAccepted} aria-label="Offer accepted" />
-                      <span className="text-xs font-normal leading-snug">{editAccepted ? "Accepted" : "Declined"}</span>
+                      <Switch checked={editAccepted} onCheckedChange={setEditAccepted} aria-label={t("Offer accepted")} />
+                      <span className="text-xs font-normal leading-snug">{editAccepted ? t("Accepted") : t("Declined")}</span>
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div className="space-y-1">
-                      <Label htmlFor={`${editId}-points`} className="text-xs">Points</Label>
-                      <Input id={`${editId}-points`} className="h-7 text-sm" type="number" inputMode="numeric" min="1" value={editPoints} onChange={(e) => setEditPoints(e.target.value)} placeholder="e.g. 30000" />
+                      <Label htmlFor={`${editId}-points`} className="text-xs">{t("Points")}</Label>
+                      <Input id={`${editId}-points`} className="h-7 text-sm" type="number" inputMode="numeric" min="1" value={editPoints} onChange={(e) => setEditPoints(e.target.value)} placeholder={t("e.g. 30000")} />
                     </div>
                     <div className="space-y-1">
-                      <Label htmlFor={`${editId}-credit`} className="text-xs">Credit ($)</Label>
-                      <Input id={`${editId}-credit`} className="h-7 text-sm" type="number" inputMode="numeric" min="1" value={editCredit} onChange={(e) => setEditCredit(e.target.value)} placeholder="e.g. 75" />
+                      <Label htmlFor={`${editId}-credit`} className="text-xs">{t("Credit ($)")}</Label>
+                      <Input id={`${editId}-credit`} className="h-7 text-sm" type="number" inputMode="numeric" min="1" value={editCredit} onChange={(e) => setEditCredit(e.target.value)} placeholder={t("e.g. 75")} />
                     </div>
                   </div>
                   <Input
                     id={`${editId}-description`}
                     className="h-7 text-xs"
-                    placeholder="Description (optional)"
-                    aria-label="Description"
+                    placeholder={t("Description (optional)")}
+                    aria-label={t("Description")}
                     maxLength={1000}
                     enterKeyHint="done"
                     value={editDescription}
@@ -489,25 +494,25 @@ export function RetentionHistorySection({ card, accentTint, onUpdated, expanded,
                     <div className="space-y-2">
                       <div className="flex items-center gap-2">
                         <Switch id={`${editId}-hasspend`} checked={editHasSpend} onCheckedChange={setEditHasSpend} />
-                        <Label htmlFor={`${editId}-hasspend`} className="text-xs font-normal">Spend requirement</Label>
+                        <Label htmlFor={`${editId}-hasspend`} className="text-xs font-normal">{t("Spend requirement")}</Label>
                       </div>
                       {editHasSpend && (
                         <div className="rounded-lg border bg-muted/20 p-2 space-y-2">
                           <div className="grid grid-cols-2 gap-2">
                             <div className="space-y-1">
-                              <Label htmlFor={`${editId}-spend`} className="text-xs">Spend ($)</Label>
-                              <Input id={`${editId}-spend`} className="h-7 text-sm" type="number" inputMode="numeric" min="1" value={editSpendReq} onChange={(e) => setEditSpendReq(e.target.value)} placeholder="e.g. 3000" />
+                              <Label htmlFor={`${editId}-spend`} className="text-xs">{t("Spend ($)")}</Label>
+                              <Input id={`${editId}-spend`} className="h-7 text-sm" type="number" inputMode="numeric" min="1" value={editSpendReq} onChange={(e) => setEditSpendReq(e.target.value)} placeholder={t("e.g. 3000")} />
                             </div>
                             <div className="space-y-1" role="group" aria-labelledby={`${editId}-deadline-label`}>
-                              <Label id={`${editId}-deadline-label`} className="text-xs">Deadline</Label>
-                              <DatePicker value={editSpendDeadline} onChange={setEditSpendDeadline} placeholder="Deadline" />
+                              <Label id={`${editId}-deadline-label`} className="text-xs">{t("Deadline")}</Label>
+                              <DatePicker value={editSpendDeadline} onChange={setEditSpendDeadline} placeholder={t("Deadline")} />
                             </div>
                           </div>
                           <Input
                             id={`${editId}-spendnotes`}
                             className="h-7 text-xs"
-                            placeholder="Spend notes (optional)"
-                            aria-label="Spend notes"
+                            placeholder={t("Spend notes (optional)")}
+                            aria-label={t("Spend notes")}
                             maxLength={1000}
                             enterKeyHint="done"
                             value={editSpendNotes}
@@ -520,10 +525,10 @@ export function RetentionHistorySection({ card, accentTint, onUpdated, expanded,
 
                   <div className="flex gap-1.5">
                     <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={saving} onClick={() => handleSave(event)}>
-                      <Check className="h-3 w-3 mr-1" />{saving ? "Saving..." : "Save"}
+                      <Check className="h-3 w-3 mr-1" />{saving ? t("Saving...") : t("Save")}
                     </Button>
                     <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" disabled={saving} onClick={cancelEdit}>
-                      <X className="h-3 w-3 mr-1" />Cancel
+                      <X className="h-3 w-3 mr-1" />{t("Cancel")}
                     </Button>
                   </div>
                 </div>
@@ -535,19 +540,19 @@ export function RetentionHistorySection({ card, accentTint, onUpdated, expanded,
                         date itself was breaking across three lines. */}
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
                       <span className="text-muted-foreground text-xs">{formatDate(event.event_date)}</span>
-                      <span className="font-medium text-sm">{formatOfferDetails(meta)}</span>
+                      <span className="font-medium text-sm">{formatOfferDetails(meta, t)}</span>
                       <Badge
                         variant={accepted ? "success" : "secondary"}
                         className="shrink-0 text-[10px]"
                       >
-                        {accepted ? "Accepted" : "Declined"}
+                        {accepted ? t("Accepted") : t("Declined")}
                       </Badge>
                       {linkedBonus && (
                         <Badge
                           variant={linkedBonus.bonus_earned ? "success" : "outline"}
                           className="shrink-0 text-[10px]"
                         >
-                          {linkedBonus.bonus_earned ? "Earned" : "Tracking"}
+                          {linkedBonus.bonus_earned ? t("Earned") : t("Tracking")}
                         </Badge>
                       )}
                     </div>
@@ -559,7 +564,7 @@ export function RetentionHistorySection({ card, accentTint, onUpdated, expanded,
                     <button
                       onClick={() => startEdit(event)}
                       className={ROW_ACTION_CLASS}
-                      aria-label={`Edit the ${offerLabel}`}
+                      aria-label={t("Edit the {offer}", { offer: offerLabel })}
                     >
                       <Pencil className="h-3 w-3 text-muted-foreground" />
                     </button>
@@ -574,15 +579,15 @@ export function RetentionHistorySection({ card, accentTint, onUpdated, expanded,
                           onClick={() => handleDelete(event.id)}
                           className="inline-flex min-h-[44px] items-center px-1 text-[10px] font-medium text-danger hover:underline sm:min-h-0"
                           disabled={saving}
-                          aria-label={`Confirm delete the ${offerLabel}`}
+                          aria-label={t("Confirm delete the {offer}", { offer: offerLabel })}
                         >
-                          {deleteInFlight ? "Deleting..." : "Delete?"}
+                          {deleteInFlight ? t("Deleting...") : t("Delete?")}
                         </button>
                         <button
                           onClick={() => setDeletingEventId(null)}
                           className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded p-0.5 hover:bg-muted sm:min-h-0 sm:min-w-0"
                           disabled={saving}
-                          aria-label={`Keep the ${offerLabel}`}
+                          aria-label={t("Keep the {offer}", { offer: offerLabel })}
                         >
                           <X className="h-3 w-3 text-muted-foreground" />
                         </button>
@@ -592,7 +597,7 @@ export function RetentionHistorySection({ card, accentTint, onUpdated, expanded,
                         onClick={() => setDeletingEventId(event.id)}
                         className={ROW_ACTION_CLASS}
                         disabled={saving}
-                        aria-label={`Delete the ${offerLabel}`}
+                        aria-label={t("Delete the {offer}", { offer: offerLabel })}
                       >
                         <Trash2 className="h-3 w-3 text-muted-foreground hover:text-danger" />
                       </button>
@@ -610,15 +615,15 @@ export function RetentionHistorySection({ card, accentTint, onUpdated, expanded,
       <ConfirmDialog
         open={pendingBonusDelete !== null}
         onOpenChange={(next) => { if (!next) setPendingBonusDelete(null); }}
-        title="Remove the spend tracker?"
+        title={t("Remove the spend tracker?")}
         description={
           pendingBonusDelete
-            ? `Saving without a spend requirement deletes this offer's spend tracker${describeBonus(pendingBonusDelete.bonus)}, along with its deadline and reminder. The retention offer itself is kept.`
+            ? t("Saving without a spend requirement deletes this offer's spend tracker{details}, along with its deadline and reminder. The retention offer itself is kept.", { details: describeBonus(pendingBonusDelete.bonus, t) })
             : ""
         }
         variant="destructive"
-        confirmLabel="Save and remove"
-        pendingLabel="Saving..."
+        confirmLabel={t("Save and remove")}
+        pendingLabel={t("Saving...")}
         onConfirm={async () => {
           const target = pendingBonusDelete;
           if (!target) return;

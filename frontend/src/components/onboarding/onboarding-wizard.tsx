@@ -13,6 +13,7 @@ import { OAuthProviderIcon } from "@/components/ui/oauth-icons";
 import { copyToClipboard } from "@/lib/clipboard";
 import { completeSetup, getOAuthPresets, API_BASE, type OAuthPreset } from "@/lib/api";
 import { useAppStore } from "@/hooks/use-app-store";
+import { useT } from "@/lib/i18n";
 import type { AuthMode } from "@/types";
 
 type HostingMode = "home" | "public";
@@ -35,6 +36,7 @@ interface WizardState {
 }
 
 export function OnboardingWizard() {
+  const t = useT();
   const { hasExistingData, setupTokenRequired, setSetupComplete } = useAppStore();
   const [step, setStep] = useState(0);
   const [error, setError] = useState("");
@@ -73,10 +75,10 @@ export function OnboardingWizard() {
         setState((s) => (s.oauthPreset || presets.length === 0 ? s : { ...s, oauthPreset: presets[0].name }));
       })
       .catch((e) => {
-        setPresetsError(e instanceof Error ? e.message : "Couldn't load the OAuth provider list.");
+        setPresetsError(e instanceof Error ? e.message : t("Couldn't load the OAuth provider list."));
       })
       .finally(() => setPresetsLoading(false));
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     if (state.authMode === "multi_user_oauth" && oauthPresets.length === 0 && !presetsLoading) {
@@ -136,7 +138,7 @@ export function OnboardingWizard() {
 
     if (state.authMode !== "open" && state.authMode !== "multi_user_oauth" &&
         state.adminPassword !== state.confirmPassword) {
-      setError("Passwords do not match");
+      setError(t("Passwords do not match"));
       return;
     }
 
@@ -168,7 +170,7 @@ export function OnboardingWizard() {
           `${API_BASE}/api/auth/oauth/${providerName}/authorize?redirect_uri=${encodeURIComponent(redirectUri)}`
         );
         const data = await res.json();
-        if (!res.ok) throw new Error(data.detail || "Failed to start OAuth flow");
+        if (!res.ok) throw new Error(data.detail || t("Failed to start OAuth flow"));
 
         window.location.href = data.authorization_url;
       } else {
@@ -186,7 +188,7 @@ export function OnboardingWizard() {
       }
     } catch (e) {
       localStorage.removeItem("oauth_provider");
-      setError(e instanceof Error ? e.message : "Setup failed");
+      setError(e instanceof Error ? e.message : t("Setup failed"));
       // If OAuth setup succeeded but redirect failed, reload to show login page.
       // A rejected setup (e.g. a wrong setup token) keeps the wizard and its input.
       if (isOAuthFlow && setupDone) {
@@ -244,11 +246,11 @@ export function OnboardingWizard() {
                 disabled={step === 0}
               >
                 <ChevronLeft className="h-4 w-4 mr-1" />
-                Back
+                {t("Back")}
               </Button>
               {step < totalSteps - 1 ? (
                 <Button onClick={() => setStep((s) => s + 1)} disabled={!canGoNext()}>
-                  Next
+                  {t("Next")}
                   <ChevronRight className="h-4 w-4 ml-1" />
                 </Button>
               ) : (
@@ -256,12 +258,12 @@ export function OnboardingWizard() {
                   {/* A success checkmark next to "Setting up..." claimed the
                       setup had already finished. */}
                   {submitting ? (
-                    <><Loader2 className="h-4 w-4 mr-1 animate-spin" />Setting up...</>
+                    <><Loader2 className="h-4 w-4 mr-1 animate-spin" />{t("Setting up...")}</>
                   ) : (
                     <>
                       {state.authMode === "multi_user_oauth"
-                        ? "Complete & Connect OAuth"
-                        : "Complete Setup"}
+                        ? t("Complete & Connect OAuth")
+                        : t("Complete Setup")}
                       <Check className="h-4 w-4 ml-1" />
                     </>
                   )}
@@ -276,40 +278,42 @@ export function OnboardingWizard() {
 }
 
 function WelcomeStep({ hasExistingData }: { hasExistingData: boolean }) {
+  const t = useT();
   return (
     <div className="text-center space-y-4">
       <Logo className="h-20 w-20 mx-auto" />
-      <h1 className="text-2xl font-bold tracking-tight">Welcome to plan.cards</h1>
+      <h1 className="text-2xl font-bold tracking-tight">{t("Welcome to plan.cards")}</h1>
       <p className="text-muted-foreground">
         {hasExistingData
-          ? "We detected existing data. Let's set up authentication to secure your instance."
-          : "Let's get your instance set up. This will only take a moment."}
+          ? t("We detected existing data. Let's set up authentication to secure your instance.")
+          : t("Let's get your instance set up. This will only take a moment.")}
       </p>
     </div>
   );
 }
 
 function HostingStep({ value, onChange }: { value: HostingMode | null; onChange: (m: HostingMode) => void }) {
+  const t = useT();
   return (
     <div className="space-y-4">
       <div className="text-center space-y-2">
-        <h1 className="text-xl font-semibold">How will you host this?</h1>
-        <p className="text-sm text-muted-foreground">This helps us recommend the right security settings</p>
+        <h1 className="text-xl font-semibold">{t("How will you host this?")}</h1>
+        <p className="text-sm text-muted-foreground">{t("This helps us recommend the right security settings")}</p>
       </div>
       <div className="grid gap-3">
         <OptionCard
           selected={value === "home"}
           onClick={() => onChange("home")}
           icon={<Home className="h-5 w-5" />}
-          title="Home / Local Network"
-          description="Running on your home server, NAS, or local machine"
+          title={t("Home / Local Network")}
+          description={t("Running on your home server, NAS, or local machine")}
         />
         <OptionCard
           selected={value === "public"}
           onClick={() => onChange("public")}
           icon={<Globe className="h-5 w-5" />}
-          title="Public / Cloud"
-          description="Accessible from the internet (VPS, cloud hosting, etc.)"
+          title={t("Public / Cloud")}
+          description={t("Accessible from the internet (VPS, cloud hosting, etc.)")}
         />
       </div>
     </div>
@@ -325,11 +329,12 @@ function AuthModeStep({
   value: AuthMode | null;
   onChange: (m: AuthMode) => void;
 }) {
+  const t = useT();
   return (
     <div className="space-y-4">
       <div className="text-center space-y-2">
-        <h1 className="text-xl font-semibold">Choose authentication</h1>
-        <p className="text-sm text-muted-foreground">You can always upgrade later — including OAuth/SSO</p>
+        <h1 className="text-xl font-semibold">{t("Choose authentication")}</h1>
+        <p className="text-sm text-muted-foreground">{t("You can always upgrade later — including OAuth/SSO")}</p>
       </div>
       <div className="grid gap-3">
         {hostingMode === "home" && (
@@ -337,34 +342,34 @@ function AuthModeStep({
             selected={value === "open"}
             onClick={() => onChange("open")}
             icon={<Shield className="h-5 w-5" />}
-            title="No Password"
-            description="Quick access — best for trusted home networks"
+            title={t("No Password")}
+            description={t("Quick access — best for trusted home networks")}
           />
         )}
         <OptionCard
           selected={value === "single_password"}
           onClick={() => onChange("single_password")}
           icon={<Lock className="h-5 w-5" />}
-          title="Simple Password"
-          description="Single shared password to access the app"
+          title={t("Simple Password")}
+          description={t("Single shared password to access the app")}
         />
         <OptionCard
           selected={value === "multi_user"}
           onClick={() => onChange("multi_user")}
           icon={<Users className="h-5 w-5" />}
-          title="Multi-User"
-          description="Individual accounts with username & password"
+          title={t("Multi-User")}
+          description={t("Individual accounts with username & password")}
         />
         <OptionCard
           selected={value === "multi_user_oauth"}
           onClick={() => onChange("multi_user_oauth")}
           icon={<KeyRound className="h-5 w-5" />}
-          title="Multi-User with OAuth"
-          description="Individual accounts with SSO (Google, GitHub, etc.)"
+          title={t("Multi-User with OAuth")}
+          description={t("Individual accounts with SSO (Google, GitHub, etc.)")}
         />
         {hostingMode === "public" && value === "single_password" && (
           <p className="text-xs text-amber-600 dark:text-amber-400 px-1">
-            For public instances, Multi-User with individual accounts is recommended.
+            {t("For public instances, Multi-User with individual accounts is recommended.")}
           </p>
         )}
       </div>
@@ -373,6 +378,7 @@ function AuthModeStep({
 }
 
 function RedirectUriDisplay({ provider }: { provider: string }) {
+  const t = useT();
   const [copied, setCopied] = useState(false);
   const redirectUri = typeof window !== "undefined"
     ? `${window.location.origin}/auth/callback?provider=${provider}`
@@ -388,11 +394,11 @@ function RedirectUriDisplay({ provider }: { provider: string }) {
     // falls back to execCommand and reports which path it took.
     const result = await copyToClipboard(redirectUri);
     if (result === "failed") {
-      toast.error("Couldn't copy the redirect URI. Select it and copy manually.");
+      toast.error(t("Couldn't copy the redirect URI. Select it and copy manually."));
       return;
     }
     if (result === "fallback") {
-      toast.success("Redirect URI copied — via the legacy path; the Clipboard API is blocked here");
+      toast.success(t("Redirect URI copied — via the legacy path; the Clipboard API is blocked here"));
     }
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
@@ -402,9 +408,9 @@ function RedirectUriDisplay({ provider }: { provider: string }) {
     <div className="space-y-1.5">
       {/* Not a <Label>: there is no form control to point it at, and a <label>
           for nothing is a label a screen reader can never resolve. */}
-      <p className="text-sm font-medium leading-snug">Redirect URI</p>
+      <p className="text-sm font-medium leading-snug">{t("Redirect URI")}</p>
       <p className="text-xs text-muted-foreground">
-        Add this URI to your OAuth provider&apos;s allowed redirect URIs. It must match exactly.
+        {t("Add this URI to your OAuth provider's allowed redirect URIs. It must match exactly.")}
       </p>
       <div className="flex items-center gap-2">
         <code className="flex-1 min-w-0 text-xs bg-muted rounded-md px-3 py-2 break-all select-all">
@@ -416,15 +422,15 @@ function RedirectUriDisplay({ provider }: { provider: string }) {
           size="icon"
           className="min-h-[44px] min-w-[44px] sm:h-8 sm:w-8 sm:min-h-0 sm:min-w-0 shrink-0"
           onClick={handleCopy}
-          aria-label={copied ? "Redirect URI copied" : "Copy redirect URI"}
-          title="Copy redirect URI"
+          aria-label={copied ? t("Redirect URI copied") : t("Copy redirect URI")}
+          title={t("Copy redirect URI")}
         >
           {copied ? <Check className="h-3.5 w-3.5 text-green-600 dark:text-green-400" /> : <Copy className="h-3.5 w-3.5" />}
         </Button>
       </div>
       {/* The icon swap is the only visual feedback; this is the spoken half. */}
       <span role="status" aria-live="polite" className="sr-only">
-        {copied ? "Redirect URI copied to clipboard" : ""}
+        {copied ? t("Redirect URI copied to clipboard") : ""}
       </span>
     </div>
   );
@@ -440,6 +446,7 @@ function SetupTokenField({
   onChange: (value: string) => void;
   onSubmit: () => void;
 }) {
+  const t = useT();
   const id = useId();
   return (
     <form
@@ -449,7 +456,7 @@ function SetupTokenField({
         onSubmit();
       }}
     >
-      <Label htmlFor={id}>Setup token</Label>
+      <Label htmlFor={id}>{t("Setup token")}</Label>
       <Input
         id={id}
         type="password"
@@ -459,7 +466,7 @@ function SetupTokenField({
         aria-describedby={`${id}-hint`}
       />
       <p id={`${id}-hint`} className="text-xs text-muted-foreground">
-        The value of SETUP_TOKEN on the server.
+        {t("The value of SETUP_TOKEN on the server.")}
       </p>
     </form>
   );
@@ -489,6 +496,7 @@ function ConfigStep({
 }) {
   // Per-instance ids: Radix's Label makes no implicit association, so a Label
   // without htmlFor focuses nothing on click and its field announces unlabelled.
+  const t = useT();
   const uid = useId();
   const presetId = `${uid}-oauth-preset`;
   const clientIdId = `${uid}-oauth-client-id`;
@@ -513,10 +521,9 @@ function ConfigStep({
         <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-green-500/10">
           <Check className="h-8 w-8 text-green-500" />
         </div>
-        <h1 className="text-xl font-semibold">Ready to go!</h1>
+        <h1 className="text-xl font-semibold">{t("Ready to go!")}</h1>
         <p className="text-sm text-muted-foreground">
-          No password needed. A default account will be created for you.
-          You can add authentication later in settings, including OAuth/SSO.
+          {t("No password needed. A default account will be created for you. You can add authentication later in settings, including OAuth/SSO.")}
         </p>
         {tokenField}
         {error && <p role="alert" className="text-sm text-danger text-center">{error}</p>}
@@ -528,9 +535,9 @@ function ConfigStep({
     return (
       <div className="space-y-4">
         <div className="text-center space-y-2">
-          <h1 className="text-xl font-semibold">Configure OAuth Provider</h1>
+          <h1 className="text-xl font-semibold">{t("Configure OAuth Provider")}</h1>
           <p className="text-sm text-muted-foreground">
-            The first person to sign in will become the admin
+            {t("The first person to sign in will become the admin")}
           </p>
         </div>
         {tokenField}
@@ -539,28 +546,28 @@ function ConfigStep({
           {presetsLoading ? (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="h-3 w-3 animate-spin" />
-              Loading providers...
+              {t("Loading providers...")}
             </div>
           ) : presetsError ? (
             <div className="space-y-2 rounded-lg border border-input p-3">
               <p role="alert" className="text-sm text-danger">{presetsError}</p>
               <p className="text-xs text-muted-foreground">
-                Setup can&apos;t continue without the provider list.
+                {t("Setup can't continue without the provider list.")}
               </p>
               {onRetryPresets && (
                 <Button type="button" variant="outline" size="sm" onClick={onRetryPresets}>
                   <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
-                  Retry
+                  {t("Retry")}
                 </Button>
               )}
             </div>
           ) : (
             <>
               <div className="space-y-1.5">
-                <Label htmlFor={presetId}>Provider</Label>
+                <Label htmlFor={presetId}>{t("Provider")}</Label>
                 <Select value={state.oauthPreset} onValueChange={(v) => onChange({ oauthPreset: v })}>
                   <SelectTrigger id={presetId}>
-                    <SelectValue placeholder="Select provider" />
+                    <SelectValue placeholder={t("Select provider")} />
                   </SelectTrigger>
                   <SelectContent>
                     {oauthPresets.map((p) => (
@@ -576,7 +583,7 @@ function ConfigStep({
               </div>
               <RedirectUriDisplay provider={state.oauthPreset} />
               <div className="space-y-1.5">
-                <Label htmlFor={clientIdId}>Client ID</Label>
+                <Label htmlFor={clientIdId}>{t("Client ID")}</Label>
                 {/* autoCapitalize/autoCorrect off: these are byte-exact
                     credentials, and iOS turns "abc123…" into "Abc123…" — a
                     mangling that only surfaces later, at the redirect, after
@@ -585,7 +592,7 @@ function ConfigStep({
                   id={clientIdId}
                   value={state.oauthClientId}
                   onChange={(e) => onChange({ oauthClientId: e.target.value })}
-                  placeholder="Your OAuth client ID"
+                  placeholder={t("Your OAuth client ID")}
                   autoComplete="off"
                   autoCapitalize="none"
                   autoCorrect="off"
@@ -594,13 +601,13 @@ function ConfigStep({
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor={clientSecretId}>Client Secret</Label>
+                <Label htmlFor={clientSecretId}>{t("Client Secret")}</Label>
                 <Input
                   id={clientSecretId}
                   type="password"
                   value={state.oauthClientSecret}
                   onChange={(e) => onChange({ oauthClientSecret: e.target.value })}
-                  placeholder="Your OAuth client secret"
+                  placeholder={t("Your OAuth client secret")}
                   autoComplete="off"
                   autoCapitalize="none"
                   autoCorrect="off"
@@ -616,8 +623,8 @@ function ConfigStep({
               state read as a blank pill. */}
           <div className="flex items-center justify-between gap-3 pt-2">
             <div className="min-w-0">
-              <Label htmlFor={registrationId}>Allow registration</Label>
-              <p id={registrationHintId} className="text-xs text-muted-foreground">Let others create accounts via OAuth</p>
+              <Label htmlFor={registrationId}>{t("Allow registration")}</Label>
+              <p id={registrationHintId} className="text-xs text-muted-foreground">{t("Let others create accounts via OAuth")}</p>
             </div>
             <Switch
               id={registrationId}
@@ -629,12 +636,12 @@ function ConfigStep({
           </div>
 
           <p className="text-xs text-muted-foreground bg-muted/50 rounded-lg p-3">
-            After setup, you&apos;ll sign in with {state.oauthPreset ? oauthPresets.find(p => p.name === state.oauthPreset)?.display_name || state.oauthPreset : "your provider"} to create your admin account.
+            {t("After setup, you'll sign in with {provider} to create your admin account.", { provider: state.oauthPreset ? oauthPresets.find(p => p.name === state.oauthPreset)?.display_name || state.oauthPreset : t("your provider") })}
           </p>
 
           {/* Enter in any field above runs the same submit as the nav button;
               the wizard has no submit control of its own inside the form. */}
-          <button type="submit" hidden>Complete setup</button>
+          <button type="submit" hidden>{t("Complete setup")}</button>
         </form>
 
         {error && <p role="alert" className="text-sm text-danger text-center">{error}</p>}
@@ -648,12 +655,12 @@ function ConfigStep({
     <div className="space-y-4">
       <div className="text-center space-y-2">
         <h1 className="text-xl font-semibold">
-          {needsUsername ? "Create admin account" : "Set password"}
+          {needsUsername ? t("Create admin account") : t("Set password")}
         </h1>
         <p className="text-sm text-muted-foreground">
           {needsUsername
-            ? "This will be the administrator account"
-            : "This password protects access to your instance"}
+            ? t("This will be the administrator account")
+            : t("This password protects access to your instance")}
         </p>
       </div>
       {tokenField}
@@ -661,7 +668,7 @@ function ConfigStep({
       <form onSubmit={handleFormSubmit} className="space-y-3">
         {needsUsername && (
           <div className="space-y-1.5">
-            <Label htmlFor={usernameId}>Username</Label>
+            <Label htmlFor={usernameId}>{t("Username")}</Label>
             {/* autoCapitalize off: iOS capitalises the first letter of an empty
                 field, and this one becomes the admin login name for good. */}
             <Input
@@ -679,7 +686,7 @@ function ConfigStep({
         )}
 
         <div className="space-y-1.5">
-          <Label htmlFor={passwordId}>Password</Label>
+          <Label htmlFor={passwordId}>{t("Password")}</Label>
           <Input
             id={passwordId}
             type="password"
@@ -692,13 +699,13 @@ function ConfigStep({
           />
           <p id={passwordHintId} className="text-xs text-muted-foreground">
             {state.adminPassword.length > 0 && state.adminPassword.length < MIN_PASSWORD_LENGTH
-              ? `Password must be at least ${MIN_PASSWORD_LENGTH} characters`
-              : `At least ${MIN_PASSWORD_LENGTH} characters`}
+              ? t("Password must be at least {n} characters", { n: MIN_PASSWORD_LENGTH })
+              : t("At least {n} characters", { n: MIN_PASSWORD_LENGTH })}
           </p>
         </div>
 
         <div className="space-y-1.5">
-          <Label htmlFor={confirmId}>Confirm Password</Label>
+          <Label htmlFor={confirmId}>{t("Confirm Password")}</Label>
           <Input
             id={confirmId}
             type="password"
@@ -709,13 +716,13 @@ function ConfigStep({
             enterKeyHint={needsUsername ? "next" : "done"}
           />
           {state.confirmPassword && state.adminPassword !== state.confirmPassword && (
-            <p id={confirmHintId} className="text-xs text-danger">Passwords do not match</p>
+            <p id={confirmHintId} className="text-xs text-danger">{t("Passwords do not match")}</p>
           )}
         </div>
 
         {needsUsername && (
           <div className="space-y-1.5">
-            <Label htmlFor={emailId}>Email (optional)</Label>
+            <Label htmlFor={emailId}>{t("Email (optional)")}</Label>
             <Input
               id={emailId}
               type="email"
@@ -735,8 +742,8 @@ function ConfigStep({
         {needsUsername && (
           <div className="flex items-center justify-between gap-3 pt-2">
             <div className="min-w-0">
-              <Label htmlFor={registrationId}>Allow registration</Label>
-              <p id={registrationHintId} className="text-xs text-muted-foreground">Let others create accounts</p>
+              <Label htmlFor={registrationId}>{t("Allow registration")}</Label>
+              <p id={registrationHintId} className="text-xs text-muted-foreground">{t("Let others create accounts")}</p>
             </div>
             <Switch
               id={registrationId}
@@ -750,18 +757,18 @@ function ConfigStep({
 
         {state.authMode === "single_password" && (
           <p className="text-xs text-muted-foreground bg-muted/50 rounded-lg p-3 mt-2">
-            You can upgrade to multi-user accounts with OAuth/SSO later from settings.
+            {t("You can upgrade to multi-user accounts with OAuth/SSO later from settings.")}
           </p>
         )}
         {state.authMode === "multi_user" && (
           <p className="text-xs text-muted-foreground bg-muted/50 rounded-lg p-3 mt-2">
-            OAuth/SSO (Google, GitHub, etc.) can be enabled from the admin panel after setup.
+            {t("OAuth/SSO (Google, GitHub, etc.) can be enabled from the admin panel after setup.")}
           </p>
         )}
 
         {/* Enter in any field above runs the same submit as the nav button;
             the wizard has no submit control of its own inside the form. */}
-        <button type="submit" hidden>Complete setup</button>
+        <button type="submit" hidden>{t("Complete setup")}</button>
       </form>
 
       {error && <p role="alert" className="text-sm text-danger text-center">{error}</p>}

@@ -21,6 +21,7 @@ import { useToday } from "@/hooks/use-timezone";
 import { cn, formatCurrency, parseDateStr } from "@/lib/utils";
 import { maskLastDigits } from "@/lib/card-number";
 import { getAnniversaryForYear } from "@/lib/fee-utils";
+import { currentDateLocale, msg, useT } from "@/lib/i18n";
 
 interface CalendarViewProps {
   cards: Card[];
@@ -48,22 +49,22 @@ interface CalendarEvent {
  */
 const EVENT_META: Record<CalendarEventType, { label: string; icon: string; className: string }> = {
   anniversary: {
-    label: "Card Anniversary",
+    label: msg("Card Anniversary"),
     icon: "🎂",
     className: "bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300",
   },
   spend_deadline: {
-    label: "Spend Deadline",
+    label: msg("Spend Deadline"),
     icon: "💰",
     className: "bg-purple-100 text-purple-800 dark:bg-purple-900/30 dark:text-purple-300",
   },
   bonus_deadline: {
-    label: "Bonus Deadline",
+    label: msg("Bonus Deadline"),
     icon: "⭐",
     className: "bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300",
   },
   annual_fee_due: {
-    label: "Annual Fee Due",
+    label: msg("Annual Fee Due"),
     // Was the jargon "AF" among three pictograms; now every type is a pictogram
     // and the legend spells each one out.
     icon: "💳",
@@ -98,8 +99,15 @@ function restoreMonth(fallback: Date): Date {
   return fallback;
 }
 
+/** Locale-aware date text; en-US gives exactly the old date-fns output. */
+function localDate(d: Date, opts: Intl.DateTimeFormatOptions): string {
+  return d.toLocaleDateString(currentDateLocale(), opts);
+}
+const LONG_DATE: Intl.DateTimeFormatOptions = { month: "long", day: "numeric", year: "numeric" };
+
 export function CalendarView({ cards, profiles, onCardClick }: CalendarViewProps) {
   const today = useToday();
+  const t = useT();
   // Radix unmounts an inactive TabsContent, so every trip through the List or
   // Timeline tab remounts this component. The tab choice is persisted; the
   // month within it has to be too, or browsing to 2019 and glancing at another
@@ -148,9 +156,9 @@ export function CalendarView({ cards, profiles, onCardClick }: CalendarViewProps
             date: anniversary,
             type: "anniversary",
             card,
-            label: hasFee
-              ? `${prefix}${card.card_name} ${years}yr anniversary (~${formatCurrency(card.annual_fee)} fee)`
-              : `${prefix}${card.card_name} ${years}yr anniversary`,
+            label: prefix + (hasFee
+              ? t("{card} {years}yr anniversary (~{fee} fee)", { card: card.card_name, years, fee: formatCurrency(card.annual_fee) })
+              : t("{card} {years}yr anniversary", { card: card.card_name, years })),
           });
         }
       }
@@ -160,7 +168,7 @@ export function CalendarView({ cards, profiles, onCardClick }: CalendarViewProps
           date: deadline,
           type: "spend_deadline",
           card,
-          label: `${prefix}${card.card_name} spend deadline`,
+          label: prefix + t("{card} spend deadline", { card: card.card_name }),
         });
       }
       if (card.annual_fee_date) {
@@ -171,25 +179,25 @@ export function CalendarView({ cards, profiles, onCardClick }: CalendarViewProps
           card,
           // formatCurrency, not string interpolation: the timeline renders the
           // same field as "$1,200" while this read "$1200".
-          label: `${prefix}${card.card_name} ${formatCurrency(card.annual_fee ?? 0)} annual fee due`,
+          label: prefix + t("{card} {fee} annual fee due", { card: card.card_name, fee: formatCurrency(card.annual_fee ?? 0) }),
         });
       }
       // Upgrade/retention bonus spend deadlines
       for (const bonus of card.bonuses ?? []) {
         if (bonus.spend_reminder_enabled && bonus.spend_deadline && !bonus.bonus_earned) {
           const dl = parseDateStr(bonus.spend_deadline);
-          const label = bonus.bonus_source === "retention" ? "Retention" : "Upgrade";
+          const label = bonus.bonus_source === "retention" ? t("Retention") : t("Upgrade");
           events.push({
             date: dl,
             type: "bonus_deadline",
             card,
-            label: `${prefix}${card.card_name} ${label} spend deadline`,
+            label: prefix + t("{card} {label} spend deadline", { card: card.card_name, label }),
           });
         }
       }
     }
     return events;
-  }, [cards, currentMonth, profileMap]);
+  }, [cards, currentMonth, profileMap, t]);
 
   const monthStart = startOfMonth(currentMonth);
   const monthEnd = endOfMonth(currentMonth);
@@ -243,7 +251,7 @@ export function CalendarView({ cards, profiles, onCardClick }: CalendarViewProps
           variant="outline"
           size="icon"
           className={navButtonClass}
-          aria-label="Previous month"
+          aria-label={t("Previous month")}
           onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}
         >
           <ChevronLeft className="h-4 w-4" />
@@ -258,13 +266,13 @@ export function CalendarView({ cards, profiles, onCardClick }: CalendarViewProps
                 setCurrentMonth(new Date(currentMonth.getFullYear(), parseInt(val), 1));
               }}
             >
-              <SelectTrigger className={monthYearTriggerClass} aria-label="Calendar month">
+              <SelectTrigger className={monthYearTriggerClass} aria-label={t("Calendar month")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
                 {Array.from({ length: 12 }, (_, i) => (
                   <SelectItem key={i} value={String(i)}>
-                    {format(new Date(2024, i), "MMMM")}
+                    {localDate(new Date(2024, i), { month: "long" })}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -275,7 +283,7 @@ export function CalendarView({ cards, profiles, onCardClick }: CalendarViewProps
                 setCurrentMonth(new Date(parseInt(val), currentMonth.getMonth(), 1));
               }}
             >
-              <SelectTrigger className={monthYearTriggerClass} aria-label="Calendar year">
+              <SelectTrigger className={monthYearTriggerClass} aria-label={t("Calendar year")}>
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -291,14 +299,14 @@ export function CalendarView({ cards, profiles, onCardClick }: CalendarViewProps
             className="h-auto min-h-[44px] px-3 text-xs sm:h-7 sm:min-h-0 sm:px-2"
             onClick={goToToday}
           >
-            Today
+            {t("Today")}
           </Button>
         </div>
         <Button
           variant="outline"
           size="icon"
           className={navButtonClass}
-          aria-label="Next month"
+          aria-label={t("Next month")}
           onClick={() => setCurrentMonth(addMonths(currentMonth, 1))}
         >
           <ChevronRight className="h-4 w-4" />
@@ -306,16 +314,12 @@ export function CalendarView({ cards, profiles, onCardClick }: CalendarViewProps
       </div>
 
       <div className="grid grid-cols-7 gap-px bg-muted rounded-xl overflow-hidden">
-        {[
-          { full: "Sun", short: "S" },
-          { full: "Mon", short: "M" },
-          { full: "Tue", short: "T" },
-          { full: "Wed", short: "W" },
-          { full: "Thu", short: "T" },
-          { full: "Fri", short: "F" },
-          { full: "Sat", short: "S" },
-        ].map((day) => (
-          <div key={day.full} className="bg-muted/50 p-1.5 sm:p-2 text-center text-xs font-medium text-muted-foreground">
+        {/* 2024-01-07 is a Sunday; Intl gives "Sun"/"S" in en-US, 「週日」/「日」 in zh-TW. */}
+        {Array.from({ length: 7 }, (_, i) => {
+          const d = new Date(2024, 0, 7 + i);
+          return { full: localDate(d, { weekday: "short" }), short: localDate(d, { weekday: "narrow" }) };
+        }).map((day, i) => (
+          <div key={i} className="bg-muted/50 p-1.5 sm:p-2 text-center text-xs font-medium text-muted-foreground">
             <span className="hidden sm:inline">{day.full}</span>
             <span className="sm:hidden" aria-hidden="true">{day.short}</span>
             <span className="sr-only sm:hidden">{day.full}</span>
@@ -365,7 +369,9 @@ export function CalendarView({ cards, profiles, onCardClick }: CalendarViewProps
                   type="button"
                   onClick={() => setSelectedDay(isSelected ? null : day)}
                   aria-pressed={isSelected}
-                  aria-label={`${format(day, "MMMM d, yyyy")} \u2014 ${dayEvents.length} event${dayEvents.length !== 1 ? "s" : ""}`}
+                  aria-label={dayEvents.length === 1
+                    ? t("{date} — {n} event", { date: localDate(day, LONG_DATE), n: dayEvents.length })
+                    : t("{date} — {n} events", { date: localDate(day, LONG_DATE), n: dayEvents.length })}
                   className={cn(
                     dayNumberBase,
                     dayNumberTone,
@@ -415,11 +421,11 @@ export function CalendarView({ cards, profiles, onCardClick }: CalendarViewProps
                   <button
                     type="button"
                     onClick={() => setSelectedDay(day)}
-                    aria-label={`Show all ${dayEvents.length} events on ${format(day, "MMMM d, yyyy")}`}
+                    aria-label={t("Show all {n} events on {date}", { n: dayEvents.length, date: localDate(day, LONG_DATE) })}
                     className="flex w-full min-h-[22px] items-center rounded px-1 text-left text-[10px] font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:px-1.5 sm:text-[11px]"
                   >
                     <span className="sm:hidden" aria-hidden="true">+{overflowCount}</span>
-                    <span className="hidden sm:inline" aria-hidden="true">+{overflowCount} more</span>
+                    <span className="hidden sm:inline" aria-hidden="true">{t("+{n} more", { n: overflowCount })}</span>
                   </button>
                 )}
               </div>
@@ -431,12 +437,12 @@ export function CalendarView({ cards, profiles, onCardClick }: CalendarViewProps
       {selectedDay && selectedDayEvents.length > 0 && (
         <div className="rounded-xl border p-3 space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <p className="text-sm font-medium">{format(selectedDay, "EEEE, MMMM d, yyyy")}</p>
+            <p className="text-sm font-medium">{localDate(selectedDay, { weekday: "long", ...LONG_DATE })}</p>
             <Button
               variant="ghost"
               size="icon"
               className="h-11 w-11 shrink-0 sm:h-8 sm:w-8"
-              aria-label="Close day details"
+              aria-label={t("Close day details")}
               onClick={() => setSelectedDay(null)}
             >
               <X className="h-4 w-4" />
@@ -478,7 +484,7 @@ export function CalendarView({ cards, profiles, onCardClick }: CalendarViewProps
               >
                 {meta.icon}
               </span>
-              {meta.label}
+              {t(meta.label)}
             </div>
           );
         })}

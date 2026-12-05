@@ -3,6 +3,7 @@
 import { create } from "zustand";
 import type { CardSecretRevealed } from "@/types";
 import { revealCardSecret } from "@/lib/api";
+import { msg } from "@/lib/i18n";
 
 /**
  * Decrypted card details for the current session.
@@ -25,10 +26,10 @@ const DEFAULT_AUTO_HIDE = 300;
 
 /** Off, plus the range Bitwarden and KeePassXC settled on. */
 export const AUTO_HIDE_OPTIONS = [
-  { value: 0, label: "Off" },
-  { value: 60, label: "1 min" },
-  { value: 300, label: "5 min" },
-  { value: 900, label: "15 min" },
+  { value: 0, label: msg("Off") },
+  { value: 60, label: msg("1 min") },
+  { value: 300, label: msg("5 min") },
+  { value: 900, label: msg("15 min") },
 ];
 
 interface CardVaultState {

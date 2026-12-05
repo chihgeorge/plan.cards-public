@@ -26,6 +26,8 @@ import {
 import { ImportExportDialog } from "@/components/profile/import-export-dialog";
 import { DeleteProfileDialog } from "@/components/profile/delete-profile-dialog";
 import { TimezoneSelector } from "@/components/settings/timezone-selector";
+import { LanguageToggle } from "@/components/settings/language-toggle";
+import { useT } from "@/lib/i18n";
 import {
   LogOut,
   UserPlus,
@@ -71,6 +73,7 @@ function MenuRow({
 }
 
 export function TopNav() {
+  const t = useT();
   const pathname = usePathname();
   const {
     profiles,
@@ -101,8 +104,8 @@ export function TopNav() {
 
   const selectedProfileName =
     selectedProfileId === "all"
-      ? "All Profiles"
-      : profiles.find((p) => p.id.toString() === selectedProfileId)?.name ?? "All Profiles";
+      ? t("All Profiles")
+      : profiles.find((p) => p.id.toString() === selectedProfileId)?.name ?? t("All Profiles");
 
   const handleAddProfile = async () => {
     // Guarded here and not only on the button: Enter in the name field submits
@@ -116,7 +119,7 @@ export function TopNav() {
       setShowAddProfile(false);
       await refresh();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to create profile");
+      toast.error(e instanceof Error ? e.message : t("Failed to create profile"));
     } finally {
       setAddingProfile(false);
     }
@@ -130,10 +133,10 @@ export function TopNav() {
 
   // Labels must match BottomTabs and each route's own h1 verbatim.
   const navLinks = [
-    { href: "/summary", label: "Summary" },
-    { href: "/cards", label: "Cards" },
-    { href: "/card-details", label: "Card details" },
-    { href: "/bank-accounts", label: "Bank accounts" },
+    { href: "/summary", label: t("Summary") },
+    { href: "/cards", label: t("Cards") },
+    { href: "/card-details", label: t("Card details") },
+    { href: "/bank-accounts", label: t("Bank accounts") },
   ].filter((l) => vaultEnabled !== false || l.href !== "/card-details");
 
   // Opened from the overflow menu below xl, so the menu has to close first —
@@ -158,7 +161,7 @@ export function TopNav() {
               <Logo className="h-7 w-7" />
               <span className="font-semibold text-lg">plan.cards</span>
             </Link>
-            <nav aria-label="Primary" className="flex items-center gap-1 min-w-0">
+            <nav aria-label={t("Primary")} className="flex items-center gap-1 min-w-0">
               {navLinks.map((link) => {
                 const active = pathname === link.href;
                 return (
@@ -188,13 +191,13 @@ export function TopNav() {
             <Select value={selectedProfileId} onValueChange={setSelectedProfileId}>
               <SelectTrigger
                 className="w-[150px] h-9 shrink-0"
-                aria-label="Filter by profile"
+                aria-label={t("Filter by profile")}
                 title={selectedProfileName}
               >
-                <SelectValue placeholder="All Profiles" />
+                <SelectValue placeholder={t("All Profiles")} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All Profiles</SelectItem>
+                <SelectItem value="all">{t("All Profiles")}</SelectItem>
                 {profiles.map((p) => (
                   <SelectItem key={p.id} value={p.id.toString()}>
                     {p.name}
@@ -204,14 +207,14 @@ export function TopNav() {
             </Select>
 
             <div className="hidden xl:flex items-center gap-2">
-              <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0" onClick={() => setShowAddProfile(true)} title="Add Profile" aria-label="Add profile">
+              <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0" onClick={() => setShowAddProfile(true)} title={t("Add Profile")} aria-label={t("Add profile")}>
                 <UserPlus className="h-4 w-4" aria-hidden="true" />
               </Button>
-              <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0" onClick={() => setShowImportExport(true)} title="Import / Export" aria-label="Import or export data">
+              <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0" onClick={() => setShowImportExport(true)} title={t("Import / Export")} aria-label={t("Import or export data")}>
                 <ArrowUpDown className="h-4 w-4" aria-hidden="true" />
               </Button>
               {selectedProfileId !== "all" && (
-                <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0" onClick={() => setShowDeleteProfile(true)} title="Delete Profile" aria-label={`Delete ${selectedProfileName}`}>
+                <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0" onClick={() => setShowDeleteProfile(true)} title={t("Delete Profile")} aria-label={t("Delete {name}", { name: selectedProfileName })}>
                   <Trash2 className="h-4 w-4" aria-hidden="true" />
                 </Button>
               )}
@@ -221,23 +224,24 @@ export function TopNav() {
             {/* Outside the xl-only group: after the profile filter this is the
                 most-used control in the bar, and 36px is cheap enough to keep
                 at every width. */}
-            <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0" onClick={toggleDarkMode} title="Toggle dark mode" aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}>
+            <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0" onClick={toggleDarkMode} title={t("Toggle dark mode")} aria-label={darkMode ? t("Switch to light mode") : t("Switch to dark mode")}>
               {darkMode ? <Sun className="h-4 w-4" aria-hidden="true" /> : <Moon className="h-4 w-4" aria-hidden="true" />}
             </Button>
+            <LanguageToggle />
 
             <div className="hidden xl:flex items-center gap-2">
               {isAdmin && (
-                <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0" onClick={() => setShowAdmin(true)} title="Admin Panel" aria-label="Admin panel">
+                <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0" onClick={() => setShowAdmin(true)} title={t("Admin Panel")} aria-label={t("Admin panel")}>
                   <Shield className="h-4 w-4" aria-hidden="true" />
                 </Button>
               )}
               {showUserActions && (
-                <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0" onClick={() => setShowAccount(true)} title="Account" aria-label="Account settings">
+                <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0" onClick={() => setShowAccount(true)} title={t("Account")} aria-label={t("Account settings")}>
                   <User className="h-4 w-4" aria-hidden="true" />
                 </Button>
               )}
               {showUserActions && (
-                <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0" onClick={logout} title="Logout" aria-label="Log out">
+                <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0" onClick={logout} title={t("Logout")} aria-label={t("Log out")}>
                   <LogOut className="h-4 w-4" aria-hidden="true" />
                 </Button>
               )}
@@ -248,8 +252,8 @@ export function TopNav() {
               variant="ghost"
               className="h-9 w-9 shrink-0 xl:hidden"
               onClick={() => setShowMoreMenu(true)}
-              title="Settings"
-              aria-label="Open settings menu"
+              title={t("Settings")}
+              aria-label={t("Open settings menu")}
               aria-haspopup="dialog"
               aria-expanded={showMoreMenu}
             >
@@ -264,24 +268,24 @@ export function TopNav() {
       <Dialog open={showMoreMenu} onOpenChange={setShowMoreMenu}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>Settings</DialogTitle>
-            <DialogDescription>App preferences and actions</DialogDescription>
+            <DialogTitle>{t("Settings")}</DialogTitle>
+            <DialogDescription>{t("App preferences and actions")}</DialogDescription>
           </DialogHeader>
           <div className="space-y-1">
             {/* No dark-mode row: that toggle stays in the header at every
                 width. No leading Globe: TimezoneSelector draws one inside its own
                 trigger, so a row icon here would render it twice. */}
             <div className="flex items-center gap-3 px-3 py-3">
-              <span className="text-sm flex-1 min-w-0 pl-7">Timezone</span>
+              <span className="text-sm flex-1 min-w-0 pl-7">{t("Timezone")}</span>
               <TimezoneSelector />
             </div>
 
-            <MenuRow icon={UserPlus} label="Add Profile" onClick={fromMenu(() => setShowAddProfile(true))} />
-            <MenuRow icon={ArrowUpDown} label="Import / Export" onClick={fromMenu(() => setShowImportExport(true))} />
+            <MenuRow icon={UserPlus} label={t("Add Profile")} onClick={fromMenu(() => setShowAddProfile(true))} />
+            <MenuRow icon={ArrowUpDown} label={t("Import / Export")} onClick={fromMenu(() => setShowImportExport(true))} />
             {selectedProfileId !== "all" && (
               <MenuRow
                 icon={Trash2}
-                label="Delete Profile"
+                label={t("Delete Profile")}
                 className="text-danger"
                 onClick={fromMenu(() => setShowDeleteProfile(true))}
               />
@@ -290,13 +294,13 @@ export function TopNav() {
             <div className="h-px bg-border my-2" />
 
             {isAdmin && (
-              <MenuRow icon={Shield} label="Admin Panel" onClick={fromMenu(() => setShowAdmin(true))} />
+              <MenuRow icon={Shield} label={t("Admin Panel")} onClick={fromMenu(() => setShowAdmin(true))} />
             )}
             {showUserActions && (
-              <MenuRow icon={User} label="Account" onClick={fromMenu(() => setShowAccount(true))} />
+              <MenuRow icon={User} label={t("Account")} onClick={fromMenu(() => setShowAccount(true))} />
             )}
             {showUserActions && (
-              <MenuRow icon={LogOut} label="Logout" onClick={fromMenu(logout)} />
+              <MenuRow icon={LogOut} label={t("Logout")} onClick={fromMenu(logout)} />
             )}
           </div>
         </DialogContent>
@@ -306,8 +310,8 @@ export function TopNav() {
       <Dialog open={showAddProfile} onOpenChange={(v) => !v && setShowAddProfile(false)}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>Add Profile</DialogTitle>
-            <DialogDescription>Create a new profile to track cards for a household member.</DialogDescription>
+            <DialogTitle>{t("Add Profile")}</DialogTitle>
+            <DialogDescription>{t("Create a new profile to track cards for a household member.")}</DialogDescription>
           </DialogHeader>
           {/* A real form so Enter submits through the same guarded path as the
               button instead of calling the handler behind its disabled state. */}
@@ -319,10 +323,10 @@ export function TopNav() {
             }}
           >
             <div>
-              <Label htmlFor={profileNameId} className="sr-only">Profile name</Label>
+              <Label htmlFor={profileNameId} className="sr-only">{t("Profile name")}</Label>
               <Input
                 id={profileNameId}
-                placeholder="Profile name"
+                placeholder={t("Profile name")}
                 value={newProfileName}
                 onChange={(e) => setNewProfileName(e.target.value)}
                 maxLength={100}
@@ -333,10 +337,10 @@ export function TopNav() {
             </div>
             <div className="flex gap-2 justify-end">
               <Button type="button" variant="outline" onClick={() => setShowAddProfile(false)} disabled={addingProfile}>
-                Cancel
+                {t("Cancel")}
               </Button>
               <Button type="submit" disabled={addingProfile || !newProfileName.trim()}>
-                {addingProfile ? "Adding..." : "Add"}
+                {addingProfile ? t("Adding...") : t("Add")}
               </Button>
             </div>
           </form>

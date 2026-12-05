@@ -1,6 +1,10 @@
+"use client";
+
 import { Skeleton } from "@/components/ui/skeleton";
+import { useT } from "@/lib/i18n";
 
 export function CardGridSkeleton() {
+  const t = useT();
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
       {Array.from({ length: 6 }).map((_, i) => (
@@ -26,7 +30,7 @@ export function CardGridSkeleton() {
           <Skeleton className="h-1 rounded-none" />
         </div>
       ))}
-      <span role="status" className="sr-only">Loading cards…</span>
+      <span role="status" className="sr-only">{t("Loading cards…")}</span>
     </div>
   );
 }

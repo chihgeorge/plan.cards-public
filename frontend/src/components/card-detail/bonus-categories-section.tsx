@@ -17,6 +17,7 @@ import {
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Star, Plus, Pencil, Trash2, X, RefreshCw, ChevronDown, Loader2 } from "lucide-react";
+import { useT } from "@/lib/i18n";
 
 // Collapse/expand headers are a single line of 14px text, which is a ~20px tap
 // target. The negative margin gives the padding back to the layout so the header
@@ -34,6 +35,7 @@ interface BonusCategoriesSectionProps {
 }
 
 export function BonusCategoriesSection({ card, accentTint, onUpdated, expanded, onToggleExpand, onExpand }: BonusCategoriesSectionProps) {
+  const t = useT();
   const [categories, setCategories] = useState<CardBonusCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAddForm, setShowAddForm] = useState(false);
@@ -68,7 +70,7 @@ export function BonusCategoriesSection({ card, accentTint, onUpdated, expanded, 
       const data = await getCardBonusCategories(card.id);
       setCategories(data);
     } catch {
-      toast.error("Failed to load reward categories");
+      toast.error(t("Failed to load reward categories"));
     } finally {
       setLoading(false);
     }
@@ -104,9 +106,9 @@ export function BonusCategoriesSection({ card, accentTint, onUpdated, expanded, 
       resetAddForm();
       fetchCategories();
       onUpdated();
-      toast.success("Reward category added");
+      toast.success(t("Reward category added"));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to add reward category");
+      setError(e instanceof Error ? e.message : t("Failed to add reward category"));
     } finally {
       setSubmitting(false);
     }
@@ -130,9 +132,9 @@ export function BonusCategoriesSection({ card, accentTint, onUpdated, expanded, 
       setEditingId(null);
       fetchCategories();
       onUpdated();
-      toast.success("Reward category updated");
+      toast.success(t("Reward category updated"));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to update reward category");
+      setError(e instanceof Error ? e.message : t("Failed to update reward category"));
     } finally {
       setSubmitting(false);
     }
@@ -150,9 +152,9 @@ export function BonusCategoriesSection({ card, accentTint, onUpdated, expanded, 
       setDeletingId(null);
       await fetchCategories();
       onUpdated();
-      toast.success("Reward category deleted");
+      toast.success(t("Reward category deleted"));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to delete reward category");
+      setError(e instanceof Error ? e.message : t("Failed to delete reward category"));
     } finally {
       setBusyId(null);
     }
@@ -168,9 +170,9 @@ export function BonusCategoriesSection({ card, accentTint, onUpdated, expanded, 
       await populateBonusCategories(card.id);
       await fetchCategories();
       onUpdated();
-      toast.success("Reward categories populated from template");
+      toast.success(t("Reward categories populated from template"));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to populate reward categories");
+      setError(e instanceof Error ? e.message : t("Failed to populate reward categories"));
     } finally {
       setPopulating(false);
     }
@@ -197,18 +199,18 @@ export function BonusCategoriesSection({ card, accentTint, onUpdated, expanded, 
           <button onClick={onToggleExpand} aria-expanded={expanded} className={SECTION_HEADER_CLASS}>
             <ChevronDown className={`h-3.5 w-3.5 text-muted-foreground transition-transform ${!expanded ? "-rotate-90" : ""}`} />
             <Star className="h-4 w-4 text-muted-foreground" />
-            <h4 className="font-medium text-sm">Reward Categories</h4>
+            <h4 className="font-medium text-sm">{t("Reward Categories")}</h4>
           </button>
           <div className="flex gap-1.5 shrink-0">
             {card.template_id && (
               <Button size="sm" variant="ghost" className="h-7 px-2 text-xs gap-1" disabled>
                 <RefreshCw className="h-3 w-3" />
-                Populate
+                {t("Populate")}
               </Button>
             )}
             <Button size="sm" variant="ghost" className="h-7 px-2 text-xs gap-1" disabled>
               <Plus className="h-3 w-3" />
-              Add
+              {t("Add")}
             </Button>
           </div>
         </div>
@@ -231,7 +233,7 @@ export function BonusCategoriesSection({ card, accentTint, onUpdated, expanded, 
         <button onClick={onToggleExpand} aria-expanded={expanded} className={SECTION_HEADER_CLASS}>
           <ChevronDown className={`h-3.5 w-3.5 text-muted-foreground transition-transform ${!expanded ? "-rotate-90" : ""}`} />
           <Star className="h-4 w-4 text-muted-foreground" />
-          <h4 className="font-medium text-sm">Reward Categories</h4>
+          <h4 className="font-medium text-sm">{t("Reward Categories")}</h4>
           {categories.length > 0 && (
             <Badge variant="secondary" className="text-xs">
               {categories.length}
@@ -242,12 +244,12 @@ export function BonusCategoriesSection({ card, accentTint, onUpdated, expanded, 
           {card.template_id && (
             <Button size="sm" variant="ghost" className="h-7 px-2 text-xs gap-1" onClick={() => { onExpand(); handlePopulate(); }} disabled={populating}>
               {populating ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
-              {populating ? "Populating..." : "Populate"}
+              {populating ? t("Populating...") : t("Populate")}
             </Button>
           )}
           <Button size="sm" variant="ghost" className="h-7 px-2 text-xs gap-1" onClick={() => { onExpand(); setShowAddForm(true); }} disabled={populating}>
             <Plus className="h-3 w-3" />
-            Add
+            {t("Add")}
           </Button>
         </div>
       </div>
@@ -255,46 +257,46 @@ export function BonusCategoriesSection({ card, accentTint, onUpdated, expanded, 
       {error && (
         <div className="rounded-lg border border-destructive/50 bg-destructive/5 p-2 text-xs text-danger flex items-center justify-between">
           <span>{error}</span>
-          <button onClick={() => setError(null)} className="ml-2 p-2.5 -m-1.5 hover:opacity-70" aria-label="Dismiss error"><X className="h-3 w-3" /></button>
+          <button onClick={() => setError(null)} className="ml-2 p-2.5 -m-1.5 hover:opacity-70" aria-label={t("Dismiss error")}><X className="h-3 w-3" /></button>
         </div>
       )}
 
       {expanded && <>
       {categories.length === 0 && !showAddForm && (
-        <p className="text-sm text-muted-foreground">No reward categories tracked.</p>
+        <p className="text-sm text-muted-foreground">{t("No reward categories tracked.")}</p>
       )}
 
       {/* Add reward category form */}
       {showAddForm && (
         <form onSubmit={handleAdd} className="rounded-lg border bg-muted/20 p-3 space-y-2">
           <div className="flex items-center justify-between">
-            <h5 className="text-sm font-medium">Add Reward Category</h5>
-            <Button type="button" size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0" onClick={resetAddForm} aria-label="Close add reward category form">
+            <h5 className="text-sm font-medium">{t("Add Reward Category")}</h5>
+            <Button type="button" size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0" onClick={resetAddForm} aria-label={t("Close add reward category form")}>
               <X className="h-3 w-3" />
             </Button>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div className="min-w-0">
-              <Label htmlFor={addId("category")} className="text-xs">Category</Label>
-              <Input id={addId("category")} className="h-8 text-sm" value={addCategory} onChange={(e) => setAddCategory(e.target.value)} placeholder="e.g. Dining" maxLength={100} enterKeyHint="next" />
+              <Label htmlFor={addId("category")} className="text-xs">{t("Category")}</Label>
+              <Input id={addId("category")} className="h-8 text-sm" value={addCategory} onChange={(e) => setAddCategory(e.target.value)} placeholder={t("e.g. Dining")} maxLength={100} enterKeyHint="next" />
             </div>
             <div className="min-w-0">
-              <Label htmlFor={addId("multiplier")} className="text-xs">Multiplier</Label>
-              <Input id={addId("multiplier")} className="h-8 text-sm" value={addMultiplier} onChange={(e) => setAddMultiplier(e.target.value)} placeholder="e.g. 3x" maxLength={20} enterKeyHint="next" />
+              <Label htmlFor={addId("multiplier")} className="text-xs">{t("Multiplier")}</Label>
+              <Input id={addId("multiplier")} className="h-8 text-sm" value={addMultiplier} onChange={(e) => setAddMultiplier(e.target.value)} placeholder={t("e.g. 3x")} maxLength={20} enterKeyHint="next" />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <Switch id={addId("portal")} checked={addPortalOnly} onCheckedChange={setAddPortalOnly} />
-              <Label htmlFor={addId("portal")} className="text-xs font-normal">Portal Only</Label>
+              <Label htmlFor={addId("portal")} className="text-xs font-normal">{t("Portal Only")}</Label>
             </div>
             <div className="min-w-0">
-              <Label htmlFor={addId("cap")} className="text-xs">Cap ($/yr)</Label>
-              <Input id={addId("cap")} className="h-8 text-sm" type="number" inputMode="numeric" value={addCap} onChange={(e) => setAddCap(e.target.value)} placeholder="No cap" enterKeyHint="done" />
+              <Label htmlFor={addId("cap")} className="text-xs">{t("Cap ($/yr)")}</Label>
+              <Input id={addId("cap")} className="h-8 text-sm" type="number" inputMode="numeric" value={addCap} onChange={(e) => setAddCap(e.target.value)} placeholder={t("No cap")} enterKeyHint="done" />
             </div>
           </div>
           <Button type="submit" size="sm" className="h-7 text-xs" disabled={submitting || !addCategory.trim() || !addMultiplier.trim()}>
-            {submitting ? <><Loader2 className="h-3 w-3 animate-spin mr-1.5" />Adding...</> : "Add Category"}
+            {submitting ? <><Loader2 className="h-3 w-3 animate-spin mr-1.5" />{t("Adding...")}</> : t("Add Category")}
           </Button>
         </form>
       )}
@@ -306,33 +308,33 @@ export function BonusCategoriesSection({ card, accentTint, onUpdated, expanded, 
           return (
             <form key={cat.id} onSubmit={(e) => handleEdit(cat.id, e)} className="rounded-lg border bg-muted/20 p-3 space-y-2">
               <div className="flex items-center justify-between">
-                <h5 className="text-sm font-medium">Edit Reward Category</h5>
-                <Button type="button" size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0" onClick={() => setEditingId(null)} aria-label={`Cancel editing ${cat.category}`}>
+                <h5 className="text-sm font-medium">{t("Edit Reward Category")}</h5>
+                <Button type="button" size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0" onClick={() => setEditingId(null)} aria-label={t("Cancel editing {name}", { name: cat.category })}>
                   <X className="h-3 w-3" />
                 </Button>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div className="min-w-0">
-                  <Label htmlFor={editId("category")} className="text-xs">Category</Label>
+                  <Label htmlFor={editId("category")} className="text-xs">{t("Category")}</Label>
                   <Input id={editId("category")} className="h-8 text-sm" value={editCategory} onChange={(e) => setEditCategory(e.target.value)} maxLength={100} enterKeyHint="next" />
                 </div>
                 <div className="min-w-0">
-                  <Label htmlFor={editId("multiplier")} className="text-xs">Multiplier</Label>
-                  <Input id={editId("multiplier")} className="h-8 text-sm" value={editMultiplier} onChange={(e) => setEditMultiplier(e.target.value)} placeholder="e.g. 3x" maxLength={20} enterKeyHint="next" />
+                  <Label htmlFor={editId("multiplier")} className="text-xs">{t("Multiplier")}</Label>
+                  <Input id={editId("multiplier")} className="h-8 text-sm" value={editMultiplier} onChange={(e) => setEditMultiplier(e.target.value)} placeholder={t("e.g. 3x")} maxLength={20} enterKeyHint="next" />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div className="flex items-center gap-2 min-w-0">
                   <Switch id={editId("portal")} checked={editPortalOnly} onCheckedChange={setEditPortalOnly} />
-                  <Label htmlFor={editId("portal")} className="text-xs font-normal">Portal Only</Label>
+                  <Label htmlFor={editId("portal")} className="text-xs font-normal">{t("Portal Only")}</Label>
                 </div>
                 <div className="min-w-0">
-                  <Label htmlFor={editId("cap")} className="text-xs">Cap ($/yr)</Label>
-                  <Input id={editId("cap")} className="h-8 text-sm" type="number" inputMode="numeric" value={editCap} onChange={(e) => setEditCap(e.target.value)} placeholder="No cap" enterKeyHint="done" />
+                  <Label htmlFor={editId("cap")} className="text-xs">{t("Cap ($/yr)")}</Label>
+                  <Input id={editId("cap")} className="h-8 text-sm" type="number" inputMode="numeric" value={editCap} onChange={(e) => setEditCap(e.target.value)} placeholder={t("No cap")} enterKeyHint="done" />
                 </div>
               </div>
               <Button type="submit" size="sm" className="h-7 text-xs" disabled={submitting || !editCategory.trim() || !editMultiplier.trim()}>
-                {submitting ? <><Loader2 className="h-3 w-3 animate-spin mr-1.5" />Saving...</> : "Save"}
+                {submitting ? <><Loader2 className="h-3 w-3 animate-spin mr-1.5" />{t("Saving...")}</> : t("Save")}
               </Button>
             </form>
           );
@@ -345,34 +347,34 @@ export function BonusCategoriesSection({ card, accentTint, onUpdated, expanded, 
                 <span className="text-sm font-medium">{cat.category}</span>
                 <Badge variant="outline" className="text-xs">{cat.multiplier}</Badge>
                 {cat.portal_only && (
-                  <Badge variant="secondary" className="text-xs">Portal</Badge>
+                  <Badge variant="secondary" className="text-xs">{t("Portal")}</Badge>
                 )}
                 {cat.cap != null && (
-                  <span className="text-xs text-muted-foreground">Cap: ${cat.cap.toLocaleString()}/yr</span>
+                  <span className="text-xs text-muted-foreground">{t("Cap: ${amount}/yr", { amount: cat.cap.toLocaleString() })}</span>
                 )}
                 {cat.from_template && (
                   <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 font-medium">
-                    Template
+                    {t("Template")}
                   </span>
                 )}
               </div>
               <div className="flex gap-0.5 shrink-0">
-                <Button size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0" onClick={() => startEdit(cat)} aria-label={`Edit ${cat.category}`}>
+                <Button size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0" onClick={() => startEdit(cat)} aria-label={t("Edit {name}", { name: cat.category })}>
                   <Pencil className="h-3 w-3" />
                 </Button>
                 {/* Armed state keeps the arming button's tap target, and carries
                     its own X — there is no outside-click or timeout to disarm it. */}
                 {deletingId === cat.id ? (
                   <>
-                    <Button size="sm" variant="destructive" className="h-6 min-h-[44px] sm:min-h-0 px-2 text-xs" disabled={busyId === cat.id} onClick={() => handleDelete(cat.id)} aria-label={`Confirm delete ${cat.category}`}>
-                      {busyId === cat.id ? "Deleting..." : "Delete?"}
+                    <Button size="sm" variant="destructive" className="h-6 min-h-[44px] sm:min-h-0 px-2 text-xs" disabled={busyId === cat.id} onClick={() => handleDelete(cat.id)} aria-label={t("Confirm delete {name}", { name: cat.category })}>
+                      {busyId === cat.id ? t("Deleting...") : t("Delete?")}
                     </Button>
-                    <Button size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0" disabled={busyId === cat.id} onClick={() => setDeletingId(null)} aria-label={`Keep ${cat.category}`}>
+                    <Button size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0" disabled={busyId === cat.id} onClick={() => setDeletingId(null)} aria-label={t("Keep {name}", { name: cat.category })}>
                       <X className="h-3 w-3" />
                     </Button>
                   </>
                 ) : (
-                  <Button size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0 text-danger" onClick={() => setDeletingId(cat.id)} aria-label={`Delete ${cat.category}`}>
+                  <Button size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0 text-danger" onClick={() => setDeletingId(cat.id)} aria-label={t("Delete {name}", { name: cat.category })}>
                     <Trash2 className="h-3 w-3" />
                   </Button>
                 )}

@@ -9,6 +9,7 @@ import type { FiveTwentyFourData } from "@/types";
 import { formatDate } from "@/lib/utils";
 import { maskLastDigits } from "@/lib/card-number";
 import { Shield } from "lucide-react";
+import { useT } from "@/lib/i18n";
 
 interface ProfileRow {
   profileId: number;
@@ -21,6 +22,7 @@ interface FiveTwentyFourWidgetProps {
 }
 
 export function FiveTwentyFourWidget({ onCardClick }: FiveTwentyFourWidgetProps) {
+  const t = useT();
   const { cards, profiles, selectedProfileId } = useAppStore();
   const [rows, setRows] = useState<ProfileRow[]>([]);
   /** Profiles whose fetch rejected. Tracked separately from `rows` because the
@@ -103,7 +105,7 @@ export function FiveTwentyFourWidget({ onCardClick }: FiveTwentyFourWidgetProps)
         // Shaped like one loaded profile row — a name, its count badge and two
         // drop-off lines. The old placeholder drew a 64px circle that appears
         // nowhere in the loaded widget, so the panel collapsed on arrival.
-        <div className="space-y-2" role="status" aria-label="Loading Chase 5/24 status">
+        <div className="space-y-2" role="status" aria-label={t("Loading Chase 5/24 status")}>
           <div className="flex items-center gap-2">
             <div className="h-4 w-24 rounded bg-muted animate-pulse" />
             <div className="h-5 w-12 rounded-full bg-muted animate-pulse" />
@@ -115,7 +117,7 @@ export function FiveTwentyFourWidget({ onCardClick }: FiveTwentyFourWidgetProps)
         </div>
       ) : rows.length === 0 && failedCount > 0 ? (
         <div className="space-y-2 rounded-lg border border-dashed p-3">
-          <p className="text-sm text-danger">Couldn&apos;t load Chase 5/24 status.</p>
+          <p className="text-sm text-danger">{t("Couldn't load Chase 5/24 status.")}</p>
           <Button
             size="sm"
             variant="outline"
@@ -127,16 +129,18 @@ export function FiveTwentyFourWidget({ onCardClick }: FiveTwentyFourWidgetProps)
               load();
             }}
           >
-            Try again
+            {t("Try again")}
           </Button>
         </div>
       ) : targetCount === 0 ? (
-        <p className="text-sm text-muted-foreground">No profiles to show. Create a profile first.</p>
+        <p className="text-sm text-muted-foreground">{t("No profiles to show. Create a profile first.")}</p>
       ) : (
         <div className="space-y-4">
           {failedCount > 0 && (
             <p className="text-xs text-danger">
-              {failedCount} profile{failedCount === 1 ? "" : "s"} couldn&apos;t be loaded.
+              {failedCount === 1
+                ? t("{n} profile couldn't be loaded.", { n: failedCount })
+                : t("{n} profiles couldn't be loaded.", { n: failedCount })}
             </p>
           )}
           {rows.map((row) => (
@@ -158,7 +162,7 @@ export function FiveTwentyFourWidget({ onCardClick }: FiveTwentyFourWidgetProps)
                           className="hover:underline hover:text-primary transition-colors text-left"
                         >
                           {d.card_name}{mask && <span className="opacity-60"> {mask}</span>}
-                        </button>: drops off {formatDate(d.dropoff_date)}
+                        </button>{t(": drops off {date}", { date: formatDate(d.dropoff_date) })}
                       </p>
                     );
                   })}

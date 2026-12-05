@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { useT } from "@/lib/i18n";
 import {
   AlertTriangle,
   Check,
@@ -67,6 +68,7 @@ export function VaultTrigger({
   codeLabel,
   onClick,
 }: VaultTriggerProps) {
+  const t = useT();
   return (
     <Button
       size="sm"
@@ -83,7 +85,11 @@ export function VaultTrigger({
         // that decision lives in the widget.
         !stored && "opacity-70 hover:opacity-100",
       )}
-      title={stored ? `Card number & ${codeLabel ?? "security code"}` : "No details stored — add them"}
+      title={
+        stored
+          ? t("Card number & {code}", { code: codeLabel ?? t("security code") })
+          : t("No details stored — add them")
+      }
       onClick={onClick}
     >
       {loading ? (
@@ -92,7 +98,11 @@ export function VaultTrigger({
         <CreditCard className="h-3 w-3" />
       )}
       <span className="sr-only">
-        {!stored ? "Add" : open ? "Hide" : "Show"} card details for {cardName}
+        {!stored
+          ? t("Add card details for {name}", { name: cardName })
+          : open
+            ? t("Hide card details for {name}", { name: cardName })
+            : t("Show card details for {name}", { name: cardName })}
       </span>
     </Button>
   );
@@ -120,6 +130,7 @@ export function VaultPanel({
   onRetry,
   onAddDetails,
 }: VaultPanelProps) {
+  const t = useT();
   const [copied, setCopied] = useState<string | null>(null);
 
   const doCopy = async (key: string, value: string, label: string) => {
@@ -127,31 +138,34 @@ export function VaultPanel({
     // The green check is a claim that the value is on the clipboard, so it only
     // goes up when it actually is — it used to flash alongside the red toast.
     if (result === "failed") {
-      toast.error(`Couldn't copy ${label}. Select the value and copy it manually.`);
+      toast.error(t("Couldn't copy {label}. Select the value and copy it manually.", { label }));
       return;
     }
     setCopied(key);
     setTimeout(() => setCopied((c) => (c === key ? null : c)), 1500);
     if (result === "fallback" && !fallbackExplained) {
       fallbackExplained = true;
-      toast.success(`${label} copied — via the legacy path; the Clipboard API is blocked here`);
+      toast.success(t("{label} copied — via the legacy path; the Clipboard API is blocked here", { label }));
     }
   };
 
   if (state.status === "loading") {
     return (
-      <Shell onClose={onClose} cardName={cardName} title="Decrypting…" closable={false} />
+      <Shell onClose={onClose} cardName={cardName} title={t("Decrypting…")} closable={false} />
     );
   }
 
   if (state.status === "empty") {
     return (
-      <Shell onClose={onClose} cardName={cardName} title="No details stored">
+      <Shell onClose={onClose} cardName={cardName} title={t("No details stored")}>
         <p className="text-[11.5px] leading-snug text-muted-foreground">
-          Nothing saved for <span className="font-medium text-foreground">{cardName}</span> yet.
+          {/* Split around the placeholder so the card name keeps its emphasis in either language. */}
+          {t("Nothing saved for {name} yet.").split("{name}")[0]}
+          <span className="font-medium text-foreground">{cardName}</span>
+          {t("Nothing saved for {name} yet.").split("{name}")[1]}
         </p>
         <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={onAddDetails}>
-          Add details
+          {t("Add details")}
         </Button>
       </Shell>
     );
@@ -159,10 +173,10 @@ export function VaultPanel({
 
   if (state.status === "error") {
     return (
-      <Shell onClose={onClose} cardName={cardName} title="Couldn't decrypt" tone="warn">
+      <Shell onClose={onClose} cardName={cardName} title={t("Couldn't decrypt")} tone="warn">
         <p className="text-[11.5px] leading-snug text-muted-foreground">{state.message}</p>
         <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={onRetry}>
-          Try again
+          {t("Try again")}
         </Button>
       </Shell>
     );
@@ -181,7 +195,7 @@ export function VaultPanel({
     <Shell
       onClose={onClose}
       cardName={cardName}
-      title="Card details"
+      title={t("Card details")}
       meta={
         <>
           {data.network && (
@@ -193,7 +207,7 @@ export function VaultPanel({
             // "Closed", matching the status filter and the card list — the same
             // state was being spelled three different ways across the app.
             <Badge variant="destructive" className="px-1.5 py-0 text-[10px]">
-              Closed
+              {t("Closed")}
             </Badge>
           )}
         </>
@@ -201,7 +215,7 @@ export function VaultPanel({
       actions={
         <button
           type="button"
-          onClick={() => doCopy("all", allFields, "All fields")}
+          onClick={() => doCopy("all", allFields, t("All fields"))}
           className="inline-flex h-[22px] min-h-[44px] shrink-0 items-center gap-1 whitespace-nowrap rounded-md px-2 text-[10.5px] font-medium text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:min-h-0 sm:px-1.5"
         >
           {copied === "all" ? (
@@ -209,43 +223,43 @@ export function VaultPanel({
           ) : (
             <ClipboardList className="h-3 w-3" />
           )}
-          Copy all
+          {t("Copy all")}
         </button>
       }
     >
       {closed && (
         <p className="flex items-start gap-1.5 text-[11px] leading-snug text-amber-600 dark:text-amber-500">
           <AlertTriangle className="mt-px h-3 w-3 shrink-0" />
-          This card is closed — the number will decline.
+          {t("This card is closed — the number will decline.")}
         </p>
       )}
 
       {authOpen && (
         <p className="flex items-start gap-1.5 text-[11px] leading-snug text-amber-600 dark:text-amber-500">
           <AlertTriangle className="mt-px h-3 w-3 shrink-0" />
-          This instance has no login — anyone who can open this page can read this.
+          {t("This instance has no login — anyone who can open this page can read this.")}
         </p>
       )}
 
       <div className="space-y-1">
         <Field
-          label="Number"
+          label={t("Number")}
           value={data.pan}
-          copyLabel="Number"
+          copyLabel={t("Number")}
           copied={copied === "pan"}
           // Bare digits: checkout fields commonly cap at maxlength=16, where
           // pasted spaces get truncated or rejected outright.
-          onCopy={() => doCopy("pan", data.pan_digits, "Number")}
+          onCopy={() => doCopy("pan", data.pan_digits, t("Number"))}
         />
         {/* One per line below sm: the copy targets are full-size there, and
             three of them side by side left nothing for the value itself. */}
         <div className="flex flex-wrap gap-1">
           <Field
-            label="Exp"
+            label={t("Exp")}
             value={data.exp_display}
-            copyLabel="Expiry"
+            copyLabel={t("Expiry")}
             copied={copied === "exp"}
-            onCopy={() => doCopy("exp", data.exp_display, "Expiry")}
+            onCopy={() => doCopy("exp", data.exp_display, t("Expiry"))}
             className="w-full sm:w-auto sm:min-w-[6.5rem] sm:flex-1"
           />
           <Field
@@ -260,11 +274,11 @@ export function VaultPanel({
               spaces and hyphens up to 16 characters, so a US-only label
               contradicts its own validation. */}
           <Field
-            label="Postcode"
+            label={t("Postcode")}
             value={data.billing_zip}
-            copyLabel="Postcode"
+            copyLabel={t("Postcode")}
             copied={copied === "zip"}
-            onCopy={() => data.billing_zip && doCopy("zip", data.billing_zip, "Postcode")}
+            onCopy={() => data.billing_zip && doCopy("zip", data.billing_zip, t("Postcode"))}
             className="w-full sm:w-auto sm:min-w-[8rem] sm:flex-1"
           />
         </div>
@@ -272,12 +286,12 @@ export function VaultPanel({
             noise in a tile this small. */}
         {data.holder && (
           <Field
-            label="Name"
+            label={t("Name")}
             value={data.holder}
-            copyLabel="Cardholder"
+            copyLabel={t("Cardholder")}
             mono={false}
             copied={copied === "holder"}
-            onCopy={() => doCopy("holder", data.holder!, "Cardholder")}
+            onCopy={() => doCopy("holder", data.holder!, t("Cardholder"))}
           />
         )}
       </div>
@@ -304,6 +318,7 @@ function Shell({
   onClose: () => void;
   children?: React.ReactNode;
 }) {
+  const t = useT();
   const rootRef = useRef<HTMLDivElement>(null);
 
   // The keydown handler below only sees Escape if focus is actually inside the
@@ -319,7 +334,7 @@ function Shell({
       ref={rootRef}
       role="group"
       tabIndex={-1}
-      aria-label={`Card details for ${cardName}`}
+      aria-label={t("Card details for {name}", { name: cardName })}
       // Escape closes just this panel. Stopped from bubbling so it can't also
       // close a dialog that happens to be hosting the widget.
       onKeyDown={(e) => {
@@ -361,7 +376,7 @@ function Shell({
               className="grid h-[22px] w-[22px] min-h-[44px] min-w-[44px] place-items-center rounded-md text-muted-foreground transition-colors hover:bg-primary/10 hover:text-primary focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring sm:min-h-0 sm:min-w-0"
             >
               <EyeOff className="h-3 w-3" />
-              <span className="sr-only">Hide card details for {cardName}</span>
+              <span className="sr-only">{t("Hide card details for {name}", { name: cardName })}</span>
             </button>
           )}
         </div>
@@ -388,6 +403,7 @@ function Field({
   mono?: boolean;
   className?: string;
 }) {
+  const t = useT();
   return (
     <div
       className={cn(
@@ -421,7 +437,7 @@ function Field({
             ) : (
               <Copy className="h-3 w-3" />
             )}
-            <span className="sr-only">Copy {copyLabel}</span>
+            <span className="sr-only">{t("Copy {label}", { label: copyLabel })}</span>
           </button>
         </>
       ) : (

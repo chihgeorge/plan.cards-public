@@ -15,8 +15,16 @@ import { DatePicker } from "@/components/ui/date-picker";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { msg, tNow, useT } from "@/lib/i18n";
 
 const ACCOUNT_TYPES = ["checking", "savings", "brokerage", "other"] as const;
+// Lowercase like the enum values: the CSS capitalizes them in English.
+const ACCOUNT_TYPE_LABELS: Record<string, string> = {
+  checking: msg("checking"),
+  savings: msg("savings"),
+  brokerage: msg("brokerage"),
+  other: msg("other"),
+};
 
 function daysUntil(dateStr: string): number {
   // getToday() carries the current time of day when no timezone is set, so
@@ -27,13 +35,13 @@ function daysUntil(dateStr: string): number {
 
 function bonusStatus(a: BankAccount): { label: string; className?: string; variant: "default" | "secondary" | "outline" } | null {
   if (!a.bonus_amount) return null;
-  if (a.bonus_earned) return { label: "Bonus earned", variant: "default" };
-  if (a.bonus_missed) return { label: "Bonus missed", variant: "secondary" };
-  if (!a.bonus_deadline) return { label: "Bonus pending", variant: "outline" };
+  if (a.bonus_earned) return { label: tNow("Bonus earned"), variant: "default" };
+  if (a.bonus_missed) return { label: tNow("Bonus missed"), variant: "secondary" };
+  if (!a.bonus_deadline) return { label: tNow("Bonus pending"), variant: "outline" };
   const days = daysUntil(a.bonus_deadline);
-  if (days < 0) return { label: `Deadline passed ${-days}d ago`, variant: "outline", className: "text-danger border-current" };
+  if (days < 0) return { label: tNow("Deadline passed {n}d ago", { n: -days }), variant: "outline", className: "text-danger border-current" };
   return {
-    label: `${days}d left`,
+    label: tNow("{n}d left", { n: days }),
     variant: "outline",
     className: days <= 14 ? "text-danger border-current" : undefined,
   };
@@ -95,6 +103,7 @@ function AccountDialog({
   onClose: () => void;
   onSaved: () => void;
 }) {
+  const t = useT();
   const { profiles, selectedProfileId } = useAppStore();
   const defaultProfileId = selectedProfileId !== "all" ? selectedProfileId : String(profiles[0]?.id ?? "");
   const [f, setF] = useState<FormState>(() => toForm(account, defaultProfileId));
@@ -110,11 +119,11 @@ function AccountDialog({
     if (saving) return;
     setSaving(true);
     try {
-      if (f.last_digits && !/^\d{1,5}$/.test(f.last_digits)) throw new Error("Last digits must be 1 to 5 digits");
-      const monthlyFee = parseMoneyField(f.monthly_fee, "Monthly fee");
-      const bonusAmount = parseMoneyField(f.bonus_amount, "Bonus amount");
-      if (monthlyFee !== null && monthlyFee < 0) throw new Error("Monthly fee cannot be negative");
-      if (bonusAmount !== null && bonusAmount <= 0) throw new Error("Bonus amount must be more than 0 (leave it empty for no bonus)");
+      if (f.last_digits && !/^\d{1,5}$/.test(f.last_digits)) throw new Error(t("Last digits must be 1 to 5 digits"));
+      const monthlyFee = parseMoneyField(f.monthly_fee, t("Monthly fee"));
+      const bonusAmount = parseMoneyField(f.bonus_amount, t("Bonus amount"));
+      if (monthlyFee !== null && monthlyFee < 0) throw new Error(t("Monthly fee cannot be negative"));
+      if (bonusAmount !== null && bonusAmount <= 0) throw new Error(t("Bonus amount must be more than 0 (leave it empty for no bonus)"));
       const data: BankAccountInput = {
         profile_id: parseInt(f.profile_id),
         bank: f.bank.trim(),
@@ -142,10 +151,10 @@ function AccountDialog({
       } else {
         await createBankAccount(data);
       }
-      toast.success(account ? "Bank account updated" : "Bank account added");
+      toast.success(account ? t("Bank account updated") : t("Bank account added"));
       onSaved();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to save bank account");
+      toast.error(e instanceof Error ? e.message : t("Failed to save bank account"));
     } finally {
       setSaving(false);
     }
@@ -157,8 +166,8 @@ function AccountDialog({
     <Dialog open={open} onOpenChange={(v) => !v && !saving && onClose()}>
       <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>{account ? "Edit bank account" : "Add bank account"}</DialogTitle>
-          <DialogDescription>Account details and its opening bonus.</DialogDescription>
+          <DialogTitle>{account ? t("Edit bank account") : t("Add bank account")}</DialogTitle>
+          <DialogDescription>{t("Account details and its opening bonus.")}</DialogDescription>
         </DialogHeader>
         <form
           className="space-y-4"
@@ -169,9 +178,9 @@ function AccountDialog({
         >
           {!account && (
             <div className="space-y-1.5">
-              <Label>Profile</Label>
+              <Label>{t("Profile")}</Label>
               <Select value={f.profile_id} onValueChange={(v) => set("profile_id", v)}>
-                <SelectTrigger aria-label="Profile"><SelectValue placeholder="Select profile" /></SelectTrigger>
+                <SelectTrigger aria-label={t("Profile")}><SelectValue placeholder={t("Select profile")} /></SelectTrigger>
                 <SelectContent>
                   {profiles.map((p) => (
                     <SelectItem key={p.id} value={String(p.id)}>{p.name}</SelectItem>
@@ -182,103 +191,103 @@ function AccountDialog({
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <Label htmlFor="ba-bank">Bank</Label>
+              <Label htmlFor="ba-bank">{t("Bank")}</Label>
               <Input id="ba-bank" value={f.bank} onChange={(e) => set("bank", e.target.value)} maxLength={100} placeholder="Chase" autoComplete="off" />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="ba-name">Account name</Label>
+              <Label htmlFor="ba-name">{t("Account name")}</Label>
               <Input id="ba-name" value={f.account_name} onChange={(e) => set("account_name", e.target.value)} maxLength={200} placeholder="Total Checking" autoComplete="off" />
             </div>
             <div className="space-y-1.5">
-              <Label>Type</Label>
+              <Label>{t("Type")}</Label>
               <Select value={f.account_type} onValueChange={(v) => set("account_type", v as FormState["account_type"])}>
-                <SelectTrigger aria-label="Account type" className="capitalize"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label={t("Account type")} className="capitalize"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  {ACCOUNT_TYPES.map((t) => (
-                    <SelectItem key={t} value={t} className="capitalize">{t}</SelectItem>
+                  {ACCOUNT_TYPES.map((type) => (
+                    <SelectItem key={type} value={type} className="capitalize">{t(ACCOUNT_TYPE_LABELS[type])}</SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="ba-digits">Last digits</Label>
+              <Label htmlFor="ba-digits">{t("Last digits")}</Label>
               <Input id="ba-digits" value={f.last_digits} onChange={(e) => set("last_digits", e.target.value)} maxLength={5} inputMode="numeric" placeholder="1234" autoComplete="off" />
             </div>
             <div className="space-y-1.5">
-              <Label>Opened</Label>
+              <Label>{t("Opened|bank account")}</Label>
               <DatePicker value={f.open_date} onChange={(d) => set("open_date", d)} />
             </div>
             <div className="space-y-1.5">
-              <Label>Status</Label>
+              <Label>{t("Status")}</Label>
               <Select value={f.status} onValueChange={(v) => set("status", v as FormState["status"])}>
-                <SelectTrigger aria-label="Status" className="capitalize"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label={t("Status")} className="capitalize"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="open">Open</SelectItem>
-                  <SelectItem value="closed">Closed</SelectItem>
+                  <SelectItem value="open">{t("Open")}</SelectItem>
+                  <SelectItem value="closed">{t("Closed|bank account")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             {f.status === "closed" && (
               <div className="space-y-1.5">
-                <Label>Closed</Label>
+                <Label>{t("Closed|bank account")}</Label>
                 <DatePicker value={f.close_date} onChange={(d) => set("close_date", d)} />
               </div>
             )}
             <div className="space-y-1.5">
-              <Label htmlFor="ba-fee">Monthly fee ($)</Label>
+              <Label htmlFor="ba-fee">{t("Monthly fee ($)")}</Label>
               <Input id="ba-fee" value={f.monthly_fee} onChange={(e) => set("monthly_fee", e.target.value)} inputMode="numeric" placeholder="12" autoComplete="off" />
             </div>
             <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="ba-waiver">How to waive the fee</Label>
-              <Input id="ba-waiver" value={f.fee_waiver_notes} onChange={(e) => set("fee_waiver_notes", e.target.value)} maxLength={1000} placeholder="$500 direct deposit per month" autoComplete="off" />
+              <Label htmlFor="ba-waiver">{t("How to waive the fee")}</Label>
+              <Input id="ba-waiver" value={f.fee_waiver_notes} onChange={(e) => set("fee_waiver_notes", e.target.value)} maxLength={1000} placeholder={t("$500 direct deposit per month")} autoComplete="off" />
             </div>
           </div>
 
           <div className="border-t pt-4 grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <h3 className="text-sm font-semibold sm:col-span-2">Opening bonus</h3>
+            <h3 className="text-sm font-semibold sm:col-span-2">{t("Opening bonus")}</h3>
             <div className="space-y-1.5">
-              <Label htmlFor="ba-bonus">Bonus amount ($)</Label>
+              <Label htmlFor="ba-bonus">{t("Bonus amount ($)")}</Label>
               <Input id="ba-bonus" value={f.bonus_amount} onChange={(e) => set("bonus_amount", e.target.value)} inputMode="numeric" placeholder="300" autoComplete="off" />
             </div>
             <div className="space-y-1.5">
-              <Label>Requirement deadline</Label>
+              <Label>{t("Requirement deadline")}</Label>
               <DatePicker value={f.bonus_deadline} onChange={(d) => set("bonus_deadline", d)} />
             </div>
             <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor="ba-req">Requirement</Label>
-              <Input id="ba-req" value={f.bonus_requirement} onChange={(e) => set("bonus_requirement", e.target.value)} maxLength={1000} placeholder="$1,000 direct deposit within 90 days" autoComplete="off" />
+              <Label htmlFor="ba-req">{t("Requirement")}</Label>
+              <Input id="ba-req" value={f.bonus_requirement} onChange={(e) => set("bonus_requirement", e.target.value)} maxLength={1000} placeholder={t("$1,000 direct deposit within 90 days")} autoComplete="off" />
             </div>
             <div className="space-y-1.5">
-              <Label>Result</Label>
+              <Label>{t("Result")}</Label>
               <Select value={f.bonus_result} onValueChange={(v) => set("bonus_result", v as FormState["bonus_result"])}>
-                <SelectTrigger aria-label="Bonus result" className="capitalize"><SelectValue /></SelectTrigger>
+                <SelectTrigger aria-label={t("Bonus result")} className="capitalize"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="pending">Pending</SelectItem>
-                  <SelectItem value="earned">Earned</SelectItem>
-                  <SelectItem value="missed">Missed</SelectItem>
+                  <SelectItem value="pending">{t("Pending")}</SelectItem>
+                  <SelectItem value="earned">{t("Earned")}</SelectItem>
+                  <SelectItem value="missed">{t("Missed")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             {f.bonus_result === "earned" && (
               <div className="space-y-1.5">
-                <Label>Bonus received</Label>
+                <Label>{t("Bonus received")}</Label>
                 <DatePicker value={f.bonus_received_date} onChange={(d) => set("bonus_received_date", d)} />
               </div>
             )}
             <div className="space-y-1.5">
-              <Label>Safe to close after</Label>
+              <Label>{t("Safe to close after")}</Label>
               <DatePicker value={f.earliest_close_date} onChange={(d) => set("earliest_close_date", d)} />
             </div>
           </div>
 
           <div className="space-y-1.5">
-            <Label htmlFor="ba-notes">Notes</Label>
+            <Label htmlFor="ba-notes">{t("Notes")}</Label>
             <Input id="ba-notes" value={f.notes} onChange={(e) => set("notes", e.target.value)} maxLength={2000} autoComplete="off" />
           </div>
 
           <div className="flex gap-2 justify-end">
-            <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
-            <Button type="submit" disabled={saving || !canSave}>{saving ? "Saving..." : "Save"}</Button>
+            <Button type="button" variant="outline" onClick={onClose} disabled={saving}>{t("Cancel")}</Button>
+            <Button type="submit" disabled={saving || !canSave}>{saving ? t("Saving...") : t("Save")}</Button>
           </div>
         </form>
       </DialogContent>
@@ -287,6 +296,7 @@ function AccountDialog({
 }
 
 export default function BankAccountsPage() {
+  const t = useT();
   const { profiles, selectedProfileId } = useAppStore();
   const [accounts, setAccounts] = useState<BankAccount[] | null>(null);
   const [editing, setEditing] = useState<BankAccount | null>(null);
@@ -297,7 +307,7 @@ export default function BankAccountsPage() {
     try {
       setAccounts(await getBankAccounts());
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to load bank accounts");
+      toast.error(e instanceof Error ? e.message : tNow("Failed to load bank accounts"));
       setAccounts((prev) => prev ?? []);
     }
   }, []);
@@ -318,36 +328,36 @@ export default function BankAccountsPage() {
   const markEarned = async (a: BankAccount) => {
     try {
       await updateBankAccount(a.id, { bonus_earned: true, bonus_received_date: toDateStr(getToday()) });
-      toast.success("Bonus marked as earned");
+      toast.success(t("Bonus marked as earned"));
       load();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to update bank account");
+      toast.error(e instanceof Error ? e.message : t("Failed to update bank account"));
     }
   };
 
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-bold">Bank accounts</h1>
+        <h1 className="text-2xl font-bold">{t("Bank accounts")}</h1>
         <Button onClick={() => { setEditing(null); setShowDialog(true); }} disabled={profiles.length === 0}>
           <Plus className="h-4 w-4 mr-1" aria-hidden="true" />
-          Add account
+          {t("Add account")}
         </Button>
       </div>
 
       {visible.length > 0 && (
         <p className="text-sm text-muted-foreground">
-          Bonuses earned: <span className="font-medium text-foreground">{formatCurrency(earned)}</span>
+          {t("Bonuses earned:")} <span className="font-medium text-foreground">{formatCurrency(earned)}</span>
           {" · "}
-          pending: <span className="font-medium text-foreground">{formatCurrency(pending)}</span>
+          {t("pending:")} <span className="font-medium text-foreground">{formatCurrency(pending)}</span>
         </p>
       )}
 
       {accounts === null ? (
-        <p role="status" className="text-sm text-muted-foreground">Loading bank accounts…</p>
+        <p role="status" className="text-sm text-muted-foreground">{t("Loading bank accounts…")}</p>
       ) : visible.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          {profiles.length === 0 ? "Add a profile first, then add bank accounts to it." : "No bank accounts yet."}
+          {profiles.length === 0 ? t("Add a profile first, then add bank accounts to it.") : t("No bank accounts yet.")}
         </p>
       ) : (
         <ul className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -365,18 +375,18 @@ export default function BankAccountsPage() {
                     </p>
                   </div>
                   <div className="flex shrink-0 gap-1">
-                    <Button size="icon" variant="ghost" className="h-8 w-8 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0" aria-label={`Edit ${a.bank} ${a.account_name}`} onClick={() => { setEditing(a); setShowDialog(true); }}>
+                    <Button size="icon" variant="ghost" className="h-8 w-8 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0" aria-label={t("Edit {account}", { account: `${a.bank} ${a.account_name}` })} onClick={() => { setEditing(a); setShowDialog(true); }}>
                       <Pencil className="h-4 w-4" aria-hidden="true" />
                     </Button>
-                    <Button size="icon" variant="ghost" className="h-8 w-8 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0" aria-label={`Delete ${a.bank} ${a.account_name}`} onClick={() => setDeleting(a)}>
+                    <Button size="icon" variant="ghost" className="h-8 w-8 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0" aria-label={t("Delete {account}", { account: `${a.bank} ${a.account_name}` })} onClick={() => setDeleting(a)}>
                       <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </Button>
                   </div>
                 </div>
 
                 <div className="flex flex-wrap gap-1.5">
-                  <Badge variant="secondary" className="capitalize">{a.account_type}</Badge>
-                  {a.status === "closed" && <Badge variant="outline">Closed</Badge>}
+                  <Badge variant="secondary" className="capitalize">{t(ACCOUNT_TYPE_LABELS[a.account_type] ?? a.account_type)}</Badge>
+                  {a.status === "closed" && <Badge variant="outline">{t("Closed|bank account")}</Badge>}
                   {selectedProfileId === "all" && (
                     <Badge variant="outline">{profiles.find((p) => p.id === a.profile_id)?.name}</Badge>
                   )}
@@ -386,49 +396,49 @@ export default function BankAccountsPage() {
                 <dl className="text-sm space-y-1">
                   {a.bonus_amount != null && (
                     <div className="flex justify-between gap-2">
-                      <dt className="text-muted-foreground">Bonus</dt>
+                      <dt className="text-muted-foreground">{t("Bonus")}</dt>
                       <dd className="font-medium">{formatCurrency(a.bonus_amount)}</dd>
                     </div>
                   )}
                   {a.bonus_requirement && (
                     <div className="flex justify-between gap-2">
-                      <dt className="text-muted-foreground shrink-0">Requirement</dt>
+                      <dt className="text-muted-foreground shrink-0">{t("Requirement")}</dt>
                       <dd className="text-right">{a.bonus_requirement}</dd>
                     </div>
                   )}
                   {a.bonus_deadline && !a.bonus_earned && !a.bonus_missed && (
                     <div className="flex justify-between gap-2">
-                      <dt className="text-muted-foreground">Deadline</dt>
+                      <dt className="text-muted-foreground">{t("Deadline")}</dt>
                       <dd>{formatDate(a.bonus_deadline)}</dd>
                     </div>
                   )}
                   {a.open_date && (
                     <div className="flex justify-between gap-2">
-                      <dt className="text-muted-foreground">Opened</dt>
+                      <dt className="text-muted-foreground">{t("Opened|bank account")}</dt>
                       <dd>{formatDate(a.open_date)}</dd>
                     </div>
                   )}
                   {a.monthly_fee != null && (
                     <div className="flex justify-between gap-2">
-                      <dt className="text-muted-foreground">Monthly fee</dt>
+                      <dt className="text-muted-foreground">{t("Monthly fee")}</dt>
                       <dd>{formatCurrency(a.monthly_fee)}</dd>
                     </div>
                   )}
                   {a.fee_waiver_notes && (
                     <div className="flex justify-between gap-2">
-                      <dt className="text-muted-foreground shrink-0">Fee waiver</dt>
+                      <dt className="text-muted-foreground shrink-0">{t("Fee waiver")}</dt>
                       <dd className="text-right">{a.fee_waiver_notes}</dd>
                     </div>
                   )}
                   {lockDays !== null && (
                     <div className="flex justify-between gap-2">
-                      <dt className="text-muted-foreground">Safe to close</dt>
-                      <dd>{lockDays > 0 ? `${formatDate(a.earliest_close_date)} (${lockDays}d)` : "Now"}</dd>
+                      <dt className="text-muted-foreground">{t("Safe to close")}</dt>
+                      <dd>{lockDays > 0 ? t("{date} ({n}d)", { date: formatDate(a.earliest_close_date), n: lockDays }) : t("Now")}</dd>
                     </div>
                   )}
                   {a.notes && (
                     <div className="flex justify-between gap-2">
-                      <dt className="text-muted-foreground shrink-0">Notes</dt>
+                      <dt className="text-muted-foreground shrink-0">{t("Notes")}</dt>
                       <dd className="text-right">{a.notes}</dd>
                     </div>
                   )}
@@ -437,7 +447,7 @@ export default function BankAccountsPage() {
                 {a.bonus_amount != null && !a.bonus_earned && !a.bonus_missed && (
                   <Button size="sm" variant="outline" className="w-full" onClick={() => markEarned(a)}>
                     <Check className="h-4 w-4 mr-1" aria-hidden="true" />
-                    Mark bonus earned
+                    {t("Mark bonus earned")}
                   </Button>
                 )}
               </li>
@@ -456,20 +466,20 @@ export default function BankAccountsPage() {
       <ConfirmDialog
         open={deleting !== null}
         onOpenChange={(v) => !v && setDeleting(null)}
-        title="Delete bank account"
-        description={deleting ? `Permanently delete "${deleting.bank} ${deleting.account_name}"?` : ""}
-        confirmLabel="Delete"
-        pendingLabel="Deleting…"
+        title={t("Delete bank account")}
+        description={deleting ? t("Permanently delete \"{account}\"?", { account: `${deleting.bank} ${deleting.account_name}` }) : ""}
+        confirmLabel={t("Delete")}
+        pendingLabel={t("Deleting…")}
         variant="destructive"
         onConfirm={async () => {
           if (!deleting) return;
           try {
             await deleteBankAccount(deleting.id);
             setDeleting(null);
-            toast.success("Bank account deleted");
+            toast.success(t("Bank account deleted"));
             load();
           } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Failed to delete bank account");
+            toast.error(e instanceof Error ? e.message : t("Failed to delete bank account"));
           }
         }}
       />

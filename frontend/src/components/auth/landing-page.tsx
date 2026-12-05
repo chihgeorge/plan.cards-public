@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { MotionConfig, motion, useMotionValue, useSpring } from "framer-motion";
 import { useAppStore } from "@/hooks/use-app-store";
+import { msg, useT } from "@/lib/i18n";
+import { LanguageToggle } from "@/components/settings/language-toggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -39,39 +41,39 @@ function shuffle<T>(arr: T[]): T[] {
 const FEATURES = [
   {
     icon: Gift,
-    title: "Track Benefits & Credits",
+    title: msg("Track Benefits & Credits"),
     description:
-      "Monitor recurring credits across all your cards. Never miss a statement credit again.",
+      msg("Monitor recurring credits across all your cards. Never miss a statement credit again."),
   },
   {
     icon: Hash,
-    title: "5/24 Rule Counter",
+    title: msg("5/24 Rule Counter"),
     description:
-      "Stay on top of Chase's 5/24 rule with automatic tracking per profile.",
+      msg("Stay on top of Chase's 5/24 rule with automatic tracking per profile."),
   },
   {
     icon: Bell,
-    title: "Annual Fee Alerts",
+    title: msg("Annual Fee Alerts"),
     description:
-      "Get reminders before annual fees hit so you can downgrade or cancel in time.",
+      msg("Get reminders before annual fees hit so you can downgrade or cancel in time."),
   },
   {
     icon: CalendarDays,
-    title: "Card Timeline",
+    title: msg("Card Timeline"),
     description:
-      "View your complete card history — openings, closings, product changes, and more.",
+      msg("View your complete card history — openings, closings, product changes, and more."),
   },
   {
     icon: Server,
-    title: "Self-Hosted",
+    title: msg("Self-Hosted"),
     description:
-      "Run it on your own server with Docker. Your data stays with you — no third-party accounts or subscriptions.",
+      msg("Run it on your own server with Docker. Your data stays with you — no third-party accounts or subscriptions."),
   },
   {
     icon: ArrowDownUp,
-    title: "Easy Export & Import",
+    title: msg("Easy Export & Import"),
     description:
-      "Export all your data as JSON anytime. Import it back or migrate between instances in seconds.",
+      msg("Export all your data as JSON anytime. Import it back or migrate between instances in seconds."),
   },
 ];
 
@@ -261,6 +263,7 @@ function FloatingStack({ templates }: { templates: CardTemplate[] }) {
 const MIN_PASSWORD_LENGTH = 8;
 
 function OpenLoginForm() {
+  const t = useT();
   const login = useAppStore((s) => s.login);
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
@@ -275,7 +278,7 @@ function OpenLoginForm() {
     } catch (e) {
       // The server explains itself now (rate limits, unreachable host); a flat
       // "Failed to connect" was wrong for most of the ways this fails.
-      setError(e instanceof Error ? e.message : "Couldn't sign in. Please try again.");
+      setError(e instanceof Error ? e.message : t("Couldn't sign in. Please try again."));
     } finally {
       setSubmitting(false);
     }
@@ -290,9 +293,9 @@ function OpenLoginForm() {
           instance. It is the primary CTA, so it looks like the other modes'. */}
       <Button className="w-full h-11" onClick={handleEnter} disabled={submitting}>
         {submitting ? (
-          <><Loader2 className="h-4 w-4 animate-spin mr-2" />Entering...</>
+          <><Loader2 className="h-4 w-4 animate-spin mr-2" />{t("Entering...")}</>
         ) : (
-          <><LogIn className="h-4 w-4 mr-2" />Enter</>
+          <><LogIn className="h-4 w-4 mr-2" />{t("Enter")}</>
         )}
       </Button>
     </div>
@@ -300,6 +303,7 @@ function OpenLoginForm() {
 }
 
 function PasswordLoginForm() {
+  const t = useT();
   const login = useAppStore((s) => s.login);
   const router = useRouter();
   const [password, setPassword] = useState("");
@@ -319,7 +323,7 @@ function PasswordLoginForm() {
       // Not a flat "Invalid password": /api/auth/login answers a rate-limited
       // client with "Too many requests…", and telling that user to retype
       // their password just extends the lock.
-      setError(err instanceof Error ? err.message : "Invalid password");
+      setError(err instanceof Error ? err.message : t("Invalid password"));
       setPassword("");
     } finally {
       setSubmitting(false);
@@ -334,12 +338,12 @@ function PasswordLoginForm() {
           `space-y-3` slot and push the field down. */}
       <div>
         <Label htmlFor={passwordId} className="sr-only">
-          Password
+          {t("Password")}
         </Label>
         <Input
           id={passwordId}
           type="password"
-          placeholder="Password"
+          placeholder={t("Password")}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           className="h-11 bg-card/80 backdrop-blur-sm"
@@ -354,9 +358,9 @@ function PasswordLoginForm() {
       {error && <p role="alert" className="text-sm text-danger text-center">{error}</p>}
       <Button type="submit" className="w-full h-11" disabled={submitting || !password}>
         {submitting ? (
-          <><Loader2 className="h-4 w-4 animate-spin mr-2" />Signing in...</>
+          <><Loader2 className="h-4 w-4 animate-spin mr-2" />{t("Signing in...")}</>
         ) : (
-          "Sign in"
+          t("Sign in")
         )}
       </Button>
     </form>
@@ -364,6 +368,7 @@ function PasswordLoginForm() {
 }
 
 function UsernamePasswordLoginForm() {
+  const t = useT();
   const { login, register: registerAction, registrationEnabled } = useAppStore();
   const router = useRouter();
   const [username, setUsername] = useState("");
@@ -404,7 +409,7 @@ function UsernamePasswordLoginForm() {
       // Not a flat "Invalid credentials": the backend rate-limits this
       // endpoint and its reply ("Too many requests…") is the one message the
       // user can actually act on.
-      setError(err instanceof Error ? err.message : "Invalid credentials");
+      setError(err instanceof Error ? err.message : t("Invalid credentials"));
       setPassword("");
     } finally {
       setSubmitting(false);
@@ -418,11 +423,11 @@ function UsernamePasswordLoginForm() {
     // short password with the raw Pydantic string
     // "password: String should have at least 8 characters".
     if (regPassword.length < MIN_PASSWORD_LENGTH) {
-      setError(`Password must be at least ${MIN_PASSWORD_LENGTH} characters`);
+      setError(t("Password must be at least {n} characters", { n: MIN_PASSWORD_LENGTH }));
       return;
     }
     if (regPassword !== regConfirm) {
-      setError("Passwords do not match");
+      setError(t("Passwords do not match"));
       return;
     }
     setSubmitting(true);
@@ -436,7 +441,7 @@ function UsernamePasswordLoginForm() {
       });
       router.push("/summary");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Registration failed");
+      setError(err instanceof Error ? err.message : t("Registration failed"));
     } finally {
       setSubmitting(false);
     }
@@ -446,7 +451,7 @@ function UsernamePasswordLoginForm() {
     return (
       <form onSubmit={handleRegister} className="space-y-3">
         <div className="space-y-1.5">
-          <Label htmlFor={regUsernameId} className="text-xs text-muted-foreground">Username</Label>
+          <Label htmlFor={regUsernameId} className="text-xs text-muted-foreground">{t("Username")}</Label>
           <Input
             id={regUsernameId}
             value={regUsername}
@@ -461,7 +466,7 @@ function UsernamePasswordLoginForm() {
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor={regPasswordId} className="text-xs text-muted-foreground">Password</Label>
+          <Label htmlFor={regPasswordId} className="text-xs text-muted-foreground">{t("Password")}</Label>
           <Input
             id={regPasswordId}
             type="password"
@@ -474,11 +479,11 @@ function UsernamePasswordLoginForm() {
             enterKeyHint="next"
           />
           <p id={regPasswordHintId} className="text-xs text-muted-foreground">
-            At least {MIN_PASSWORD_LENGTH} characters
+            {t("At least {n} characters", { n: MIN_PASSWORD_LENGTH })}
           </p>
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor={regConfirmId} className="text-xs text-muted-foreground">Confirm Password</Label>
+          <Label htmlFor={regConfirmId} className="text-xs text-muted-foreground">{t("Confirm Password")}</Label>
           <Input
             id={regConfirmId}
             type="password"
@@ -490,11 +495,11 @@ function UsernamePasswordLoginForm() {
             enterKeyHint="next"
           />
           {regConfirm && regPassword !== regConfirm && (
-            <p id={regConfirmHintId} className="text-xs text-danger">Passwords do not match</p>
+            <p id={regConfirmHintId} className="text-xs text-danger">{t("Passwords do not match")}</p>
           )}
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor={regDisplayNameId} className="text-xs text-muted-foreground">Display Name <span className="text-muted-foreground/50">(optional)</span></Label>
+          <Label htmlFor={regDisplayNameId} className="text-xs text-muted-foreground">{t("Display Name")} <span className="text-muted-foreground/50">{t("(optional)")}</span></Label>
           <Input
             id={regDisplayNameId}
             value={regDisplayName}
@@ -505,7 +510,7 @@ function UsernamePasswordLoginForm() {
           />
         </div>
         <div className="space-y-1.5">
-          <Label htmlFor={regEmailId} className="text-xs text-muted-foreground">Email <span className="text-muted-foreground/50">(optional)</span></Label>
+          <Label htmlFor={regEmailId} className="text-xs text-muted-foreground">{t("Email")} <span className="text-muted-foreground/50">{t("(optional)")}</span></Label>
           <Input
             id={regEmailId}
             type="email"
@@ -525,14 +530,14 @@ function UsernamePasswordLoginForm() {
         {error && <p role="alert" className="text-sm text-danger text-center">{error}</p>}
         <Button type="submit" className="w-full h-11" disabled={submitting || !regUsername || !regPassword || !regConfirm}>
           {submitting ? (
-            <><Loader2 className="h-4 w-4 animate-spin mr-2" />Creating account...</>
+            <><Loader2 className="h-4 w-4 animate-spin mr-2" />{t("Creating account...")}</>
           ) : (
-            "Create Account"
+            t("Create Account")
           )}
         </Button>
         <p className="text-sm text-center">
           <button type="button" className="text-primary hover:underline" onClick={() => { setShowRegister(false); setError(""); }}>
-            Back to sign in
+            {t("Back to sign in")}
           </button>
         </p>
       </form>
@@ -549,11 +554,11 @@ function UsernamePasswordLoginForm() {
           `space-y-3` slot of its own. */}
       <div>
         <Label htmlFor={usernameId} className="sr-only">
-          Username
+          {t("Username")}
         </Label>
         <Input
           id={usernameId}
-          placeholder="Username"
+          placeholder={t("Username")}
           value={username}
           onChange={(e) => setUsername(e.target.value)}
           className="h-11 bg-card/80 backdrop-blur-sm"
@@ -567,12 +572,12 @@ function UsernamePasswordLoginForm() {
       </div>
       <div>
         <Label htmlFor={passwordId} className="sr-only">
-          Password
+          {t("Password")}
         </Label>
         <Input
           id={passwordId}
           type="password"
-          placeholder="Password"
+          placeholder={t("Password")}
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           className="h-11 bg-card/80 backdrop-blur-sm"
@@ -586,16 +591,16 @@ function UsernamePasswordLoginForm() {
       {error && <p role="alert" className="text-sm text-danger text-center">{error}</p>}
       <Button type="submit" className="w-full h-11" disabled={submitting || !username || !password}>
         {submitting ? (
-          <><Loader2 className="h-4 w-4 animate-spin mr-2" />Signing in...</>
+          <><Loader2 className="h-4 w-4 animate-spin mr-2" />{t("Signing in...")}</>
         ) : (
-          "Sign in"
+          t("Sign in")
         )}
       </Button>
       {registrationEnabled && (
         <p className="text-sm text-center text-muted-foreground">
-          Don&apos;t have an account?{" "}
+          {t("Don't have an account?")}{" "}
           <button type="button" className="text-primary hover:underline" onClick={() => { setShowRegister(true); setError(""); }}>
-            Create one
+            {t("Create one")}
           </button>
         </p>
       )}
@@ -604,6 +609,7 @@ function UsernamePasswordLoginForm() {
 }
 
 function OAuthLoginForm() {
+  const t = useT();
   const { oauthProviders } = useAppStore();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState<string | null>(null);
@@ -623,11 +629,11 @@ function OAuthLoginForm() {
         `${API_BASE}/api/auth/oauth/${providerName}/authorize?redirect_uri=${encodeURIComponent(redirectUri)}`
       );
       const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || "Failed to start OAuth");
+      if (!res.ok) throw new Error(data.detail || t("Failed to start OAuth"));
       window.location.href = data.authorization_url;
     } catch (e) {
       setLoading(null);
-      setError(e instanceof Error ? e.message : "Failed to start OAuth flow");
+      setError(e instanceof Error ? e.message : t("Failed to start OAuth flow"));
     }
   };
 
@@ -643,15 +649,15 @@ function OAuthLoginForm() {
           disabled={loading !== null}
         >
           {loading === provider.name ? (
-            <><Loader2 className="h-4 w-4 animate-spin mr-2" />Redirecting...</>
+            <><Loader2 className="h-4 w-4 animate-spin mr-2" />{t("Redirecting...")}</>
           ) : (
-            <><OAuthProviderIcon provider={provider.name} className="h-4 w-4 mr-2" />Continue with {provider.display_name}</>
+            <><OAuthProviderIcon provider={provider.name} className="h-4 w-4 mr-2" />{t("Continue with {provider}", { provider: provider.display_name })}</>
           )}
         </Button>
       ))}
       {oauthProviders.length === 0 && (
         <p className="text-sm text-muted-foreground text-center">
-          No OAuth providers configured. Contact the administrator.
+          {t("No OAuth providers configured. Contact the administrator.")}
         </p>
       )}
     </div>
@@ -661,6 +667,7 @@ function OAuthLoginForm() {
 /* ---------- Main Landing Page ---------- */
 
 export function LandingPage() {
+  const t = useT();
   const { authMode, authed, darkMode, toggleDarkMode } = useAppStore();
   const [templates, setTemplates] = useState<CardTemplate[]>([]);
   const [templatesSettled, setTemplatesSettled] = useState(false);
@@ -672,7 +679,7 @@ export function LandingPage() {
       .finally(() => setTemplatesSettled(true));
   }, []);
 
-  const hasImages = templates.some((t) => t.has_image);
+  const hasImages = templates.some((tpl) => tpl.has_image);
 
   return (
     // reducedMotion="user" is the half globals.css cannot do: framer-motion
@@ -684,14 +691,15 @@ export function LandingPage() {
         horizontal scrollbar on the document on narrow phones. */}
     <div className="min-h-screen overflow-x-hidden bg-gradient-to-br from-blue-50 via-background to-purple-50 dark:from-blue-950/20 dark:via-background dark:to-purple-950/20">
       {/* Dark mode toggle */}
-      <div className="fixed top-4 right-4 z-50">
+      <div className="fixed top-4 right-4 z-50 flex gap-2">
+        <LanguageToggle className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 bg-card/60 backdrop-blur-sm" />
         <Button
           size="icon"
           variant="ghost"
           className="h-9 w-9 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 bg-card/60 backdrop-blur-sm"
           onClick={toggleDarkMode}
-          aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
-          title="Toggle dark mode"
+          aria-label={darkMode ? t("Switch to light mode") : t("Switch to dark mode")}
+          title={t("Toggle dark mode")}
         >
           {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
         </Button>
@@ -734,8 +742,7 @@ export function LandingPage() {
               plan.cards
             </h1>
             <p className="text-muted-foreground text-sm sm:text-base">
-              Track your credit card lifecycle — benefits, fees, bonuses, and
-              application rules — all in one place.
+              {t("Track your credit card lifecycle — benefits, fees, bonuses, and application rules — all in one place.")}
             </p>
           </div>
 
@@ -747,7 +754,7 @@ export function LandingPage() {
                     checkSetup -> fetchAuthMode -> checkAuth -> loadData behind
                     two full-screen spinners. */}
                 <Link href="/summary">
-                  Go to Dashboard <ArrowRight className="h-4 w-4 ml-2" />
+                  {t("Go to Dashboard")} <ArrowRight className="h-4 w-4 ml-2" />
                 </Link>
               </Button>
             ) : (
@@ -813,9 +820,9 @@ export function LandingPage() {
               <div className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-primary/10">
                 <feature.icon className="h-4 w-4 text-primary" />
               </div>
-              <h3 className="font-semibold text-sm">{feature.title}</h3>
+              <h3 className="font-semibold text-sm">{t(feature.title)}</h3>
               <p className="text-xs text-muted-foreground leading-relaxed">
-                {feature.description}
+                {t(feature.description)}
               </p>
             </motion.div>
           ))}
@@ -828,9 +835,9 @@ export function LandingPage() {
           viewport={{ once: true, margin: "-40px" }}
           transition={{ type: "spring", stiffness: 120, damping: 20 }}
         >
-          <h3 className="font-semibold text-sm">Community-Driven Card Templates</h3>
+          <h3 className="font-semibold text-sm">{t("Community-Driven Card Templates")}</h3>
           <p className="text-xs text-muted-foreground leading-relaxed">
-            Our card database is open source and community-maintained. Contribute new cards, update existing templates, add card images, or fix details — every contribution helps the community.
+            {t("Our card database is open source and community-maintained. Contribute new cards, update existing templates, add card images, or fix details — every contribution helps the community.")}
           </p>
           <a
             href="https://github.com/cocdeshijie/plan.cards/tree/main/card_templates"
@@ -839,7 +846,7 @@ export function LandingPage() {
             className="inline-flex items-center gap-1.5 text-xs text-primary hover:underline underline-offset-2"
           >
             <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0 0 24 12c0-6.63-5.37-12-12-12z"/></svg>
-            Contribute on GitHub
+            {t("Contribute on GitHub")}
           </a>
         </motion.div>
 

@@ -2,6 +2,7 @@
 
 import { Component, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
+import { tNow, useT } from "@/lib/i18n";
 
 interface Props {
   children: ReactNode;
@@ -58,10 +59,9 @@ class ErrorBoundaryInner extends Component<Props, State> {
     if (this.state.hasError) {
       return (
         <div className="flex flex-col items-center justify-center min-h-screen gap-4 p-8 text-center">
-          <h1 className="text-2xl font-bold">Something went wrong</h1>
+          <h1 className="text-2xl font-bold">{tNow("Something went wrong")}</h1>
           <p className="text-muted-foreground max-w-md">
-            An unexpected error occurred. Try again — if it keeps happening, reload the
-            page or go back to your summary.
+            {tNow("An unexpected error occurred. Try again — if it keeps happening, reload the page or go back to your summary.")}
           </p>
           {this.state.message && (
             <p className="max-w-md break-words font-mono text-sm text-danger">
@@ -77,20 +77,20 @@ class ErrorBoundaryInner extends Component<Props, State> {
               onClick={this.handleRetry}
               className={`${BUTTON_BASE} bg-primary text-primary-foreground hover:bg-primary/90`}
             >
-              Try Again
+              {tNow("Try Again")}
             </button>
             <button
               type="button"
               onClick={() => window.location.reload()}
               className={`${BUTTON_BASE} border bg-background hover:bg-accent hover:text-accent-foreground`}
             >
-              Reload Page
+              {tNow("Reload Page")}
             </button>
             <a
               href="/summary"
               className={`${BUTTON_BASE} border bg-background hover:bg-accent hover:text-accent-foreground`}
             >
-              Go to Summary
+              {tNow("Go to Summary")}
             </a>
           </div>
         </div>
@@ -111,5 +111,6 @@ class ErrorBoundaryInner extends Component<Props, State> {
  */
 export function ErrorBoundary({ children }: { children: ReactNode }) {
   const pathname = usePathname();
+  useT(); // re-render the fallback (which reads tNow) when the language changes
   return <ErrorBoundaryInner resetKey={pathname}>{children}</ErrorBoundaryInner>;
 }
