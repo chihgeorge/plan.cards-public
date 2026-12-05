@@ -5,6 +5,17 @@ All notable changes to this fork are recorded here. Versions use four parts,
 `/ship` bumps the version and moves the `## [Unreleased]` notes under the new
 heading.
 
+## [1.10.0.0] - 2026-12-04
+
+### Added
+- Use plan.cards in Traditional Chinese. A language button (繁體中文 / English) sits in the top bar, in the mobile menu and on the sign-in page. Your choice is saved in this browser and applies to every page, dialog, message and toast.
+- Dates follow the chosen language, for example "2025年1月5日" in Chinese and "Jan 5, 2025" in English.
+
+### Known limits
+- Card names, benefit names, issuer names and messages from the server stay in English.
+- If you saved Chinese, a page shows English for a moment while it loads.
+- The "Next fee" countdown on a card's page and an error message already on screen keep the old language after you switch, until the page changes. The tooltip date on the "Next fee" tile is always English.
+
 ## [1.8.0.0] - 2026-12-04
 
 ### Added
