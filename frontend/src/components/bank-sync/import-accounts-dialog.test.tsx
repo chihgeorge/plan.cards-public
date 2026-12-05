@@ -77,4 +77,6 @@ test("card search: the bank's issuer by default, any card by name, the chosen on
   expect(filterTemplates(all, "gold", "Chase", "chase/ink").map((x) => x.id)).toEqual(["chase/ink", "amex/gold"]);
   // Value (extension, added by the coverage audit): protects=an unknown bank with a suggested card still lists every card; fails_when=the `keep ? 1 : 0` guard becomes `> 0`, leaving only the suggestion; why_new=no row had keep set with no issuer match; seam=none; no_claim=none beyond protects
   expect(filterTemplates(all, "", "Some Credit Union", "amex/gold").length).toBe(3);
+  // Value (extension, added by the coverage audit): protects=with no search, the issuer's card closest to the bank's account name is listed first; fails_when=accountName is not passed or not ranked; why_new=no row passed an account name; seam=none; no_claim=none beyond protects
+  expect(filterTemplates(all, "", "Chase", "", "SAPPHIRE PREF").map((x) => x.id)).toEqual(["chase/csp", "chase/ink"]);
 });

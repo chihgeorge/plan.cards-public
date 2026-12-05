@@ -1,4 +1,9 @@
 import os
+from pathlib import Path
+
+# Running pytest without the documented env (e.g. from the repo root) should
+# still load the card templates the tests rely on.
+os.environ.setdefault("CARD_TEMPLATES_DIR", str(Path(__file__).resolve().parents[2] / "card_templates"))
 
 import pytest
 from fastapi.testclient import TestClient

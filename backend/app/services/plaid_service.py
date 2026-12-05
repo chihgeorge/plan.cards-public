@@ -30,6 +30,7 @@ HISTORY_DAYS = 730  # days_requested for new Items
 _COLUMN = "access_token_enc"
 # Below this similarity no template is suggested; the owner picks one by hand.
 TEMPLATE_MATCH_THRESHOLD = 0.5
+TEMPLATE_TIE_MARGIN = 0.05  # closer than this to the runner-up: ask, do not guess
 # Institution names that do not contain the template issuer's name.
 _ISSUER_ALIASES = {"american express": "amex"}
 
@@ -208,17 +209,50 @@ def issuer_templates(institution_name: str | None) -> list:
     return [t for t in get_all_templates() if _norm(t.issuer) and f" {_norm(t.issuer)} " in inst]
 
 
-def suggest_template(account_name: str, templates: list):
-    """Best template by name similarity, or None below the threshold."""
-    best, best_score = None, 0.0
-    for t in templates:
-        issuer = _norm(t.issuer)
-        a = _norm(account_name).replace(issuer, "").strip()
-        b = _norm(t.name).replace(issuer, "").strip()
-        score = difflib.SequenceMatcher(None, a, b).ratio()
-        if score > best_score:
-            best, best_score = t, score
-    return best if best_score >= TEMPLATE_MATCH_THRESHOLD else None
+# Words that say nothing about which card it is.
+_GENERIC_WORDS = {"card", "credit", "the", "visa", "mastercard", "signature", "infinite", "world", "elite", "by", "from", "of"}
+
+
+def _word_match(a: str, b: str) -> bool:
+    """Same word, an abbreviation of it ("pref"), or a near-miss spelling."""
+    if a == b or (len(a) >= 3 and b.startswith(a)) or (len(b) >= 3 and a.startswith(b)):
+        return True
+    return min(len(a), len(b)) >= 4 and difflib.SequenceMatcher(None, a, b).ratio() >= 0.8
+
+
+def _words(text: str, drop: set[str]) -> list[str]:
+    # dict.fromkeys: unique words in order, so "GOLD GOLD" cannot score above 1.
+    return list(dict.fromkeys(w for w in _norm(text).split() if w not in _GENERIC_WORDS and w not in drop))
+
+
+def template_score(account_name: str, template, institution_name: str | None = None) -> float:
+    """0..1 fuzzy similarity of a bank's account name to a template.
+
+    Word overlap (with abbreviations and typos) catches "SAPPHIRE PREF" for
+    "Chase Sapphire Preferred"; whole-string similarity is the fallback.
+    """
+    issuer = _norm(template.issuer)
+    drop = set(issuer.split()) | set(_norm(institution_name or "").split())
+    drop |= {w for k, v in _ISSUER_ALIASES.items() if v == issuer for w in k.split()}
+    a, b = _words(account_name, drop), _words(template.name, drop)
+    if a and b:
+        matched = sum(1 for w in a if any(_word_match(w, x) for x in b))
+        overlap = 2 * matched / (len(a) + len(b))
+    else:
+        overlap = 0.0
+    whole = difflib.SequenceMatcher(None, " ".join(a), " ".join(b)).ratio() if a and b else 0.0
+    return max(overlap, whole)
+
+
+def suggest_template(account_name: str, templates: list, institution_name: str | None = None):
+    """Best template by fuzzy similarity, or None below the threshold or when
+    two cards fit about equally ("SAPPHIRE": Preferred or Reserve)."""
+    scores = sorted((template_score(account_name, t, institution_name), i) for i, t in enumerate(templates))
+    if not scores or scores[-1][0] < TEMPLATE_MATCH_THRESHOLD:
+        return None
+    if len(scores) > 1 and scores[-1][0] - scores[-2][0] < TEMPLATE_TIE_MARGIN:
+        return None
+    return templates[scores[-1][1]]
 
 
 def accounts_with_suggestions(db: Session, item: PlaidItem) -> list[dict]:
@@ -244,7 +278,7 @@ def accounts_with_suggestions(db: Session, item: PlaidItem) -> list[dict]:
         if match:
             acc["suggestion"] = {"kind": "existing", "card_id": match.id, "name": match.card_name}
             continue
-        tmpl = suggest_template(acc["name"], templates)
+        tmpl = suggest_template(acc["name"], templates, item.institution_name)
         if tmpl:
             acc["suggestion"] = {"kind": "template", "template_id": tmpl.id, "name": tmpl.name}
     return accounts

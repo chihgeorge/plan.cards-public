@@ -424,6 +424,13 @@ export const productChange = (id: number, data: ProductChangeOptions) =>
     body: JSON.stringify(data),
   });
 
+/** Fix a card created from the wrong template; no product change is recorded. */
+export const changeCardTemplate = (id: number, templateId: string) =>
+  apiFetch<Card>(`/api/cards/${id}/change-template`, {
+    method: "POST",
+    body: JSON.stringify({ template_id: templateId }),
+  });
+
 // Events
 export const getCardEvents = (cardId: number) =>
   apiFetch<CardEvent[]>(`/api/cards/${cardId}/events`);

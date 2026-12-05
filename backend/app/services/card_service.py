@@ -9,6 +9,7 @@ from app.models.card_benefit import CardBenefit
 from app.models.card_bonus import CardBonus
 from app.models.card_bonus_category import CardBonusCategory
 from app.models.card_event import CardEvent
+from app.models.plaid import PlaidCreditRule, PlaidTransaction
 from app.schemas.card import CardCreate, CardUpdate
 from app.services.template_loader import get_template, get_old_version, get_template_versions
 from app.utils.period_utils import get_current_period
@@ -621,6 +622,92 @@ def product_change(
     db.commit()
     db.refresh(card)
     return card
+
+
+def change_template(db: Session, card: Card, template_id: str, user_id: int | None = None) -> Card:
+    """Fix a card that was created from the wrong template, as if it had been
+    created from the right one. Unlike product_change, no event is recorded and
+    the fee anniversary stays on the open date."""
+    tmpl = get_template(template_id)
+    if tmpl is None:
+        raise ValueError(f"Unknown template {template_id}")
+    if template_id == card.template_id:
+        raise ValueError("Card already has this template")
+    if any(e.event_type == "product_change" for e in card.events):
+        # Rebuilding from the open date would re-price the years before the change.
+        raise ValueError("This card has a product change. Delete it and add it again to fix the card type.")
+    card.template_id = tmpl.id
+    card.template_version_id = tmpl.version_id
+    card.template_version_pinned = False
+    card.card_name = tmpl.name[:200]
+    card.issuer = tmpl.issuer[:100]
+    card.network = tmpl.network
+    card.card_type = "business" if "business" in (tmpl.tags or []) else "personal"
+    card.annual_fee = tmpl.annual_fee
+    card.annual_fee_user_modified = False
+    card.card_image = None
+    for e in card.events:
+        if e.event_type == "opened":
+            e.description = f"Opened {card.card_name}"
+    old_benefits = db.query(CardBenefit).filter(
+        CardBenefit.card_id == card.id, CardBenefit.from_template.is_(True), CardBenefit.retired.is_(False)
+    ).all()
+    _sync_benefits_for_product_change(db, card, user_id)
+    db.flush()
+    _carry_benefit_state(db, card, old_benefits)
+
+    # Rebuild the approximate fee events from the open date with the new fee.
+    # Fees the bank actually posted stay, and their anniversaries are not doubled.
+    fee_events = db.query(CardEvent).filter(
+        CardEvent.card_id == card.id, CardEvent.event_type == "annual_fee_posted"
+    ).all()
+    posted = [e for e in fee_events if not (e.metadata_json or {}).get("approximate_date")]
+    for e in fee_events:
+        if e not in posted:
+            db.delete(e)
+    db.flush()
+    if card.status == "closed" or not card.annual_fee:
+        card.annual_fee_date = None
+    if not card.open_date_estimated:
+        today = get_today(db, user_id)
+        nxt = _backfill_af_events(db, card, today, stop_date=card.close_date)
+        if nxt is not None and card.status != "closed" and card.annual_fee:
+            card.annual_fee_date = nxt  # no open date: keep the date the owner typed
+        db.flush()
+        for e in db.query(CardEvent).filter(
+            CardEvent.card_id == card.id, CardEvent.event_type == "annual_fee_posted"
+        ).all():
+            if (e.metadata_json or {}).get("approximate_date") and any(
+                abs((e.event_date - p.event_date).days) <= 30 for p in posted
+            ):
+                db.delete(e)
+        db.flush()  # the anchor below must not see the approximate events just deleted
+        if posted and card.annual_fee and card.status != "closed":
+            _maybe_anchor_af_date(db, max(posted, key=lambda e: e.event_date), user_id)
+    db.commit()
+    db.refresh(card)
+    return card
+
+
+def _carry_benefit_state(db: Session, card: Card, old_benefits: list[CardBenefit]) -> None:
+    """A template fix keeps what was tracked on a benefit both cards share (same
+    template key, else same name): Plaid credit rules always follow it; this
+    period's usage and the credits behind it follow when the period is the same."""
+    new = [b for b in db.query(CardBenefit).filter(
+        CardBenefit.card_id == card.id, CardBenefit.from_template.is_(True), CardBenefit.retired.is_(False)
+    ).all() if b not in old_benefits]
+    for old in old_benefits:
+        match = next((b for b in new if (old.template_key and b.template_key == old.template_key)
+                      or b.benefit_name == old.benefit_name), None)
+        if match is None:
+            continue
+        db.query(PlaidCreditRule).filter(PlaidCreditRule.benefit_id == old.id).update({"benefit_id": match.id})
+        if match.frequency == old.frequency and match.period_start == old.period_start and old.amount_used:
+            match.amount_used = min(old.amount_used, match.benefit_amount)
+            old.amount_used = 0
+            db.query(PlaidTransaction).filter(PlaidTransaction.applied_benefit_id == old.id).update(
+                {"applied_benefit_id": match.id}
+            )
 
 
 def _sync_benefits_for_product_change(

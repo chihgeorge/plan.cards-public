@@ -169,6 +169,10 @@ class CloseCardRequest(BaseModel):
     close_date: date
 
 
+class ChangeTemplateRequest(BaseModel):
+    template_id: str = Field(min_length=1, max_length=200)
+
+
 class ProductChangeRequest(BaseModel):
     new_template_id: str | None = None
     new_card_name: str = Field(min_length=1, max_length=200)
