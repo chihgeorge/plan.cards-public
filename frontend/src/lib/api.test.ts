@@ -4,7 +4,7 @@
 //   one is never asked; why_new=api.ts had no tests; seam=none;
 //   no_claim=the real server's response shape (fetch is stubbed)
 import { afterEach, expect, test, vi } from "vitest";
-import { getAuthMode, getCardSecrets } from "./api";
+import { changeCardTemplate, getAuthMode, getCardSecrets } from "./api";
 
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -39,4 +39,15 @@ test("getCardSecrets asks the server when the vault is on or the field is absent
 
   await expect(getCardSecrets()).resolves.toEqual([]);
   expect(secretsCalls(fetchMock)).toBe(1);
+});
+
+// Value (pass 2): protects=changeCardTemplate POSTs {template_id} to /api/cards/{id}/change-template, the shape the backend's ChangeTemplateRequest reads; fails_when=the path, method or body key drifts (e.g. new_template_id as in productChange); why_new=the dialog tests mock this function; seam=none; no_claim=the live backend (fetch is stubbed)
+test("changeCardTemplate posts the template id to the card's change-template route", async () => {
+  const fetchMock = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => json({}));
+  vi.stubGlobal("fetch", fetchMock);
+  await changeCardTemplate(7, "amex/gold");
+  const [url, init] = fetchMock.mock.calls.at(-1)!;
+  expect(String(url)).toMatch(/\/api\/cards\/7\/change-template$/);
+  expect(init?.method).toBe("POST");
+  expect(JSON.parse(String(init?.body))).toEqual({ template_id: "amex/gold" });
 });

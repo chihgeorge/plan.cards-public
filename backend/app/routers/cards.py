@@ -12,8 +12,8 @@ from app.rate_limit import limiter
 from app.models.profile import Profile
 from app.models.user import User
 from app.routers.auth import require_auth
-from app.schemas.card import CardCreate, CardUpdate, CardOut, CloseCardRequest, ProductChangeRequest
-from app.services.card_service import create_card, update_card, close_card, product_change, reopen_card
+from app.schemas.card import CardCreate, CardUpdate, CardOut, CloseCardRequest, ProductChangeRequest, ChangeTemplateRequest
+from app.services.card_service import create_card, update_card, close_card, product_change, reopen_card, change_template
 from app.services.template_loader import (
     get_template_image_path,
     get_template_image_path_by_filename,
@@ -166,6 +166,23 @@ def product_change_endpoint(
             reset_af_anniversary=data.reset_af_anniversary,
             user_id=user.id,
         )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    db.refresh(card, ["events", "bonuses"])
+    return card
+
+
+@router.post("/{card_id}/change-template", response_model=CardOut)
+def change_template_endpoint(
+    card_id: int,
+    data: ChangeTemplateRequest,
+    user: User = Depends(require_auth),
+    db: Session = Depends(get_db),
+):
+    """Fix a wrong card type (e.g. a bad Plaid suggestion) without a product change event."""
+    card = _verify_card_ownership(db, user, card_id)
+    try:
+        card = change_template(db, card, data.template_id, user_id=user.id)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     db.refresh(card, ["events", "bonuses"])
