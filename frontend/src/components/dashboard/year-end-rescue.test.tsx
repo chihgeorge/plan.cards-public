@@ -1,6 +1,7 @@
 // Value: protects=the year-end banner lists only unused, unretired credits whose period ends this Dec 31, grouped and summed in cents, and only from Nov 1; fails_when=used, retired, threshold or later-ending credits show, the total ignores partial use, or the banner shows before November; why_new=new banner; seam=none; no_claim=server period math
 import { render, screen } from "@testing-library/react";
-import { expect, test } from "vitest";
+import userEvent from "@testing-library/user-event";
+import { expect, test, vi } from "vitest";
 import type { BenefitSummaryItem } from "@/types";
 import { YearEndRescue, yearEndGroups } from "./year-end-rescue";
 
@@ -33,10 +34,28 @@ test("keeps unused credits ending Dec 31 and sums what is left", () => {
 
 test("shows nothing before November", () => {
   expect(yearEndGroups(benefits, new Date(2026, 9, 31))).toEqual([]);
+  // Value: protects=the banner starts on Nov 1; fails_when=the month guard moves to December; why_new=only Oct 31 and Dec 7 were checked; seam=none; no_claim=none beyond protects
+  expect(yearEndGroups(benefits, new Date(2026, 10, 1))).toHaveLength(2);
 });
 
 test("banner shows the total and days left", () => {
   render(<YearEndRescue benefits={benefits} today={new Date(2026, 11, 7)} showProfile={false} />);
   expect(screen.getByText("$65 in credits reset on Dec 31")).toBeInTheDocument();
   expect(screen.getByText("25 days left to use them.")).toBeInTheDocument();
+});
+
+// Value: protects=last-day wording, profile name in the all-profiles view, and a click opening the credit's card; fails_when=the <=1 branch inverts, showProfile is ignored, or the click passes the wrong id; why_new=only the many-days text was checked; seam=none; no_claim=dashboard wiring in credits-widget
+test("last day, profile name and card click", async () => {
+  const onCardClick = vi.fn();
+  render(
+    <YearEndRescue
+      benefits={[item({ id: 1, card_id: 42, days_until_reset: 1 })]}
+      today={new Date(2026, 11, 31)}
+      showProfile
+      onCardClick={onCardClick}
+    />,
+  );
+  expect(screen.getByText("Last day to use them.")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: /Uber Cash.*Primary/ }));
+  expect(onCardClick).toHaveBeenCalledWith(42);
 });
