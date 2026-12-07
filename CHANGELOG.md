@@ -5,6 +5,11 @@ All notable changes to this fork are recorded here. Versions use four parts,
 `/ship` bumps the version and moves the `## [Unreleased]` notes under the new
 heading.
 
+## [1.10.0.1] - 2026-12-07
+
+### Changed
+- TODOS.md lists nine feature ideas from a review of another credit card perks project, starting with a year-end banner for credits that expire on Dec 31 and expiring credits in the alerts list. Nothing in the app changes.
+
 ## [1.10.0.0] - 2026-12-04
 
 ### Added
