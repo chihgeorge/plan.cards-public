@@ -22,12 +22,14 @@ import {
   type OAuthProviderConfig,
 } from "@/lib/api";
 import { toast } from "sonner";
+import { useT } from "@/lib/i18n";
 
 interface AccountMenuProps {
   onClose: () => void;
 }
 
 export function AccountMenu({ onClose }: AccountMenuProps) {
+  const t = useT();
   const panelRef = useFocusTrap<HTMLDivElement>();
   const backdropPointerDown = useRef(false);
   const authMode = useAppStore((s) => s.authMode);
@@ -121,12 +123,12 @@ export function AccountMenu({ onClose }: AccountMenuProps) {
       // the OLD name straight back — so clearing the field did nothing while
       // still toasting "Profile updated".
       await updateCurrentUser({ display_name: displayName.trim() });
-      toast.success("Profile updated");
+      toast.success(t("Profile updated"));
       // Refresh user data in store
       const updated = await getCurrentUser();
       useAppStore.setState({ currentUser: updated });
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to update profile");
+      toast.error(e instanceof Error ? e.message : t("Failed to update profile"));
     } finally {
       setSaving(false);
     }
@@ -136,7 +138,7 @@ export function AccountMenu({ onClose }: AccountMenuProps) {
     e?.preventDefault();
     if (changingPassword) return;
     if (newPassword !== confirmPassword) {
-      toast.error("Passwords do not match");
+      toast.error(t("Passwords do not match"));
       return;
     }
     setChangingPassword(true);
@@ -145,12 +147,12 @@ export function AccountMenu({ onClose }: AccountMenuProps) {
       if (result.access_token) {
         storeToken(result.access_token);
       }
-      toast.success("Password changed");
+      toast.success(t("Password changed"));
       setCurrentPassword("");
       setNewPassword("");
       setConfirmPassword("");
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to change password");
+      toast.error(e instanceof Error ? e.message : t("Failed to change password"));
     } finally {
       setChangingPassword(false);
     }
@@ -167,12 +169,12 @@ export function AccountMenu({ onClose }: AccountMenuProps) {
         { credentials: "include", headers: token ? { Authorization: `Bearer ${token}` } : {} }
       );
       const data = await res.json();
-      if (!res.ok) throw new Error(data.detail || "Failed to start OAuth");
+      if (!res.ok) throw new Error(data.detail || t("Failed to start OAuth"));
       window.location.href = data.authorization_url;
     } catch (e) {
       localStorage.removeItem("oauth_flow_type");
       localStorage.removeItem("oauth_provider");
-      toast.error(e instanceof Error ? e.message : "Failed to start OAuth flow");
+      toast.error(e instanceof Error ? e.message : t("Failed to start OAuth flow"));
     }
   };
 
@@ -183,10 +185,10 @@ export function AccountMenu({ onClose }: AccountMenuProps) {
     setUnlinking(unlinkTarget);
     try {
       await userUnlinkOAuth(unlinkTarget);
-      toast.success(`${providerLabel(unlinkTarget)} account unlinked`);
+      toast.success(t("{provider} account unlinked", { provider: providerLabel(unlinkTarget) }));
       await loadOAuthData();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to unlink account");
+      toast.error(e instanceof Error ? e.message : t("Failed to unlink account"));
     } finally {
       setUnlinking(null);
       setUnlinkTarget(null);
@@ -225,18 +227,18 @@ export function AccountMenu({ onClose }: AccountMenuProps) {
         ref={panelRef}
         role="dialog"
         aria-modal="true"
-        aria-label="Account settings"
+        aria-label={t("Account settings")}
         className="fixed inset-y-0 right-0 w-full max-w-md bg-card border-l shadow-xl flex flex-col"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b">
-          <h2 className="text-lg font-semibold">Account</h2>
+          <h2 className="text-lg font-semibold">{t("Account")}</h2>
           <Button
             variant="ghost"
             size="icon"
             onClick={onClose}
-            aria-label="Close account settings"
+            aria-label={t("Close account settings")}
             className="min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0"
           >
             <X className="h-4 w-4" />
@@ -247,26 +249,26 @@ export function AccountMenu({ onClose }: AccountMenuProps) {
         <div className="flex-1 overflow-y-auto overscroll-contain p-6 space-y-6">
           {/* Profile info */}
           <form className="space-y-3" onSubmit={handleSaveProfile}>
-            <h3 className="font-medium text-sm">Profile</h3>
+            <h3 className="font-medium text-sm">{t("Profile|account")}</h3>
             <div className="text-sm text-muted-foreground">
-              Username:{" "}
+              {t("Username:")}{" "}
               <span className="text-foreground font-medium" title={currentUser?.username}>
                 {currentUser?.username}
               </span>
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="display-name">Display Name</Label>
+              <Label htmlFor="display-name">{t("Display Name")}</Label>
               <Input
                 id="display-name"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                placeholder="Display name"
+                placeholder={t("Display name")}
                 enterKeyHint="done"
                 autoComplete="nickname"
               />
             </div>
             <Button type="submit" size="sm" disabled={saving}>
-              {saving ? <><Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />Saving...</> : "Save"}
+              {saving ? <><Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />{t("Saving...")}</> : t("Save")}
             </Button>
           </form>
 
@@ -275,9 +277,9 @@ export function AccountMenu({ onClose }: AccountMenuProps) {
             <>
               <div className="h-px bg-border" />
               <form className="space-y-3" onSubmit={handleChangePassword}>
-                <h3 className="font-medium text-sm">Change Password</h3>
+                <h3 className="font-medium text-sm">{t("Change Password")}</h3>
                 <div className="space-y-1.5">
-                  <Label htmlFor="current-pw">Current Password</Label>
+                  <Label htmlFor="current-pw">{t("Current Password")}</Label>
                   <Input
                     id="current-pw"
                     type="password"
@@ -287,7 +289,7 @@ export function AccountMenu({ onClose }: AccountMenuProps) {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="new-pw">New Password</Label>
+                  <Label htmlFor="new-pw">{t("New Password")}</Label>
                   <Input
                     id="new-pw"
                     type="password"
@@ -296,11 +298,11 @@ export function AccountMenu({ onClose }: AccountMenuProps) {
                     autoComplete="new-password"
                   />
                   {newPassword.length > 0 && newPassword.length < 8 && (
-                    <p className="text-xs text-muted-foreground">Password must be at least 8 characters</p>
+                    <p className="text-xs text-muted-foreground">{t("Password must be at least 8 characters")}</p>
                   )}
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="confirm-pw">Confirm New Password</Label>
+                  <Label htmlFor="confirm-pw">{t("Confirm New Password")}</Label>
                   <Input
                     id="confirm-pw"
                     type="password"
@@ -310,7 +312,7 @@ export function AccountMenu({ onClose }: AccountMenuProps) {
                     enterKeyHint="done"
                   />
                   {confirmPassword && newPassword !== confirmPassword && (
-                    <p className="text-xs text-danger">Passwords do not match</p>
+                    <p className="text-xs text-danger">{t("Passwords do not match")}</p>
                   )}
                 </div>
                 {/* Confirm is part of the disabled test, not just the inline
@@ -328,7 +330,7 @@ export function AccountMenu({ onClose }: AccountMenuProps) {
                     newPassword !== confirmPassword
                   }
                 >
-                  {changingPassword ? <><Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />Changing...</> : "Change Password"}
+                  {changingPassword ? <><Loader2 className="h-3.5 w-3.5 animate-spin mr-1.5" />{t("Changing...")}</> : t("Change Password")}
                 </Button>
               </form>
             </>
@@ -341,12 +343,12 @@ export function AccountMenu({ onClose }: AccountMenuProps) {
               <div className="space-y-3">
                 <h3 className="font-medium text-sm flex items-center gap-1.5">
                   <Key className="h-4 w-4" />
-                  Linked Accounts
+                  {t("Linked Accounts")}
                 </h3>
                 {loadingOAuth ? (
                   <div className="flex items-center gap-2 text-sm text-muted-foreground">
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                    Loading...
+                    {t("Loading...")}
                   </div>
                 ) : oauthError && oauthAccounts.length === 0 && oauthProviders.length === 0 ? (
                   // Only when there is nothing to fall back on. A failed
@@ -354,10 +356,10 @@ export function AccountMenu({ onClose }: AccountMenuProps) {
                   // replacing a working panel with an error.
                   <div className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/5 p-3">
                     <p className="text-sm text-muted-foreground">
-                      Couldn&apos;t load your linked accounts.
+                      {t("Couldn't load your linked accounts.")}
                     </p>
                     <Button size="sm" variant="outline" onClick={() => loadOAuthData()}>
-                      Retry
+                      {t("Retry")}
                     </Button>
                   </div>
                 ) : (
@@ -394,7 +396,7 @@ export function AccountMenu({ onClose }: AccountMenuProps) {
                                 description. */}
                             <span
                               className="flex shrink-0"
-                              title={oauthAccounts.length <= 1 ? "Cannot unlink your only login method" : "Unlink account"}
+                              title={oauthAccounts.length <= 1 ? t("Cannot unlink your only login method") : t("Unlink account")}
                             >
                               <Button
                                 variant="ghost"
@@ -402,13 +404,13 @@ export function AccountMenu({ onClose }: AccountMenuProps) {
                                 className="shrink-0"
                                 onClick={() => setUnlinkTarget(account.provider)}
                                 disabled={unlinking === account.provider || oauthAccounts.length <= 1}
-                                aria-label={`Unlink ${providerLabel(account.provider)}`}
-                                title={oauthAccounts.length <= 1 ? "Cannot unlink your only login method" : "Unlink account"}
+                                aria-label={t("Unlink {provider}", { provider: providerLabel(account.provider) })}
+                                title={oauthAccounts.length <= 1 ? t("Cannot unlink your only login method") : t("Unlink account")}
                               >
                                 {unlinking === account.provider ? (
                                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
                                 ) : (
-                                  <><Unlink className="h-3.5 w-3.5 mr-1" />Unlink</>
+                                  <><Unlink className="h-3.5 w-3.5 mr-1" />{t("Unlink")}</>
                                 )}
                               </Button>
                             </span>
@@ -419,7 +421,7 @@ export function AccountMenu({ onClose }: AccountMenuProps) {
 
                     {linkableProviders.length > 0 && (
                       <div className="space-y-2">
-                        <p className="text-xs text-muted-foreground">Link additional accounts:</p>
+                        <p className="text-xs text-muted-foreground">{t("Link additional accounts:")}</p>
                         {linkableProviders.map((provider) => (
                           <Button
                             key={provider.provider_name}
@@ -429,14 +431,14 @@ export function AccountMenu({ onClose }: AccountMenuProps) {
                             onClick={() => handleLinkOAuth(provider.provider_name)}
                           >
                             <OAuthProviderIcon provider={provider.provider_name} className="h-3.5 w-3.5 mr-1.5 shrink-0" />
-                            Link {providerLabel(provider.provider_name)}
+                            {t("Link {provider}", { provider: providerLabel(provider.provider_name) })}
                           </Button>
                         ))}
                       </div>
                     )}
 
                     {oauthAccounts.length === 0 && linkableProviders.length === 0 && (
-                      <p className="text-sm text-muted-foreground">No OAuth providers available.</p>
+                      <p className="text-sm text-muted-foreground">{t("No OAuth providers available.")}</p>
                     )}
                   </>
                 )}
@@ -454,10 +456,10 @@ export function AccountMenu({ onClose }: AccountMenuProps) {
         <ConfirmDialog
           open={!!unlinkTarget}
           onOpenChange={(open) => { if (!open) setUnlinkTarget(null); }}
-          title="Unlink Account"
-          description={`Unlink your ${unlinkTarget ? providerLabel(unlinkTarget) : ""} account?`}
-          confirmLabel="Unlink"
-          pendingLabel="Unlinking…"
+          title={t("Unlink Account")}
+          description={t("Unlink your {provider} account?", { provider: unlinkTarget ? providerLabel(unlinkTarget) : "" })}
+          confirmLabel={t("Unlink")}
+          pendingLabel={t("Unlinking…")}
           variant="destructive"
           onConfirm={handleUnlinkOAuth}
         />

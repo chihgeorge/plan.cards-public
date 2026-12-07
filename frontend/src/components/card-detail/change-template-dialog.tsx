@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import type { Card, CardTemplate } from "@/types";
 import { changeCardTemplate, getTemplates } from "@/lib/api";
 import { rankTemplates } from "@/lib/fuzzy";
+import { useT } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -15,6 +16,7 @@ import { Input } from "@/components/ui/input";
  * added with the right one; no product change goes on the timeline.
  */
 export function ChangeTemplateDialog({ card, onClose, onChanged }: { card: Card; onClose: () => void; onChanged: () => void }) {
+  const t = useT();
   const [templates, setTemplates] = useState<CardTemplate[]>([]);
   const [search, setSearch] = useState("");
   const [picked, setPicked] = useState<string | null>(null);
@@ -23,7 +25,7 @@ export function ChangeTemplateDialog({ card, onClose, onChanged }: { card: Card;
   useEffect(() => {
     getTemplates().then(setTemplates).catch(() => {
       setLoadFailed(true);
-      toast.error("Failed to load card templates");
+      toast.error(t("Failed to load card templates"));
     });
   }, []);
 
@@ -37,10 +39,10 @@ export function ChangeTemplateDialog({ card, onClose, onChanged }: { card: Card;
     setSaving(true);
     try {
       await changeCardTemplate(card.id, picked);
-      toast.success("Card updated");
+      toast.success(t("Card updated"));
       onChanged();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to change card");
+      toast.error(e instanceof Error ? e.message : t("Failed to change card"));
     } finally {
       setSaving(false);
     }
@@ -50,21 +52,20 @@ export function ChangeTemplateDialog({ card, onClose, onChanged }: { card: Card;
     <Dialog open onOpenChange={(v) => !v && !saving && onClose()}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Wrong card?</DialogTitle>
+          <DialogTitle>{t("Wrong card?")}</DialogTitle>
           <DialogDescription>
-            Pick the card this really is. Its name, annual fee and benefits are replaced with the right
-            card&apos;s. Fees the bank posted are kept. This is a fix, not a product change.
+            {t("Pick the card this really is. Its name, annual fee and benefits are replaced with the right card's. Fees the bank posted are kept. This is a fix, not a product change.")}
           </DialogDescription>
         </DialogHeader>
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search cards (e.g. sapphire pref)"
-          aria-label="Search cards"
+          placeholder={t("Search cards (e.g. sapphire pref)")}
+          aria-label={t("Search cards")}
           autoComplete="off"
           autoFocus
         />
-        <div role="listbox" aria-label="Cards" className="max-h-[40vh] overflow-y-auto rounded-md border divide-y">
+        <div role="listbox" aria-label={t("Cards")} className="max-h-[40vh] overflow-y-auto rounded-md border divide-y">
           {shown.map((t) => (
             <button
               key={t.id}
@@ -79,13 +80,13 @@ export function ChangeTemplateDialog({ card, onClose, onChanged }: { card: Card;
           ))}
           {shown.length === 0 && (
             <p className="px-3 py-2 text-sm text-muted-foreground">
-              {loadFailed ? "Could not load cards. Close and try again." : "No cards match."}
+              {loadFailed ? t("Could not load cards. Close and try again.") : t("No cards match.")}
             </p>
           )}
         </div>
         <div className="flex justify-end gap-2">
-          <Button variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
-          <Button onClick={save} disabled={!picked || saving}>{saving ? "Saving…" : "Change card"}</Button>
+          <Button variant="outline" onClick={onClose} disabled={saving}>{t("Cancel")}</Button>
+          <Button onClick={save} disabled={!picked || saving}>{saving ? t("Saving…") : t("Change card")}</Button>
         </div>
       </DialogContent>
     </Dialog>

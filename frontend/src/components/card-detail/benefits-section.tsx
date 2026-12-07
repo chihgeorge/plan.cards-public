@@ -26,6 +26,7 @@ import { centsToDollarInput, formatCents, parseDollarsToCents } from "@/lib/util
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Gift, Plus, Pencil, Trash2, X, RefreshCw, Target, ChevronDown, Check, Loader2 } from "lucide-react";
+import { useT } from "@/lib/i18n";
 
 // The Notes fields are plain <textarea>s (there is no Textarea primitive), so
 // they carry the Input primitive's classes by hand — including text-base below
@@ -49,6 +50,7 @@ interface BenefitsSectionProps {
 }
 
 export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggleExpand, onExpand }: BenefitsSectionProps) {
+  const t = useT();
   const [benefits, setBenefits] = useState<CardBenefit[]>([]);
   const [loading, setLoading] = useState(true);
   const [showAddForm, setShowAddForm] = useState(false);
@@ -88,7 +90,7 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
       const data = await getCardBenefits(card.id);
       setBenefits(data);
     } catch {
-      toast.error("Failed to load benefits");
+      toast.error(t("Failed to load benefits"));
     } finally {
       setLoading(false);
     }
@@ -119,7 +121,7 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
     try {
       const parsedAmount = parseDollarsToCents(addAmount);
       if (!parsedAmount || parsedAmount <= 0) {
-        setError("Amount must be a positive dollar amount");
+        setError(t("Amount must be a positive dollar amount"));
         setSubmitting(false);
         return;
       }
@@ -134,9 +136,9 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
       resetAddForm();
       await fetchBenefits();
       onUpdated();
-      toast.success("Benefit added");
+      toast.success(t("Benefit added"));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to add benefit");
+      setError(e instanceof Error ? e.message : t("Failed to add benefit"));
     } finally {
       setSubmitting(false);
     }
@@ -149,11 +151,11 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
     // one from the PATCH body — the backend then saw "unchanged" and we toasted
     // "Benefit updated" over an edit that never happened.
     if (!editName.trim()) {
-      setError("Name is required");
+      setError(t("Name is required"));
       return;
     }
     if (!editAmount.trim()) {
-      setError("Amount is required");
+      setError(t("Amount is required"));
       return;
     }
     setSubmitting(true);
@@ -161,7 +163,7 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
     try {
       const parsedEditAmount = parseDollarsToCents(editAmount);
       if (parsedEditAmount === null || parsedEditAmount <= 0) {
-        setError("Amount must be a positive dollar amount");
+        setError(t("Amount must be a positive dollar amount"));
         setSubmitting(false);
         return;
       }
@@ -175,9 +177,9 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
       setEditingId(null);
       await fetchBenefits();
       onUpdated();
-      toast.success("Benefit updated");
+      toast.success(t("Benefit updated"));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to update benefit");
+      setError(e instanceof Error ? e.message : t("Failed to update benefit"));
     } finally {
       setSubmitting(false);
     }
@@ -195,9 +197,9 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
       setDeletingId(null);
       await fetchBenefits();
       onUpdated();
-      toast.success("Benefit deleted");
+      toast.success(t("Benefit deleted"));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to delete benefit");
+      setError(e instanceof Error ? e.message : t("Failed to delete benefit"));
     } finally {
       setBusyId(null);
     }
@@ -211,7 +213,7 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
     // Silent early-return on "12.50" made the Add button look dead, exactly as
     // it did on the dashboard twin (credits-widget.tsx handleAddUsage).
     if (addVal === null) {
-      toast.error("Enter a dollar amount");
+      toast.error(t("Enter a dollar amount"));
       return;
     }
     if (addVal <= 0) return;
@@ -223,7 +225,7 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
       await fetchBenefits();
       onUpdated();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to update usage");
+      toast.error(e instanceof Error ? e.message : t("Failed to update usage"));
     } finally {
       setBusyId(null);
     }
@@ -237,7 +239,7 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
       await fetchBenefits();
       onUpdated();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to update usage");
+      toast.error(e instanceof Error ? e.message : t("Failed to update usage"));
     } finally {
       setBusyId(null);
     }
@@ -253,9 +255,9 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
       await populateBenefits(card.id);
       await fetchBenefits();
       onUpdated();
-      toast.success("Benefits populated from template");
+      toast.success(t("Benefits populated from template"));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to populate benefits");
+      setError(e instanceof Error ? e.message : t("Failed to populate benefits"));
     } finally {
       setPopulating(false);
     }
@@ -283,18 +285,18 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
           <button onClick={onToggleExpand} aria-expanded={expanded} className={SECTION_HEADER_CLASS}>
             <ChevronDown className={`h-3.5 w-3.5 text-muted-foreground transition-transform ${!expanded ? "-rotate-90" : ""}`} />
             <Gift className="h-4 w-4 text-muted-foreground" />
-            <h4 className="font-medium text-sm">Benefits & Credits</h4>
+            <h4 className="font-medium text-sm">{t("Benefits & Credits")}</h4>
           </button>
           <div className="flex gap-1.5 shrink-0">
             {card.template_id && (
               <Button size="sm" variant="ghost" className="h-7 px-2 text-xs gap-1" disabled>
                 <RefreshCw className="h-3 w-3" />
-                Populate
+                {t("Populate")}
               </Button>
             )}
             <Button size="sm" variant="ghost" className="h-7 px-2 text-xs gap-1" disabled>
               <Plus className="h-3 w-3" />
-              Add
+              {t("Add")}
             </Button>
           </div>
         </div>
@@ -322,7 +324,7 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
         <button onClick={onToggleExpand} aria-expanded={expanded} className={SECTION_HEADER_CLASS}>
           <ChevronDown className={`h-3.5 w-3.5 text-muted-foreground transition-transform ${!expanded ? "-rotate-90" : ""}`} />
           <Gift className="h-4 w-4 text-muted-foreground" />
-          <h4 className="font-medium text-sm">Benefits & Credits</h4>
+          <h4 className="font-medium text-sm">{t("Benefits & Credits")}</h4>
           {benefits.length > 0 && (
             <Badge variant="secondary" className="text-xs">
               {benefits.length}
@@ -333,12 +335,12 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
           {card.template_id && (
             <Button size="sm" variant="ghost" className="h-7 px-2 text-xs gap-1" onClick={() => { onExpand(); handlePopulate(); }} disabled={populating}>
               {populating ? <Loader2 className="h-3 w-3 animate-spin" /> : <RefreshCw className="h-3 w-3" />}
-              {populating ? "Populating..." : "Populate"}
+              {populating ? t("Populating...") : t("Populate")}
             </Button>
           )}
           <Button size="sm" variant="ghost" className="h-7 px-2 text-xs gap-1" onClick={() => { onExpand(); setShowAddForm(true); }} disabled={populating}>
             <Plus className="h-3 w-3" />
-            Add
+            {t("Add")}
           </Button>
         </div>
       </div>
@@ -346,82 +348,82 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
       {error && (
         <div className="rounded-lg border border-destructive/50 bg-destructive/5 p-2 text-xs text-danger flex items-center justify-between">
           <span>{error}</span>
-          <button onClick={() => setError(null)} className="ml-2 p-2.5 -m-1.5 hover:opacity-70" aria-label="Dismiss error"><X className="h-3 w-3" /></button>
+          <button onClick={() => setError(null)} className="ml-2 p-2.5 -m-1.5 hover:opacity-70" aria-label={t("Dismiss error")}><X className="h-3 w-3" /></button>
         </div>
       )}
 
       {expanded && <>
       {benefits.length === 0 && !showAddForm && (
-        <p className="text-sm text-muted-foreground">No benefits tracked.</p>
+        <p className="text-sm text-muted-foreground">{t("No benefits tracked.")}</p>
       )}
 
       {/* Add benefit form */}
       {showAddForm && (
         <form onSubmit={handleAdd} className="rounded-lg border bg-muted/20 p-3 space-y-2">
           <div className="flex items-center justify-between">
-            <h5 className="text-sm font-medium">Add Benefit</h5>
-            <Button type="button" size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0" onClick={resetAddForm} aria-label="Close add benefit form">
+            <h5 className="text-sm font-medium">{t("Add Benefit")}</h5>
+            <Button type="button" size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0" onClick={resetAddForm} aria-label={t("Close add benefit form")}>
               <X className="h-3 w-3" />
             </Button>
           </div>
           <div>
-            <Label htmlFor={addId("type")} className="text-xs">Type</Label>
+            <Label htmlFor={addId("type")} className="text-xs">{t("Type")}</Label>
             <Select value={addBenefitType} onValueChange={setAddBenefitType}>
               <SelectTrigger id={addId("type")} className="h-8 text-sm"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="credit">Credit</SelectItem>
-                <SelectItem value="spend_threshold">Spend Threshold</SelectItem>
+                <SelectItem value="credit">{t("Credit")}</SelectItem>
+                <SelectItem value="spend_threshold">{t("Spend Threshold")}</SelectItem>
               </SelectContent>
             </Select>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div className="min-w-0">
-              <Label htmlFor={addId("name")} className="text-xs">Name</Label>
-              <Input id={addId("name")} className="h-8 text-sm" value={addName} onChange={(e) => setAddName(e.target.value)} placeholder={addBenefitType === "spend_threshold" ? "e.g. Free Night Award" : "e.g. Uber Cash"} maxLength={100} enterKeyHint="next" />
+              <Label htmlFor={addId("name")} className="text-xs">{t("Name")}</Label>
+              <Input id={addId("name")} className="h-8 text-sm" value={addName} onChange={(e) => setAddName(e.target.value)} placeholder={addBenefitType === "spend_threshold" ? t("e.g. Free Night Award") : t("e.g. Uber Cash")} maxLength={100} enterKeyHint="next" />
             </div>
             <div className="min-w-0">
-              <Label htmlFor={addId("amount")} className="text-xs">{addBenefitType === "spend_threshold" ? "Spend Required ($)" : "Amount ($)"}</Label>
+              <Label htmlFor={addId("amount")} className="text-xs">{addBenefitType === "spend_threshold" ? t("Spend Required ($)") : t("Amount ($)")}</Label>
               <Input id={addId("amount")} className="h-8 text-sm" type="number" inputMode="decimal" step="0.01" value={addAmount} onChange={(e) => setAddAmount(e.target.value)} placeholder={addBenefitType === "spend_threshold" ? "15000" : "15"} enterKeyHint="done" />
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <div className="min-w-0">
-              <Label htmlFor={addId("frequency")} className="text-xs">Frequency</Label>
+              <Label htmlFor={addId("frequency")} className="text-xs">{t("Frequency")}</Label>
               <Select value={addFrequency} onValueChange={setAddFrequency}>
                 <SelectTrigger id={addId("frequency")} className="h-8 text-sm"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="monthly">Monthly</SelectItem>
-                  <SelectItem value="quarterly">Quarterly</SelectItem>
-                  <SelectItem value="semi_annual">Semi-Annual</SelectItem>
-                  <SelectItem value="annual">Annual</SelectItem>
+                  <SelectItem value="monthly">{t("Monthly")}</SelectItem>
+                  <SelectItem value="quarterly">{t("Quarterly")}</SelectItem>
+                  <SelectItem value="semi_annual">{t("Semi-Annual")}</SelectItem>
+                  <SelectItem value="annual">{t("Annual")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <div className="min-w-0">
-              <Label htmlFor={addId("reset")} className="text-xs">Reset Type</Label>
+              <Label htmlFor={addId("reset")} className="text-xs">{t("Reset Type")}</Label>
               <Select value={addResetType} onValueChange={setAddResetType}>
                 <SelectTrigger id={addId("reset")} className="h-8 text-sm"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="calendar">Calendar</SelectItem>
-                  <SelectItem value="cardiversary">Cardiversary</SelectItem>
+                  <SelectItem value="calendar">{t("Calendar")}</SelectItem>
+                  <SelectItem value="cardiversary">{t("Cardiversary")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
           </div>
           <div>
-            <Label htmlFor={addId("notes")} className="text-xs">Notes</Label>
+            <Label htmlFor={addId("notes")} className="text-xs">{t("Notes")}</Label>
             <textarea
               id={addId("notes")}
               className={TEXTAREA_CLASS}
               value={addNotes}
               onChange={(e) => setAddNotes(e.target.value)}
               maxLength={1000}
-              placeholder="Optional notes..."
+              placeholder={t("Optional notes...")}
             />
             <span className="text-[10px] text-muted-foreground">{addNotes.length}/1000</span>
           </div>
           <Button type="submit" size="sm" className="h-7 text-xs" disabled={submitting || !addName.trim() || !addAmount.trim()}>
-            {submitting ? <><Loader2 className="h-3 w-3 animate-spin mr-1.5" />Adding...</> : "Add Benefit"}
+            {submitting ? <><Loader2 className="h-3 w-3 animate-spin mr-1.5" />{t("Adding...")}</> : t("Add Benefit")}
           </Button>
         </form>
       )}
@@ -435,59 +437,59 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
           return (
             <form key={benefit.id} onSubmit={(e) => handleEdit(benefit.id, e)} className="rounded-lg border bg-muted/20 p-3 space-y-2">
               <div className="flex items-center justify-between">
-                <h5 className="text-sm font-medium">Edit Benefit</h5>
-                <Button type="button" size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0" onClick={() => setEditingId(null)} aria-label={`Cancel editing ${benefit.benefit_name}`}>
+                <h5 className="text-sm font-medium">{t("Edit Benefit")}</h5>
+                <Button type="button" size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0" onClick={() => setEditingId(null)} aria-label={t("Cancel editing {name}", { name: benefit.benefit_name })}>
                   <X className="h-3 w-3" />
                 </Button>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div className="min-w-0">
-                  <Label htmlFor={editId("name")} className="text-xs">Name</Label>
+                  <Label htmlFor={editId("name")} className="text-xs">{t("Name")}</Label>
                   <Input id={editId("name")} className="h-8 text-sm" value={editName} onChange={(e) => setEditName(e.target.value)} maxLength={100} enterKeyHint="next" />
                 </div>
                 <div className="min-w-0">
-                  <Label htmlFor={editId("amount")} className="text-xs">Amount ($)</Label>
+                  <Label htmlFor={editId("amount")} className="text-xs">{t("Amount ($)")}</Label>
                   <Input id={editId("amount")} className="h-8 text-sm" type="number" inputMode="decimal" step="0.01" value={editAmount} onChange={(e) => setEditAmount(e.target.value)} enterKeyHint="done" />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <div className="min-w-0">
-                  <Label htmlFor={editId("frequency")} className="text-xs">Frequency</Label>
+                  <Label htmlFor={editId("frequency")} className="text-xs">{t("Frequency")}</Label>
                   <Select value={editFrequency} onValueChange={setEditFrequency}>
                     <SelectTrigger id={editId("frequency")} className="h-8 text-sm"><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="monthly">Monthly</SelectItem>
-                      <SelectItem value="quarterly">Quarterly</SelectItem>
-                      <SelectItem value="semi_annual">Semi-Annual</SelectItem>
-                      <SelectItem value="annual">Annual</SelectItem>
+                      <SelectItem value="monthly">{t("Monthly")}</SelectItem>
+                      <SelectItem value="quarterly">{t("Quarterly")}</SelectItem>
+                      <SelectItem value="semi_annual">{t("Semi-Annual")}</SelectItem>
+                      <SelectItem value="annual">{t("Annual")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
                 <div className="min-w-0">
-                  <Label htmlFor={editId("reset")} className="text-xs">Reset Type</Label>
+                  <Label htmlFor={editId("reset")} className="text-xs">{t("Reset Type")}</Label>
                   <Select value={editResetType} onValueChange={setEditResetType}>
                     <SelectTrigger id={editId("reset")} className="h-8 text-sm"><SelectValue /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="calendar">Calendar</SelectItem>
-                      <SelectItem value="cardiversary">Cardiversary</SelectItem>
+                      <SelectItem value="calendar">{t("Calendar")}</SelectItem>
+                      <SelectItem value="cardiversary">{t("Cardiversary")}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
               </div>
               <div>
-                <Label htmlFor={editId("notes")} className="text-xs">Notes</Label>
+                <Label htmlFor={editId("notes")} className="text-xs">{t("Notes")}</Label>
                 <textarea
                   id={editId("notes")}
                   className={TEXTAREA_CLASS}
                   value={editNotes}
                   onChange={(e) => setEditNotes(e.target.value)}
                   maxLength={1000}
-                  placeholder="Optional notes..."
+                  placeholder={t("Optional notes...")}
                 />
                 <span className="text-[10px] text-muted-foreground">{editNotes.length}/1000</span>
               </div>
               <Button type="submit" size="sm" className="h-7 text-xs" disabled={submitting || !editName.trim() || !editAmount.trim()}>
-                {submitting ? <><Loader2 className="h-3 w-3 animate-spin mr-1.5" />Saving...</> : "Save"}
+                {submitting ? <><Loader2 className="h-3 w-3 animate-spin mr-1.5" />{t("Saving...")}</> : t("Save")}
               </Button>
             </form>
           );
@@ -507,12 +509,12 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
                 <span className="text-sm font-medium">{benefit.benefit_name}</span>
                 {benefit.retired && (
                   <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300 font-medium">
-                    Retired
+                    {t("Retired")}
                   </span>
                 )}
                 {benefit.from_template && !benefit.retired && (
                   <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 font-medium">
-                    Template
+                    {t("Template")}
                   </span>
                 )}
                 <span className="text-xs text-muted-foreground">
@@ -520,25 +522,25 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
                 </span>
               </div>
               <div className="flex gap-0.5 shrink-0">
-                <Button size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0" title="Mark as fully used" disabled={busyId === benefit.id || benefit.amount_used >= benefit.benefit_amount} onClick={() => handleAutoComplete(benefit)} aria-label={`Mark ${benefit.benefit_name} as fully used`}>
+                <Button size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0" title={t("Mark as fully used")} disabled={busyId === benefit.id || benefit.amount_used >= benefit.benefit_amount} onClick={() => handleAutoComplete(benefit)} aria-label={t("Mark {name} as fully used", { name: benefit.benefit_name })}>
                   {busyId === benefit.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
                 </Button>
-                <Button size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0" onClick={() => startEdit(benefit)} aria-label={`Edit ${benefit.benefit_name}`}>
+                <Button size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0" onClick={() => startEdit(benefit)} aria-label={t("Edit {name}", { name: benefit.benefit_name })}>
                   <Pencil className="h-3 w-3" />
                 </Button>
                 {/* Armed state keeps the arming button's tap target, and carries
                     its own X — there is no outside-click or timeout to disarm it. */}
                 {deletingId === benefit.id ? (
                   <>
-                    <Button size="sm" variant="destructive" className="h-6 min-h-[44px] sm:min-h-0 px-2 text-xs" disabled={busyId === benefit.id} onClick={() => handleDelete(benefit.id)} aria-label={`Confirm delete ${benefit.benefit_name}`}>
-                      {busyId === benefit.id ? "Deleting..." : "Delete?"}
+                    <Button size="sm" variant="destructive" className="h-6 min-h-[44px] sm:min-h-0 px-2 text-xs" disabled={busyId === benefit.id} onClick={() => handleDelete(benefit.id)} aria-label={t("Confirm delete {name}", { name: benefit.benefit_name })}>
+                      {busyId === benefit.id ? t("Deleting...") : t("Delete?")}
                     </Button>
-                    <Button size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0" disabled={busyId === benefit.id} onClick={() => setDeletingId(null)} aria-label={`Keep ${benefit.benefit_name}`}>
+                    <Button size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0" disabled={busyId === benefit.id} onClick={() => setDeletingId(null)} aria-label={t("Keep {name}", { name: benefit.benefit_name })}>
                       <X className="h-3 w-3" />
                     </Button>
                   </>
                 ) : (
-                  <Button size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0 text-danger" onClick={() => setDeletingId(benefit.id)} aria-label={`Delete ${benefit.benefit_name}`}>
+                  <Button size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0 text-danger" onClick={() => setDeletingId(benefit.id)} aria-label={t("Delete {name}", { name: benefit.benefit_name })}>
                     <Trash2 className="h-3 w-3" />
                   </Button>
                 )}
@@ -558,11 +560,11 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
                   {formatCents(benefit.amount_used)} / {formatCents(benefit.benefit_amount)}
                   {/* Same wording as the dashboard twin (credits-widget.tsx) —
                       the two screens named one state two different ways. */}
-                  {pct > 100 && " (over limit)"}
+                  {pct > 100 && t(" (over limit)")}
                   {pct > 0 && pct <= 100 && <span className="ml-1">({pct}%)</span>}
                 </span>
                 {benefit.reset_label && benefit.days_until_reset != null && (
-                  <span>{benefit.reset_label} &middot; {benefit.days_until_reset}d left</span>
+                  <span>{benefit.reset_label} &middot; {t("{days}d left", { days: benefit.days_until_reset })}</span>
                 )}
               </div>
             </div>
@@ -582,12 +584,12 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
                 min="0"
                 placeholder="0"
                 enterKeyHint="done"
-                aria-label={`Dollars to add to ${benefit.benefit_name}`}
+                aria-label={t("Dollars to add to {name}", { name: benefit.benefit_name })}
                 value={addAmounts[benefit.id] || ""}
                 onChange={(e) => setAddAmounts((prev) => ({ ...prev, [benefit.id]: e.target.value }))}
               />
-              <Button type="submit" size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={busyId === benefit.id} aria-label={`Add usage to ${benefit.benefit_name}`}>
-                {busyId === benefit.id ? <Loader2 className="h-3 w-3 animate-spin" /> : "Add"}
+              <Button type="submit" size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={busyId === benefit.id} aria-label={t("Add usage to {name}", { name: benefit.benefit_name })}>
+                {busyId === benefit.id ? <Loader2 className="h-3 w-3 animate-spin" /> : t("Add")}
               </Button>
             </form>
           </div>
@@ -599,7 +601,7 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
         <>
           <div className="flex items-center gap-2 mt-2">
             <Target className="h-4 w-4 text-muted-foreground" />
-            <h5 className="text-sm font-medium text-muted-foreground">Spend Thresholds</h5>
+            <h5 className="text-sm font-medium text-muted-foreground">{t("Spend Thresholds")}</h5>
           </div>
           {benefits.filter(b => b.benefit_type === "spend_threshold").map((benefit) => {
             const pct = usagePercentage(benefit.amount_used, benefit.benefit_amount);
@@ -611,47 +613,47 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
               return (
                 <form key={benefit.id} onSubmit={(e) => handleEdit(benefit.id, e)} className="rounded-lg border bg-muted/20 p-3 space-y-2">
                   <div className="flex items-center justify-between">
-                    <h5 className="text-sm font-medium">Edit Threshold</h5>
-                    <Button type="button" size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0" onClick={() => setEditingId(null)} aria-label={`Cancel editing ${benefit.benefit_name}`}>
+                    <h5 className="text-sm font-medium">{t("Edit Threshold")}</h5>
+                    <Button type="button" size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0" onClick={() => setEditingId(null)} aria-label={t("Cancel editing {name}", { name: benefit.benefit_name })}>
                       <X className="h-3 w-3" />
                     </Button>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div className="min-w-0">
-                      <Label htmlFor={editId("name")} className="text-xs">Name</Label>
+                      <Label htmlFor={editId("name")} className="text-xs">{t("Name")}</Label>
                       <Input id={editId("name")} className="h-8 text-sm" value={editName} onChange={(e) => setEditName(e.target.value)} maxLength={100} enterKeyHint="next" />
                     </div>
                     <div className="min-w-0">
-                      <Label htmlFor={editId("amount")} className="text-xs">Spend Required ($)</Label>
+                      <Label htmlFor={editId("amount")} className="text-xs">{t("Spend Required ($)")}</Label>
                       <Input id={editId("amount")} className="h-8 text-sm" type="number" inputMode="decimal" step="0.01" value={editAmount} onChange={(e) => setEditAmount(e.target.value)} enterKeyHint="done" />
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-2">
                     <div className="min-w-0">
-                      <Label htmlFor={editId("frequency")} className="text-xs">Frequency</Label>
+                      <Label htmlFor={editId("frequency")} className="text-xs">{t("Frequency")}</Label>
                       <Select value={editFrequency} onValueChange={setEditFrequency}>
                         <SelectTrigger id={editId("frequency")} className="h-8 text-sm"><SelectValue /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="monthly">Monthly</SelectItem>
-                          <SelectItem value="quarterly">Quarterly</SelectItem>
-                          <SelectItem value="semi_annual">Semi-Annual</SelectItem>
-                          <SelectItem value="annual">Annual</SelectItem>
+                          <SelectItem value="monthly">{t("Monthly")}</SelectItem>
+                          <SelectItem value="quarterly">{t("Quarterly")}</SelectItem>
+                          <SelectItem value="semi_annual">{t("Semi-Annual")}</SelectItem>
+                          <SelectItem value="annual">{t("Annual")}</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
                     <div className="min-w-0">
-                      <Label htmlFor={editId("reset")} className="text-xs">Reset Type</Label>
+                      <Label htmlFor={editId("reset")} className="text-xs">{t("Reset Type")}</Label>
                       <Select value={editResetType} onValueChange={setEditResetType}>
                         <SelectTrigger id={editId("reset")} className="h-8 text-sm"><SelectValue /></SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="calendar">Calendar</SelectItem>
-                          <SelectItem value="cardiversary">Cardiversary</SelectItem>
+                          <SelectItem value="calendar">{t("Calendar")}</SelectItem>
+                          <SelectItem value="cardiversary">{t("Cardiversary")}</SelectItem>
                         </SelectContent>
                       </Select>
                     </div>
                   </div>
                   <div>
-                    <Label htmlFor={editId("notes")} className="text-xs">Notes</Label>
+                    <Label htmlFor={editId("notes")} className="text-xs">{t("Notes")}</Label>
                     {/* maxLength and the counter match the other three copies of
                         this field; without them an over-length note 422s. */}
                     <textarea
@@ -660,12 +662,12 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
                       value={editNotes}
                       onChange={(e) => setEditNotes(e.target.value)}
                       maxLength={1000}
-                      placeholder="Optional notes..."
+                      placeholder={t("Optional notes...")}
                     />
                     <span className="text-[10px] text-muted-foreground">{editNotes.length}/1000</span>
                   </div>
                   <Button type="submit" size="sm" className="h-7 text-xs" disabled={submitting || !editName.trim() || !editAmount.trim()}>
-                    {submitting ? <><Loader2 className="h-3 w-3 animate-spin mr-1.5" />Saving...</> : "Save"}
+                    {submitting ? <><Loader2 className="h-3 w-3 animate-spin mr-1.5" />{t("Saving...")}</> : t("Save")}
                   </Button>
                 </form>
               );
@@ -687,17 +689,17 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
                     <span className="text-sm font-medium">{benefit.benefit_name}</span>
                     {isUnlocked && (
                       <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300 font-medium">
-                        Unlocked!
+                        {t("Unlocked!")}
                       </span>
                     )}
                     {benefit.retired && (
                       <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300 font-medium">
-                        Retired
+                        {t("Retired")}
                       </span>
                     )}
                     {benefit.from_template && !benefit.retired && (
                       <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 font-medium">
-                        Template
+                        {t("Template")}
                       </span>
                     )}
                     <span className="text-xs text-muted-foreground">
@@ -705,10 +707,10 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
                     </span>
                   </div>
                   <div className="flex gap-0.5 shrink-0">
-                    <Button size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0" title="Mark as fully used" disabled={busyId === benefit.id || benefit.amount_used >= benefit.benefit_amount} onClick={() => handleAutoComplete(benefit)} aria-label={`Mark ${benefit.benefit_name} as fully used`}>
+                    <Button size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0" title={t("Mark as fully used")} disabled={busyId === benefit.id || benefit.amount_used >= benefit.benefit_amount} onClick={() => handleAutoComplete(benefit)} aria-label={t("Mark {name} as fully used", { name: benefit.benefit_name })}>
                       {busyId === benefit.id ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
                     </Button>
-                    <Button size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0" onClick={() => startEdit(benefit)} aria-label={`Edit ${benefit.benefit_name}`}>
+                    <Button size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0" onClick={() => startEdit(benefit)} aria-label={t("Edit {name}", { name: benefit.benefit_name })}>
                       <Pencil className="h-3 w-3" />
                     </Button>
                     {/* Two-step, matching the credits list above: a single
@@ -718,15 +720,15 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
                         nothing else does. */}
                     {deletingId === benefit.id ? (
                       <>
-                        <Button size="sm" variant="destructive" className="h-6 min-h-[44px] sm:min-h-0 px-2 text-xs" disabled={busyId === benefit.id} onClick={() => handleDelete(benefit.id)} aria-label={`Confirm delete ${benefit.benefit_name}`}>
-                          {busyId === benefit.id ? "Deleting..." : "Delete?"}
+                        <Button size="sm" variant="destructive" className="h-6 min-h-[44px] sm:min-h-0 px-2 text-xs" disabled={busyId === benefit.id} onClick={() => handleDelete(benefit.id)} aria-label={t("Confirm delete {name}", { name: benefit.benefit_name })}>
+                          {busyId === benefit.id ? t("Deleting...") : t("Delete?")}
                         </Button>
-                        <Button size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0" disabled={busyId === benefit.id} onClick={() => setDeletingId(null)} aria-label={`Keep ${benefit.benefit_name}`}>
+                        <Button size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0" disabled={busyId === benefit.id} onClick={() => setDeletingId(null)} aria-label={t("Keep {name}", { name: benefit.benefit_name })}>
                           <X className="h-3 w-3" />
                         </Button>
                       </>
                     ) : (
-                      <Button size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0 text-danger" onClick={() => setDeletingId(benefit.id)} aria-label={`Delete ${benefit.benefit_name}`}>
+                      <Button size="sm" variant="ghost" className="h-6 w-6 sm:h-6 sm:w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0 text-danger" onClick={() => setDeletingId(benefit.id)} aria-label={t("Delete {name}", { name: benefit.benefit_name })}>
                         <Trash2 className="h-3 w-3" />
                       </Button>
                     )}
@@ -743,11 +745,11 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
                   </div>
                   <div className="flex items-center justify-between text-xs text-muted-foreground">
                     <span>
-                      {formatCents(benefit.amount_used)} / {formatCents(benefit.benefit_amount)} spent
+                      {t("{used} / {total} spent", { used: formatCents(benefit.amount_used), total: formatCents(benefit.benefit_amount) })}
                       {pct > 0 && <span className="ml-1">({pct}%)</span>}
                     </span>
                     {benefit.reset_label && benefit.days_until_reset != null && (
-                      <span>{benefit.reset_label} &middot; {benefit.days_until_reset}d left</span>
+                      <span>{benefit.reset_label} &middot; {t("{days}d left", { days: benefit.days_until_reset })}</span>
                     )}
                   </div>
                 </div>
@@ -767,12 +769,12 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
                     min="0"
                     placeholder="0"
                     enterKeyHint="done"
-                    aria-label={`Dollars to add to ${benefit.benefit_name}`}
+                    aria-label={t("Dollars to add to {name}", { name: benefit.benefit_name })}
                     value={addAmounts[benefit.id] || ""}
                     onChange={(e) => setAddAmounts((prev) => ({ ...prev, [benefit.id]: e.target.value }))}
                   />
-                  <Button type="submit" size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={busyId === benefit.id} aria-label={`Add spending to ${benefit.benefit_name}`}>
-                    {busyId === benefit.id ? <Loader2 className="h-3 w-3 animate-spin" /> : "Add"}
+                  <Button type="submit" size="sm" variant="outline" className="h-7 px-2 text-xs" disabled={busyId === benefit.id} aria-label={t("Add spending to {name}", { name: benefit.benefit_name })}>
+                    {busyId === benefit.id ? <Loader2 className="h-3 w-3 animate-spin" /> : t("Add")}
                   </Button>
                 </form>
               </div>

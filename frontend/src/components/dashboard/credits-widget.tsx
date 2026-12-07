@@ -25,6 +25,7 @@ import { CardSecretDialog } from "@/components/card-details/card-secret-dialog";
 import { VaultPanel, VaultTrigger, type PanelState } from "./benefit-card-vault";
 import { Gift, ChevronDown, ChevronRight, Target, Pencil, Trash2, X, Check, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { tNow, useT } from "@/lib/i18n";
 
 const FREQUENCY_ORDER = ["monthly", "quarterly", "semi_annual", "annual"] as const;
 
@@ -48,6 +49,7 @@ interface CreditsWidgetProps {
 }
 
 export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
+  const t = useT();
   const { selectedProfileId, cards, authMode } = useAppStore();
   const { revealed, expiresAt, reveal, hide, checkExpiry } = useCardVault();
   /** One edit form is open at a time, so one set of field ids is enough. */
@@ -104,9 +106,9 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
       // A refetch failure keeps whatever is already on screen; only a first
       // load has nothing to show, and rendering "No active credits to track."
       // there states as fact something we never learned.
-      const message = e instanceof Error ? e.message : "Failed to load benefits";
+      const message = e instanceof Error ? e.message : tNow("Failed to load benefits");
       setLoadError(message);
-      toast.error("Failed to load benefits");
+      toast.error(tNow("Failed to load benefits"));
     } finally {
       setLoading(false);
     }
@@ -260,11 +262,11 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
   useEffect(() => {
     if (expiresAt === null || openCardIds.size === 0) return;
     setNow(Date.now());
-    const t = setInterval(() => {
+    const timer = setInterval(() => {
       setNow(Date.now());
       checkExpiry();
     }, 1000);
-    return () => clearInterval(t);
+    return () => clearInterval(timer);
   }, [expiresAt, openCardIds.size, checkExpiry]);
 
   const secondsLeft = expiresAt === null ? 0 : Math.max(0, Math.ceil((expiresAt - now) / 1000));
@@ -278,7 +280,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
         setPanels((prev) =>
           new Map(prev).set(benefit.id, {
             status: "error",
-            message: e instanceof Error ? e.message : "Could not reveal details",
+            message: e instanceof Error ? e.message : t("Could not reveal details"),
           }),
         ),
       );
@@ -385,7 +387,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
     // Silent early-return on "12.50" made the Add button look dead. The sibling
     // handleSetUsage already toasts on the same failure.
     if (addVal === null) {
-      toast.error("Enter a dollar amount");
+      toast.error(t("Enter a dollar amount"));
       return;
     }
     if (addVal <= 0) return;
@@ -399,9 +401,9 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
       await updateBenefitUsage(benefit.card_id, benefit.id, { amount_used: newTotal });
       setAddAmounts((prev) => ({ ...prev, [benefit.id]: "" }));
       await fetchBenefits();
-      toast.success(`Added ${formatCents(addVal)} to ${benefit.benefit_name}`);
+      toast.success(t("Added {amount} to {name}", { amount: formatCents(addVal), name: benefit.benefit_name }));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to update usage");
+      toast.error(e instanceof Error ? e.message : t("Failed to update usage"));
     } finally {
       // Only release our own tile: writes to two different benefits can now
       // overlap, and an unconditional clear would re-enable the other tile's
@@ -446,12 +448,12 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
     // `notes` in the same object literal did clear. Both are required; the Save
     // button is disabled on an empty one, and this guards the Enter path.
     if (!name) {
-      toast.error("Name can't be empty");
+      toast.error(t("Name can't be empty"));
       return;
     }
     const parsedAmount = parseDollarsToCents(editAmount);
     if (parsedAmount === null) {
-      toast.error("Enter a dollar amount");
+      toast.error(t("Enter a dollar amount"));
       return;
     }
     setSubmitting(true);
@@ -465,9 +467,9 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
       });
       closeEdit(benefitId);
       fetchBenefits();
-      toast.success("Benefit updated");
+      toast.success(t("Benefit updated"));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to update benefit");
+      toast.error(e instanceof Error ? e.message : t("Failed to update benefit"));
     } finally {
       setSubmitting(false);
     }
@@ -483,9 +485,9 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
       await deleteCardBenefit(cardId, benefitId);
       setDeletingId(null);
       await fetchBenefits();
-      toast.success("Benefit deleted");
+      toast.success(t("Benefit deleted"));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to delete benefit");
+      toast.error(e instanceof Error ? e.message : t("Failed to delete benefit"));
     } finally {
       setDeleteSubmittingId((cur) => (cur === benefitId ? null : cur));
     }
@@ -498,7 +500,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
       await updateBenefitUsage(benefit.card_id, benefit.id, { amount_used: benefit.benefit_amount });
       await fetchBenefits();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to update usage");
+      toast.error(e instanceof Error ? e.message : t("Failed to update usage"));
     } finally {
       // Only release our own tile: writes to two different benefits can now
       // overlap, and an unconditional clear would re-enable the other tile's
@@ -523,11 +525,11 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
     if (usageSubmittingId === benefit.id) return;
     const val = parseDollarsToCents(editUsageAmount);
     if (val === null) {
-      toast.error("Enter a dollar amount");
+      toast.error(t("Enter a dollar amount"));
       return;
     }
     if (val < 0) {
-      toast.error("Amount used can't be negative");
+      toast.error(t("Amount used can't be negative"));
       return;
     }
     setUsageSubmittingId(benefit.id);
@@ -537,7 +539,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
       setEditUsageAmount("");
       await fetchBenefits();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to update usage");
+      toast.error(e instanceof Error ? e.message : t("Failed to update usage"));
     } finally {
       // Only release our own tile: writes to two different benefits can now
       // overlap, and an unconditional clear would re-enable the other tile's
@@ -574,7 +576,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
       <div className={cn("bg-card rounded-xl border p-3 sm:p-5 space-y-4", className)}>
         <div className="flex flex-wrap items-center gap-2">
           <Gift className="h-5 w-5 text-purple-500" />
-          <h2 className="font-semibold">Credits & Benefits</h2>
+          <h2 className="font-semibold">{t("Credits & Benefits")}</h2>
         </div>
         {/* Tile-shaped rather than three flat rows: this widget is the last
             thing to settle on the dashboard, and a 60px placeholder for an
@@ -606,7 +608,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
             </div>
           ))}
         </div>
-        <span role="status" className="sr-only">Loading credits and benefits…</span>
+        <span role="status" className="sr-only">{t("Loading credits and benefits…")}</span>
       </div>
     );
   }
@@ -617,7 +619,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
           the chip do not fit one line on a phone. */}
       <div className="flex flex-wrap items-center gap-2">
         <Gift className="h-5 w-5 text-purple-500" />
-        <h2 className="font-semibold">Credits & Benefits</h2>
+        <h2 className="font-semibold">{t("Credits & Benefits")}</h2>
         {benefits.length > 0 && (
           <Badge variant="secondary" className="text-xs">{benefits.length}</Badge>
         )}
@@ -626,13 +628,15 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
             <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-primary/25 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
               <Lock className="h-3 w-3" />
               <span className="tabular-nums">
-                {openCardIds.size} card{openCardIds.size === 1 ? "" : "s"} revealed
+                {openCardIds.size === 1
+                  ? t("{n} card revealed", { n: openCardIds.size })
+                  : t("{n} cards revealed", { n: openCardIds.size })}
                 {/* Auto-hide can be switched off entirely, and "0:00" would be a lie. */}
                 {expiresAt !== null && ` · ${timerLabel}`}
               </span>
             </span>
             <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={closeAllPanels}>
-              Hide all
+              {t("Hide all")}
             </Button>
           </div>
         )}
@@ -642,11 +646,11 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
         <div className="space-y-2 rounded-lg border border-dashed p-3">
           <p className="text-sm text-danger">{loadError}</p>
           <Button size="sm" variant="outline" className="h-8 text-xs" onClick={() => fetchBenefits(true)}>
-            Try again
+            {t("Try again")}
           </Button>
         </div>
       ) : creditGroups.length === 0 && thresholdGroups.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No active credits to track.</p>
+        <p className="text-sm text-muted-foreground">{t("No active credits to track.")}</p>
       ) : (
         <div className="space-y-4">
           {creditGroups.map(({ frequency, creditTypes }) => {
@@ -675,10 +679,10 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                     ) : (
                       <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
                     )}
-                    <span className="font-medium text-sm">{frequencyLabel(frequency)} Credits</span>
+                    <span className="font-medium text-sm">{t("{period} Credits", { period: frequencyLabel(frequency) })}</span>
                     {remaining > 0 && (
                       <span className="text-xs text-muted-foreground ml-auto shrink-0">
-                        {formatCents(remaining)} remaining
+                        {t("{amount} remaining", { amount: formatCents(remaining) })}
                       </span>
                     )}
                   </button>
@@ -715,65 +719,65 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                     }}
                                   >
                                     <div className="flex items-center justify-between gap-2">
-                                      <h4 className="text-sm font-medium">Edit Benefit</h4>
+                                      <h4 className="text-sm font-medium">{t("Edit Benefit")}</h4>
                                       <Button
                                         type="button"
                                         size="sm"
                                         variant="ghost"
                                         className="h-6 w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0"
                                         onClick={() => closeEdit(benefit.id)}
-                                        aria-label={`Cancel editing ${benefit.benefit_name}`}
+                                        aria-label={t("Cancel editing {name}", { name: benefit.benefit_name })}
                                       >
                                         <X className="h-3 w-3" />
                                       </Button>
                                     </div>
                                     <div className="grid grid-cols-2 gap-2">
                                       <div>
-                                        <Label htmlFor={`${uid}-name`} className="text-xs">Name</Label>
+                                        <Label htmlFor={`${uid}-name`} className="text-xs">{t("Name")}</Label>
                                         <Input id={`${uid}-name`} className="h-8 text-sm" value={editName} onChange={(e) => setEditName(e.target.value)} maxLength={100} autoFocus enterKeyHint="done" />
                                       </div>
                                       <div>
-                                        <Label htmlFor={`${uid}-amount`} className="text-xs">Amount ($)</Label>
+                                        <Label htmlFor={`${uid}-amount`} className="text-xs">{t("Amount ($)")}</Label>
                                         <Input id={`${uid}-amount`} className="h-8 text-sm" type="number" inputMode="decimal" step="0.01" value={editAmount} onChange={(e) => setEditAmount(e.target.value)} />
                                       </div>
                                     </div>
                                     <div className="grid grid-cols-2 gap-2">
                                       <div>
-                                        <Label htmlFor={`${uid}-frequency`} className="text-xs">Frequency</Label>
+                                        <Label htmlFor={`${uid}-frequency`} className="text-xs">{t("Frequency")}</Label>
                                         <Select value={editFrequency} onValueChange={setEditFrequency}>
                                           <SelectTrigger id={`${uid}-frequency`} className="h-8 text-sm"><SelectValue /></SelectTrigger>
                                           <SelectContent>
-                                            <SelectItem value="monthly">Monthly</SelectItem>
-                                            <SelectItem value="quarterly">Quarterly</SelectItem>
-                                            <SelectItem value="semi_annual">Semi-Annual</SelectItem>
-                                            <SelectItem value="annual">Annual</SelectItem>
+                                            <SelectItem value="monthly">{t("Monthly")}</SelectItem>
+                                            <SelectItem value="quarterly">{t("Quarterly")}</SelectItem>
+                                            <SelectItem value="semi_annual">{t("Semi-Annual")}</SelectItem>
+                                            <SelectItem value="annual">{t("Annual")}</SelectItem>
                                           </SelectContent>
                                         </Select>
                                       </div>
                                       <div>
-                                        <Label htmlFor={`${uid}-reset-type`} className="text-xs">Reset Type</Label>
+                                        <Label htmlFor={`${uid}-reset-type`} className="text-xs">{t("Reset Type")}</Label>
                                         <Select value={editResetType} onValueChange={setEditResetType}>
                                           <SelectTrigger id={`${uid}-reset-type`} className="h-8 text-sm"><SelectValue /></SelectTrigger>
                                           <SelectContent>
-                                            <SelectItem value="calendar">Calendar</SelectItem>
-                                            <SelectItem value="cardiversary">Cardiversary</SelectItem>
+                                            <SelectItem value="calendar">{t("Calendar")}</SelectItem>
+                                            <SelectItem value="cardiversary">{t("Cardiversary")}</SelectItem>
                                           </SelectContent>
                                         </Select>
                                       </div>
                                     </div>
                                     <div>
-                                      <Label htmlFor={`${uid}-notes`} className="text-xs">Notes</Label>
+                                      <Label htmlFor={`${uid}-notes`} className="text-xs">{t("Notes")}</Label>
                                       <textarea
                                         id={`${uid}-notes`}
                                         className={NOTES_CLASS}
                                         value={editNotes}
                                         onChange={(e) => setEditNotes(e.target.value)}
                                         maxLength={1000}
-                                        placeholder="Optional notes..."
+                                        placeholder={t("Optional notes...")}
                                       />
                                     </div>
                                     <Button type="submit" size="sm" className="h-7 text-xs min-h-[44px] sm:min-h-0" disabled={submitting || !editName.trim() || !editAmount.trim()}>
-                                      {submitting ? "Saving..." : "Save"}
+                                      {submitting ? t("Saving...") : t("Save")}
                                     </Button>
                                   </form>
                                 );
@@ -816,7 +820,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                         className="h-6 w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0"
                                         data-benefit-edit-trigger={benefit.id}
                                         onClick={() => startEdit(benefit)}
-                                        aria-label={`Edit ${benefit.benefit_name}`}
+                                        aria-label={t("Edit {name}", { name: benefit.benefit_name })}
                                       >
                                         <Pencil className="h-3 w-3" />
                                       </Button>
@@ -827,9 +831,9 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                           className="h-6 px-2 text-xs min-h-[44px] sm:min-h-0"
                                           disabled={deleteSubmittingId === benefit.id}
                                           onClick={() => handleDelete(benefit.id, benefit.card_id)}
-                                          aria-label={`Confirm delete ${benefit.benefit_name}`}
+                                          aria-label={t("Confirm delete {name}", { name: benefit.benefit_name })}
                                         >
-                                          {deleteSubmittingId === benefit.id ? "Deleting..." : "Delete?"}
+                                          {deleteSubmittingId === benefit.id ? t("Deleting...") : t("Delete?")}
                                         </Button>
                                       ) : (
                                         <Button
@@ -837,7 +841,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                           variant="ghost"
                                           className="h-6 w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0 text-danger"
                                           onClick={() => setDeletingId(benefit.id)}
-                                          aria-label={`Delete ${benefit.benefit_name}`}
+                                          aria-label={t("Delete {name}", { name: benefit.benefit_name })}
                                         >
                                           <Trash2 className="h-3 w-3" />
                                         </Button>
@@ -867,7 +871,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                             inputMode="decimal" step="0.01"
                                             min="0"
                                             autoFocus
-                                            aria-label={`Amount used for ${benefit.benefit_name}`}
+                                            aria-label={t("Amount used for {name}", { name: benefit.benefit_name })}
                                             value={editUsageAmount}
                                             onChange={(e) => setEditUsageAmount(e.target.value)}
                                             onKeyDown={(e) => { if (e.key === "Escape") cancelUsageEdit(); }}
@@ -879,7 +883,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                             variant="ghost"
                                             className="h-9 w-9 sm:h-6 sm:w-6 p-0 shrink-0"
                                             disabled={usageSubmittingId === benefit.id}
-                                            aria-label={`Save amount used for ${benefit.benefit_name}`}
+                                            aria-label={t("Save amount used for {name}", { name: benefit.benefit_name })}
                                           >
                                             <Check className="h-3.5 w-3.5" />
                                           </Button>
@@ -894,7 +898,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                             // a commit.
                                             onPointerDown={() => { skipUsageBlur.current = true; }}
                                             onClick={cancelUsageEdit}
-                                            aria-label="Cancel editing amount used"
+                                            aria-label={t("Cancel editing amount used")}
                                           >
                                             <X className="h-3.5 w-3.5" />
                                           </Button>
@@ -906,17 +910,17 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                           // touch has no hover.
                                           className="group/usage inline-flex items-center gap-0.5 py-2 -my-2 sm:py-0 sm:my-0 underline decoration-dotted decoration-muted-foreground/50 underline-offset-2 hover:decoration-solid cursor-pointer"
                                           onClick={() => startUsageEdit(benefit)}
-                                          title={`Edit amount used for ${benefit.benefit_name}`}
+                                          title={t("Edit amount used for {name}", { name: benefit.benefit_name })}
                                         >
                                           {formatCents(benefit.amount_used)} / {formatCents(benefit.benefit_amount)}
                                           {pct > 100
-                                            ? <span className="ml-1 text-amber-600 dark:text-amber-400 font-medium">(over limit)</span>
+                                            ? <span className="ml-1 text-amber-600 dark:text-amber-400 font-medium">{t("(over limit)")}</span>
                                             : pct > 0 && <span className="ml-1">({pct}%)</span>}
                                           <Pencil className="h-2.5 w-2.5 opacity-60 sm:opacity-0 sm:group-hover/usage:opacity-60 sm:group-focus/usage:opacity-60 transition-opacity" />
                                         </button>
                                       )}
                                       {benefit.reset_label && benefit.days_until_reset != null && (
-                                        <span>{benefit.reset_label} · {benefit.days_until_reset}d left</span>
+                                        <span>{benefit.reset_label} · {t("{n}d left", { n: benefit.days_until_reset })}</span>
                                       )}
                                     </div>
                                   </div>
@@ -943,7 +947,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                       inputMode="decimal" step="0.01"
                                       min="0"
                                       placeholder="0"
-                                      aria-label={`Add to amount used for ${benefit.benefit_name}`}
+                                      aria-label={t("Add to amount used for {name}", { name: benefit.benefit_name })}
                                       value={addAmounts[benefit.id] || ""}
                                       onChange={(e) =>
                                         setAddAmounts((prev) => ({ ...prev, [benefit.id]: e.target.value }))
@@ -956,15 +960,15 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                       className="h-9 px-2 text-xs sm:h-7"
                                       disabled={usageSubmittingId === benefit.id}
                                     >
-                                      {usageSubmittingId === benefit.id ? "Adding..." : "Add"}
+                                      {usageSubmittingId === benefit.id ? t("Adding...") : t("Add")}
                                     </Button>
                                     <Button
                                       type="button"
                                       size="sm"
                                       variant="outline"
                                       className="h-9 w-9 p-0 sm:h-7 sm:w-7"
-                                      title="Mark as fully used"
-                                      aria-label={`Mark ${benefit.benefit_name} as fully used`}
+                                      title={t("Mark as fully used")}
+                                      aria-label={t("Mark {name} as fully used", { name: benefit.benefit_name })}
                                       disabled={
                                         usageSubmittingId === benefit.id ||
                                         benefit.amount_used >= benefit.benefit_amount
@@ -992,7 +996,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
             <>
               <div className="flex flex-wrap items-center gap-2 mt-2 pt-2 border-t">
                 <Target className="h-4 w-4 text-blue-500" />
-                <h3 className="font-medium text-sm">Spend Thresholds</h3>
+                <h3 className="font-medium text-sm">{t("Spend Thresholds")}</h3>
                 <Badge variant="secondary" className="text-xs">
                   {benefits.filter(b => b.benefit_type === "spend_threshold").length}
                 </Badge>
@@ -1016,7 +1020,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                         ) : (
                           <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
                         )}
-                        <span className="font-medium text-sm">{frequencyLabel(frequency)} Thresholds</span>
+                        <span className="font-medium text-sm">{t("{period} Thresholds", { period: frequencyLabel(frequency) })}</span>
                       </button>
                     </h4>
 
@@ -1051,65 +1055,65 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                         }}
                                       >
                                         <div className="flex items-center justify-between gap-2">
-                                          <h5 className="text-sm font-medium">Edit Threshold</h5>
+                                          <h5 className="text-sm font-medium">{t("Edit Threshold")}</h5>
                                           <Button
                                             type="button"
                                             size="sm"
                                             variant="ghost"
                                             className="h-6 w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0"
                                             onClick={() => closeEdit(benefit.id)}
-                                            aria-label={`Cancel editing ${benefit.benefit_name}`}
+                                            aria-label={t("Cancel editing {name}", { name: benefit.benefit_name })}
                                           >
                                             <X className="h-3 w-3" />
                                           </Button>
                                         </div>
                                         <div className="grid grid-cols-2 gap-2">
                                           <div>
-                                            <Label htmlFor={`${uid}-name`} className="text-xs">Name</Label>
+                                            <Label htmlFor={`${uid}-name`} className="text-xs">{t("Name")}</Label>
                                             <Input id={`${uid}-name`} className="h-8 text-sm" value={editName} onChange={(e) => setEditName(e.target.value)} maxLength={100} autoFocus enterKeyHint="done" />
                                           </div>
                                           <div>
-                                            <Label htmlFor={`${uid}-amount`} className="text-xs">Spend Required ($)</Label>
+                                            <Label htmlFor={`${uid}-amount`} className="text-xs">{t("Spend Required ($)")}</Label>
                                             <Input id={`${uid}-amount`} className="h-8 text-sm" type="number" inputMode="decimal" step="0.01" value={editAmount} onChange={(e) => setEditAmount(e.target.value)} />
                                           </div>
                                         </div>
                                         <div className="grid grid-cols-2 gap-2">
                                           <div>
-                                            <Label htmlFor={`${uid}-frequency`} className="text-xs">Frequency</Label>
+                                            <Label htmlFor={`${uid}-frequency`} className="text-xs">{t("Frequency")}</Label>
                                             <Select value={editFrequency} onValueChange={setEditFrequency}>
                                               <SelectTrigger id={`${uid}-frequency`} className="h-8 text-sm"><SelectValue /></SelectTrigger>
                                               <SelectContent>
-                                                <SelectItem value="monthly">Monthly</SelectItem>
-                                                <SelectItem value="quarterly">Quarterly</SelectItem>
-                                                <SelectItem value="semi_annual">Semi-Annual</SelectItem>
-                                                <SelectItem value="annual">Annual</SelectItem>
+                                                <SelectItem value="monthly">{t("Monthly")}</SelectItem>
+                                                <SelectItem value="quarterly">{t("Quarterly")}</SelectItem>
+                                                <SelectItem value="semi_annual">{t("Semi-Annual")}</SelectItem>
+                                                <SelectItem value="annual">{t("Annual")}</SelectItem>
                                               </SelectContent>
                                             </Select>
                                           </div>
                                           <div>
-                                            <Label htmlFor={`${uid}-reset-type`} className="text-xs">Reset Type</Label>
+                                            <Label htmlFor={`${uid}-reset-type`} className="text-xs">{t("Reset Type")}</Label>
                                             <Select value={editResetType} onValueChange={setEditResetType}>
                                               <SelectTrigger id={`${uid}-reset-type`} className="h-8 text-sm"><SelectValue /></SelectTrigger>
                                               <SelectContent>
-                                                <SelectItem value="calendar">Calendar</SelectItem>
-                                                <SelectItem value="cardiversary">Cardiversary</SelectItem>
+                                                <SelectItem value="calendar">{t("Calendar")}</SelectItem>
+                                                <SelectItem value="cardiversary">{t("Cardiversary")}</SelectItem>
                                               </SelectContent>
                                             </Select>
                                           </div>
                                         </div>
                                         <div>
-                                          <Label htmlFor={`${uid}-notes`} className="text-xs">Notes</Label>
+                                          <Label htmlFor={`${uid}-notes`} className="text-xs">{t("Notes")}</Label>
                                           <textarea
                                             id={`${uid}-notes`}
                                             className={NOTES_CLASS}
                                             value={editNotes}
                                             onChange={(e) => setEditNotes(e.target.value)}
                                             maxLength={1000}
-                                            placeholder="Optional notes..."
+                                            placeholder={t("Optional notes...")}
                                           />
                                         </div>
                                         <Button type="submit" size="sm" className="h-7 text-xs min-h-[44px] sm:min-h-0" disabled={submitting || !editName.trim() || !editAmount.trim()}>
-                                          {submitting ? "Saving..." : "Save"}
+                                          {submitting ? t("Saving...") : t("Save")}
                                         </Button>
                                       </form>
                                     );
@@ -1142,7 +1146,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                         <div className="ml-auto flex items-center gap-1 shrink-0">
                                           {isUnlocked && (
                                             <Badge className="text-[10px] bg-green-100 text-green-700 dark:bg-green-900/40 dark:text-green-300 border-green-200 dark:border-green-800">
-                                              Unlocked!
+                                              {t("Unlocked!")}
                                             </Badge>
                                           )}
                                           {renderVaultTrigger(benefit)}
@@ -1152,7 +1156,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                             className="h-6 w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0"
                                             data-benefit-edit-trigger={benefit.id}
                                             onClick={() => startEdit(benefit)}
-                                            aria-label={`Edit ${benefit.benefit_name}`}
+                                            aria-label={t("Edit {name}", { name: benefit.benefit_name })}
                                           >
                                             <Pencil className="h-3 w-3" />
                                           </Button>
@@ -1163,9 +1167,9 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                               className="h-6 px-2 text-xs min-h-[44px] sm:min-h-0"
                                               disabled={deleteSubmittingId === benefit.id}
                                               onClick={() => handleDelete(benefit.id, benefit.card_id)}
-                                              aria-label={`Confirm delete ${benefit.benefit_name}`}
+                                              aria-label={t("Confirm delete {name}", { name: benefit.benefit_name })}
                                             >
-                                              {deleteSubmittingId === benefit.id ? "Deleting..." : "Delete?"}
+                                              {deleteSubmittingId === benefit.id ? t("Deleting...") : t("Delete?")}
                                             </Button>
                                           ) : (
                                             <Button
@@ -1173,7 +1177,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                               variant="ghost"
                                               className="h-6 w-6 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 p-0 text-danger"
                                               onClick={() => setDeletingId(benefit.id)}
-                                              aria-label={`Delete ${benefit.benefit_name}`}
+                                              aria-label={t("Delete {name}", { name: benefit.benefit_name })}
                                             >
                                               <Trash2 className="h-3 w-3" />
                                             </Button>
@@ -1202,19 +1206,19 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                                 inputMode="decimal" step="0.01"
                                                 min="0"
                                                 autoFocus
-                                                aria-label={`Amount spent towards ${benefit.benefit_name}`}
+                                                aria-label={t("Amount spent towards {name}", { name: benefit.benefit_name })}
                                                 value={editUsageAmount}
                                                 onChange={(e) => setEditUsageAmount(e.target.value)}
                                                 onKeyDown={(e) => { if (e.key === "Escape") cancelUsageEdit(); }}
                                               />
-                                              <span className="whitespace-nowrap">/ {formatCents(benefit.benefit_amount)} spent</span>
+                                              <span className="whitespace-nowrap">{t("/ {total} spent", { total: formatCents(benefit.benefit_amount) })}</span>
                                               <Button
                                                 type="submit"
                                                 size="sm"
                                                 variant="ghost"
                                                 className="h-9 w-9 sm:h-6 sm:w-6 p-0 shrink-0"
                                                 disabled={usageSubmittingId === benefit.id}
-                                                aria-label={`Save amount spent towards ${benefit.benefit_name}`}
+                                                aria-label={t("Save amount spent towards {name}", { name: benefit.benefit_name })}
                                               >
                                                 <Check className="h-3.5 w-3.5" />
                                               </Button>
@@ -1226,7 +1230,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                                 // See the credits tile above.
                                                 onPointerDown={() => { skipUsageBlur.current = true; }}
                                                 onClick={cancelUsageEdit}
-                                                aria-label="Cancel editing amount spent"
+                                                aria-label={t("Cancel editing amount spent")}
                                               >
                                                 <X className="h-3.5 w-3.5" />
                                               </Button>
@@ -1237,15 +1241,15 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                               // the credits tile above.
                                               className="group/usage inline-flex items-center gap-0.5 py-2 -my-2 sm:py-0 sm:my-0 underline decoration-dotted decoration-muted-foreground/50 underline-offset-2 hover:decoration-solid cursor-pointer"
                                               onClick={() => startUsageEdit(benefit)}
-                                              title={`Edit amount spent towards ${benefit.benefit_name}`}
+                                              title={t("Edit amount spent towards {name}", { name: benefit.benefit_name })}
                                             >
-                                              {formatCents(benefit.amount_used)} / {formatCents(benefit.benefit_amount)} spent
+                                              {t("{used} / {total} spent", { used: formatCents(benefit.amount_used), total: formatCents(benefit.benefit_amount) })}
                                               {pct > 0 && <span className="ml-1">({pct}%)</span>}
                                               <Pencil className="h-2.5 w-2.5 opacity-60 sm:opacity-0 sm:group-hover/usage:opacity-60 sm:group-focus/usage:opacity-60 transition-opacity" />
                                             </button>
                                           )}
                                           {benefit.reset_label && benefit.days_until_reset != null && (
-                                            <span>{benefit.reset_label} · {benefit.days_until_reset}d left</span>
+                                            <span>{benefit.reset_label} · {t("{n}d left", { n: benefit.days_until_reset })}</span>
                                           )}
                                         </div>
                                       </div>
@@ -1268,7 +1272,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                           inputMode="decimal" step="0.01"
                                           min="0"
                                           placeholder="0"
-                                          aria-label={`Add to amount spent towards ${benefit.benefit_name}`}
+                                          aria-label={t("Add to amount spent towards {name}", { name: benefit.benefit_name })}
                                           value={addAmounts[benefit.id] || ""}
                                           onChange={(e) =>
                                             setAddAmounts((prev) => ({ ...prev, [benefit.id]: e.target.value }))
@@ -1281,15 +1285,15 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                           className="h-9 px-2 text-xs sm:h-7"
                                           disabled={usageSubmittingId === benefit.id}
                                         >
-                                          {usageSubmittingId === benefit.id ? "Adding..." : "Add"}
+                                          {usageSubmittingId === benefit.id ? t("Adding...") : t("Add")}
                                         </Button>
                                         <Button
                                           type="button"
                                           size="sm"
                                           variant="outline"
                                           className="h-9 w-9 p-0 sm:h-7 sm:w-7"
-                                          title="Mark as fully met"
-                                          aria-label={`Mark ${benefit.benefit_name} as fully met`}
+                                          title={t("Mark as fully met")}
+                                          aria-label={t("Mark {name} as fully met", { name: benefit.benefit_name })}
                                           disabled={
                                             usageSubmittingId === benefit.id ||
                                             benefit.amount_used >= benefit.benefit_amount

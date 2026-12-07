@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { API_BASE, adminLinkOAuth, userLinkOAuth, storeToken } from "@/lib/api";
 import { CreditCard, Loader2 } from "lucide-react";
+import { msg, tNow, useT } from "@/lib/i18n";
 
 /** How long the exchange may run before we offer a way out of the spinner. */
 const SLOW_AFTER_MS = 10_000;
@@ -17,20 +18,21 @@ const SLOW_AFTER_MS = 10_000;
  */
 function friendlyMessage(raw: unknown, fallback: string): string {
   const text = (raw instanceof Error ? raw.message : typeof raw === "string" ? raw : "").trim();
-  if (!text) return fallback;
+  if (!text) return tNow(fallback);
   if (/^(unauthorized|forbidden|not authenticated|invalid token|bad request)\.?$/i.test(text)) {
-    return "That sign-in link is no longer valid — it may have already been used or expired. Please start again from the login page.";
+    return tNow("That sign-in link is no longer valid — it may have already been used or expired. Please start again from the login page.");
   }
   // A bare token or enum ("invalid_grant") is no better than the fallback; a
   // real sentence from the server usually is.
-  if (!/\s/.test(text)) return fallback;
+  if (!/\s/.test(text)) return tNow(fallback);
   return text;
 }
 
-const LOGIN_FALLBACK = "Sign-in couldn't be completed. Please try again from the login page.";
-const LINK_FALLBACK = "That account couldn't be linked. Please try again from settings.";
+const LOGIN_FALLBACK = msg("Sign-in couldn't be completed. Please try again from the login page.");
+const LINK_FALLBACK = msg("That account couldn't be linked. Please try again from settings.");
 
 function OAuthCallbackContent() {
+  const t = useT();
   const searchParams = useSearchParams();
   const [error, setError] = useState("");
   const [slow, setSlow] = useState(false);
@@ -55,8 +57,8 @@ function OAuthCallbackContent() {
       localStorage.removeItem("oauth_flow_type");
       setError(
         errorParam === "access_denied"
-          ? "Access denied. You can try again from the login page."
-          : errorDesc || `OAuth error: ${errorParam}`
+          ? tNow("Access denied. You can try again from the login page.")
+          : errorDesc || tNow("OAuth error: {error}", { error: errorParam })
       );
       return;
     }
@@ -66,12 +68,12 @@ function OAuthCallbackContent() {
     const provider = searchParams.get("provider") || localStorage.getItem("oauth_provider");
 
     if (!code || !state || !provider) {
-      setError("Missing OAuth callback parameters. Please start the sign-in process from the login page.");
+      setError(tNow("Missing OAuth callback parameters. Please start the sign-in process from the login page."));
       return;
     }
     // Validate the provider slug before interpolating it into API paths / redirect_uri.
     if (!/^[a-z0-9_-]+$/.test(provider)) {
-      setError("Invalid OAuth provider. Please start the sign-in process from the login page.");
+      setError(tNow("Invalid OAuth provider. Please start the sign-in process from the login page."));
       return;
     }
 
@@ -131,26 +133,26 @@ function OAuthCallbackContent() {
         </div>
         {/* The page's only heading, and the only thing announced on arrival —
             the spinner-to-error swap below is otherwise silent. */}
-        <h1 className="sr-only">Completing sign in</h1>
+        <h1 className="sr-only">{t("Completing sign in")}</h1>
         {error ? (
           <div role="alert" className="space-y-2">
             <p className="text-sm text-danger max-w-xs mx-auto">{error}</p>
-            <Link href="/" className="text-sm text-primary hover:underline">Back to login</Link>
+            <Link href="/" className="text-sm text-primary hover:underline">{t("Back to login")}</Link>
           </div>
         ) : (
           <div role="status" className="space-y-2">
             <div className="flex items-center gap-2 justify-center">
               <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-              <p className="text-muted-foreground">Completing sign in...</p>
+              <p className="text-muted-foreground">{t("Completing sign in...")}</p>
             </div>
             {/* A request that hangs rather than fails never reaches the error
                 branch, and this screen has no other way out. */}
             {slow && (
               <div className="space-y-1">
                 <p className="text-xs text-muted-foreground max-w-xs mx-auto">
-                  This is taking longer than usual.
+                  {t("This is taking longer than usual.")}
                 </p>
-                <Link href="/" className="text-sm text-primary hover:underline">Back to login</Link>
+                <Link href="/" className="text-sm text-primary hover:underline">{t("Back to login")}</Link>
               </div>
             )}
           </div>

@@ -57,7 +57,7 @@ tags:
 1. Fork the repo
 2. Create a feature branch
 3. Make your changes
-4. Run tests: `cd backend && pytest` and `cd frontend && bun run test && bun run build`
+4. Run tests: `cd backend && pytest` and `cd frontend && bun run test && bun run build`. New UI text goes through `t()`/`tNow()`/`msg()` from `frontend/src/lib/i18n.ts` and needs a Traditional Chinese entry in `frontend/src/lib/locales/zh-TW/`; the frontend tests list any string that is missing one.
 5. Submit a pull request
 
 ### Development Setup

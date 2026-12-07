@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Loader2 } from "lucide-react";
+import { useT } from "@/lib/i18n";
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -31,13 +32,16 @@ export function ConfirmDialog({
   onOpenChange,
   title,
   description,
-  confirmLabel = "Confirm",
+  confirmLabel,
   pendingLabel,
-  cancelLabel = "Cancel",
+  cancelLabel,
   variant = "default",
   onConfirm,
   loading = false,
 }: ConfirmDialogProps) {
+  const t = useT();
+  confirmLabel ??= t("Confirm");
+  cancelLabel ??= t("Cancel");
   // Self-owned busy state so an async onConfirm gets a disabled + spinning
   // dialog without every call site having to thread its own `loading` prop.
   // The explicit `loading` prop still works and simply ORs in.

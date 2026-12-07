@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { Toaster as SonnerToaster } from "sonner";
+import { useT } from "@/lib/i18n";
 
 /**
  * sonner's own theme resolution reads `prefers-color-scheme`, but this app's dark
@@ -15,6 +16,7 @@ import { Toaster as SonnerToaster } from "sonner";
  * effect corrects it before any toast can be triggered.
  */
 export function Toaster() {
+  const t = useT();
   const [theme, setTheme] = React.useState<"light" | "dark">("light");
 
   React.useEffect(() => {
@@ -32,6 +34,8 @@ export function Toaster() {
       closeButton
       theme={theme}
       position="bottom-right"
+      containerAriaLabel={t("Notifications")}
+      toastOptions={{ closeButtonAriaLabel: t("Close toast") }}
       // Clears the 56px fixed bottom tab bar (bottom-tabs.tsx). sonner only
       // applies mobileOffset below its hardcoded 600px breakpoint; globals.css
       // covers the 600-767px band where the tab bar is still visible.

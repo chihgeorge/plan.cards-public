@@ -9,6 +9,7 @@ import { useToday } from "@/hooks/use-timezone";
 import { getNextFeeInfo } from "@/lib/fee-utils";
 import { getDismissedAlerts, dismissAlertKey, undismissAlertKey } from "@/lib/api";
 import { AlertTriangle, X } from "lucide-react";
+import { msg, useT } from "@/lib/i18n";
 
 interface Alert {
   type: "spend" | "fee" | "upgrade" | "retention";
@@ -64,42 +65,46 @@ const MONEY_BONUS_TYPES = new Set([
 ]);
 
 const TYPE_LABEL: Record<Alert["type"], string> = {
-  spend: "spend deadline",
-  fee: "annual fee",
-  upgrade: "upgrade bonus",
-  retention: "retention bonus",
+  spend: msg("spend deadline"),
+  fee: msg("annual fee"),
+  upgrade: msg("upgrade bonus"),
+  retention: msg("retention bonus"),
 };
 
-function formatBonusValue(amount: number, type: string | null | undefined): string {
-  const label = (type || "pts").trim();
+function formatBonusValue(amount: number, type: string | null | undefined, t: Translate): string {
+  const label = (type || t("pts")).trim();
   return MONEY_BONUS_TYPES.has(label.toLowerCase())
     ? `${formatCurrency(amount)} ${label}`
     : `${amount.toLocaleString()} ${label}`;
 }
 
 /** The trailing "earn 60,000 pts" / "annual fee" phrase on a row. */
-function alertDetail(alert: Alert): string {
-  const value = alert.bonusAmount
-    ? formatBonusValue(alert.bonusAmount, alert.bonusType) +
-      (alert.bonusCredit ? ` + ${formatCurrency(alert.bonusCredit)} credit` : "")
-    : null;
+function alertDetail(alert: Alert, t: Translate): string {
+  const base = alert.bonusAmount ? formatBonusValue(alert.bonusAmount, alert.bonusType, t) : null;
+  const value =
+    base && alert.bonusCredit
+      ? t("{value} + {credit} credit", { value: base, credit: formatCurrency(alert.bonusCredit) })
+      : base;
   switch (alert.type) {
     case "spend":
-      return value ? `earn ${value}` : "spend deadline";
+      return value ? t("earn {value}", { value }) : t("spend deadline");
     case "upgrade":
-      return value ? `upgrade: ${value}` : "upgrade bonus";
+      return value ? t("upgrade: {value}", { value }) : t("upgrade bonus");
     case "retention":
-      return value ? `retention: ${value}` : "retention bonus";
+      return value ? t("retention: {value}", { value }) : t("retention bonus");
     default:
-      return "annual fee";
+      return t("annual fee");
   }
 }
+
+type Translate = ReturnType<typeof useT>;
 
 interface AlertsWidgetProps {
   onCardClick?: (cardId: number) => void;
 }
 
 export function AlertsWidget({ onCardClick }: AlertsWidgetProps) {
+  const t = useT();
   const { cards, profiles, selectedProfileId } = useAppStore();
   const now = useToday();
 
@@ -138,7 +143,7 @@ export function AlertsWidget({ onCardClick }: AlertsWidgetProps) {
     });
     undismissAlertKey(key).catch(() => {
       setDismissed((prev) => new Set(prev).add(key));
-      toast.error("Failed to restore alert");
+      toast.error(t("Failed to restore alert"));
     });
   };
 
@@ -150,9 +155,9 @@ export function AlertsWidget({ onCardClick }: AlertsWidgetProps) {
       .then(() => {
         // The dismissal is persisted, so without this one mis-tap hid an annual
         // fee reminder for the whole cycle with no way back.
-        toast(`Dismissed ${TYPE_LABEL[alert.type]} for ${alert.cardName}`, {
+        toast(t("Dismissed {type} for {card}", { type: t(TYPE_LABEL[alert.type]), card: alert.cardName }), {
           action: {
-            label: "Undo",
+            label: t("Undo"),
             onClick: () => restoreAlert(key),
           },
           duration: 10000,
@@ -164,7 +169,7 @@ export function AlertsWidget({ onCardClick }: AlertsWidgetProps) {
           next.delete(key);
           return next;
         });
-        toast.error("Failed to dismiss alert");
+        toast.error(t("Failed to dismiss alert"));
       });
   };
 
@@ -259,13 +264,13 @@ export function AlertsWidget({ onCardClick }: AlertsWidgetProps) {
   // otherwise the heading is chrome over a single list.
   const showGroupHeadings = overdue.length > 0;
   const groups = [
-    { key: "overdue", label: "Overdue", items: overdue },
-    { key: "upcoming", label: "Upcoming", items: upcoming },
+    { key: "overdue", label: t("Overdue"), items: overdue },
+    { key: "upcoming", label: t("Upcoming"), items: upcoming },
   ].filter((g) => g.items.length > 0);
 
   const renderRow = (alert: Alert, i: number) => {
     const mask = maskLastDigits(alert.lastDigits);
-    const detail = alertDetail(alert);
+    const detail = alertDetail(alert, t);
     const nameLabel = `${alert.profileName ? `${alert.profileName} • ` : ""}${alert.cardName}${mask ? ` ${mask}` : ""}`;
 
     return (
@@ -292,16 +297,16 @@ export function AlertsWidget({ onCardClick }: AlertsWidgetProps) {
             {formatDate(alert.date)}
             {" — "}
             {alert.daysLeft < 0
-              ? <span className="text-red-600 dark:text-red-400 font-medium">{Math.abs(alert.daysLeft)}d overdue</span>
+              ? <span className="text-red-600 dark:text-red-400 font-medium">{t("{n}d overdue", { n: Math.abs(alert.daysLeft) })}</span>
               : alert.daysLeft === 0
-              ? <span className="text-orange-600 dark:text-orange-400 font-medium">Today</span>
-              : `${alert.daysLeft}d left`}
+              ? <span className="text-orange-600 dark:text-orange-400 font-medium">{t("Today")}</span>
+              : t("{n}d left", { n: alert.daysLeft })}
           </p>
         </div>
         <button
           onClick={() => dismissAlert(alert)}
-          aria-label={`Dismiss ${TYPE_LABEL[alert.type]} alert for ${alert.cardName}`}
-          title="Dismiss alert"
+          aria-label={t("Dismiss {type} alert for {card}", { type: t(TYPE_LABEL[alert.type]), card: alert.cardName })}
+          title={t("Dismiss alert")}
           className="shrink-0 inline-flex items-center justify-center rounded-md p-1 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0 text-muted-foreground opacity-60 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 focus:opacity-100 hover:bg-muted hover:text-foreground transition-opacity"
         >
           <X className="h-4 w-4" />
@@ -314,17 +319,17 @@ export function AlertsWidget({ onCardClick }: AlertsWidgetProps) {
     <div className="bg-card rounded-xl border p-5 space-y-4">
       <div className="flex items-center gap-2">
         <AlertTriangle className="h-5 w-5 text-orange-500" />
-        <h2 className="font-semibold">Upcoming Alerts</h2>
+        <h2 className="font-semibold">{t("Upcoming Alerts")}</h2>
       </div>
 
       {dismissFailed && (
         <p className="text-xs text-danger">
-          Couldn&apos;t check which alerts you dismissed — some may have reappeared.
+          {t("Couldn't check which alerts you dismissed — some may have reappeared.")}
         </p>
       )}
 
       {!dismissLoaded ? (
-        <div className="space-y-2" role="status" aria-label="Loading alerts">
+        <div className="space-y-2" role="status" aria-label={t("Loading alerts")}>
           {[0, 1].map((i) => (
             <div key={i} className="flex items-center gap-3">
               <div className="h-2 w-2 rounded-full bg-muted animate-pulse shrink-0" />
@@ -336,7 +341,7 @@ export function AlertsWidget({ onCardClick }: AlertsWidgetProps) {
           ))}
         </div>
       ) : groups.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No upcoming alerts. You&apos;re all clear!</p>
+        <p className="text-sm text-muted-foreground">{t("No upcoming alerts. You're all clear!")}</p>
       ) : (
         <div className="space-y-4">
           {groups.map((group) => (

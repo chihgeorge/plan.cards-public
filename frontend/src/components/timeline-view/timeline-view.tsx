@@ -15,6 +15,7 @@ import { getEventMeta } from "@/lib/event-icons";
 import { CardThumbnail } from "@/components/shared/card-thumbnail";
 import { Clock, ChevronUp, ArrowRight, RefreshCw } from "lucide-react";
 import { format } from "date-fns";
+import { currentDateLocale, useT } from "@/lib/i18n";
 
 interface TimelineViewProps {
   cards: Card[];
@@ -40,9 +41,14 @@ const PAGE_SIZE = 100;
 // One format for every date in the view — the date column, the Today divider
 // and the sentences inside descriptions (formatDate) all read "MMM d, yyyy".
 // The column used to render a 2-digit year next to a 4-digit one in the same row.
-const ROW_DATE_FORMAT = "MMM d, yyyy";
+// Intl with en-US gives exactly the old date-fns "MMM d, yyyy" text.
+const ROW_DATE_FORMAT: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", year: "numeric" };
 
-function synthesizeFutureEvents(cards: Card[], profileMap: Record<number, string>, today: Date): TimelineItem[] {
+function localDate(d: Date, opts: Intl.DateTimeFormatOptions): string {
+  return d.toLocaleDateString(currentDateLocale(), opts);
+}
+
+function synthesizeFutureEvents(cards: Card[], profileMap: Record<number, string>, today: Date, t: ReturnType<typeof useT>): TimelineItem[] {
   const items: TimelineItem[] = [];
 
   for (const card of cards) {
@@ -62,7 +68,7 @@ function synthesizeFutureEvents(cards: Card[], profileMap: Record<number, string
           isFuture: true,
           isSynthetic: true,
           label: `${prefix}${card.card_name}`,
-          description: `~${formatCurrency(card.annual_fee)} annual fee`,
+          description: t("~{fee} annual fee", { fee: formatCurrency(card.annual_fee) }),
         });
       }
     }
@@ -80,8 +86,8 @@ function synthesizeFutureEvents(cards: Card[], profileMap: Record<number, string
           isSynthetic: true,
           label: `${prefix}${card.card_name}`,
           description: card.spend_requirement
-            ? `Spend ${formatCurrency(card.spend_requirement)} by ${formatDate(card.spend_deadline)}`
-            : "Spend deadline",
+            ? t("Spend {amount} by {date}", { amount: formatCurrency(card.spend_requirement), date: formatDate(card.spend_deadline) })
+            : t("Spend deadline"),
         });
       }
     }
@@ -91,7 +97,7 @@ function synthesizeFutureEvents(cards: Card[], profileMap: Record<number, string
       if (bonus.spend_reminder_enabled && bonus.spend_deadline && !bonus.bonus_earned) {
         const dl = parseDateStr(bonus.spend_deadline);
         if (dl >= today) {
-          const sourceLabel = bonus.bonus_source === "retention" ? "Retention" : "Upgrade";
+          const sourceLabel = bonus.bonus_source === "retention" ? t("Retention") : t("Upgrade");
           items.push({
             id: `bonus-${bonus.id}`,
             date: dl,
@@ -101,8 +107,8 @@ function synthesizeFutureEvents(cards: Card[], profileMap: Record<number, string
             isSynthetic: true,
             label: `${prefix}${card.card_name}`,
             description: bonus.spend_requirement
-              ? `${sourceLabel}: spend ${formatCurrency(bonus.spend_requirement)} by ${formatDate(bonus.spend_deadline)}`
-              : `${sourceLabel} bonus deadline`,
+              ? t("{label}: spend {amount} by {date}", { label: sourceLabel, amount: formatCurrency(bonus.spend_requirement), date: formatDate(bonus.spend_deadline) })
+              : t("{label} bonus deadline", { label: sourceLabel }),
           });
         }
       }
@@ -125,7 +131,7 @@ function synthesizeFutureEvents(cards: Card[], profileMap: Record<number, string
         isFuture: true,
         isSynthetic: true,
         label: `${prefix}${card.card_name}`,
-        description: `${years}yr anniversary`,
+        description: t("{years}yr anniversary", { years }),
       });
     }
   }
@@ -154,7 +160,7 @@ function MonthDivider({ date }: { date: Date }) {
     <div className="flex items-center gap-3 py-2">
       <div className="h-px flex-1 bg-border" />
       <span className="text-[11px] font-medium text-muted-foreground uppercase tracking-wider">
-        {format(date, "MMMM yyyy")}
+        {localDate(date, { month: "long", year: "numeric" })}
       </span>
       <div className="h-px flex-1 bg-border" />
     </div>
@@ -162,11 +168,12 @@ function MonthDivider({ date }: { date: Date }) {
 }
 
 function TodayMarker({ today }: { today: Date }) {
+  const t = useT();
   return (
     <div className="flex items-center gap-2 py-3 my-1">
       <div className="h-0.5 flex-1 bg-primary/60" />
       <span className="text-xs font-semibold text-primary px-2 py-0.5 rounded-full bg-primary/10">
-        Today &middot; {format(today, ROW_DATE_FORMAT)}
+        {t("Today")} &middot; {localDate(today, ROW_DATE_FORMAT)}
       </span>
       <div className="h-0.5 flex-1 bg-primary/60" />
     </div>
@@ -180,6 +187,7 @@ function CompactEventRow({
   item: TimelineItem;
   onCardClick?: (card: Card) => void;
 }) {
+  const t = useT();
   const meta = getEventMeta(item.type);
   const Icon = meta.icon;
   const mask = maskLastDigits(item.card.last_digits);
@@ -210,7 +218,7 @@ function CompactEventRow({
       case "product_change": {
         const toName = (m as Record<string, string>).to_name;
         return (
-          <span className="text-xs text-muted-foreground flex items-center gap-1 min-w-0" title={toName ? `Changed to ${toName}` : undefined}>
+          <span className="text-xs text-muted-foreground flex items-center gap-1 min-w-0" title={toName ? t("Changed to {name}", { name: toName }) : undefined}>
             <ArrowRight className="h-3 w-3 shrink-0" />
             <span className="truncate min-w-0">{toName}</span>
           </span>
@@ -218,9 +226,9 @@ function CompactEventRow({
       }
       case "retention_offer": {
         const parts: string[] = [];
-        if (m.offer_points) parts.push(`${Number(m.offer_points).toLocaleString()} pts`);
+        if (m.offer_points) parts.push(t("{n} pts", { n: Number(m.offer_points).toLocaleString() }));
         if (m.offer_credit) parts.push(`$${Number(m.offer_credit)}`);
-        const status = m.accepted !== false ? "Accepted" : "Declined";
+        const status = m.accepted !== false ? t("Accepted") : t("Declined");
         const text = `${parts.length > 0 ? `${parts.join(" + ")} \u00b7 ` : ""}${status}`;
         return (
           <span className="text-xs text-muted-foreground truncate min-w-0" title={text}>
@@ -241,7 +249,7 @@ function CompactEventRow({
     <span className={`text-[10px] px-1.5 py-0.5 rounded font-medium ${
       item.isFuture ? "border border-dashed" : ""
     } ${meta.badgeColor}`}>
-      {meta.label}
+      {t(meta.label)}
     </span>
   );
 
@@ -286,8 +294,8 @@ function CompactEventRow({
               so every approximate date rendered as an exact day. */}
           <span className="text-[11px] text-muted-foreground shrink-0 tabular-nums whitespace-nowrap w-[76px] sm:w-[80px]">
             {item.metadata?.approximate_date
-              ? "~" + format(item.date, "MMM yyyy")
-              : format(item.date, ROW_DATE_FORMAT)}
+              ? "~" + localDate(item.date, { month: "short", year: "numeric" })
+              : localDate(item.date, ROW_DATE_FORMAT)}
           </span>
 
           {/* Card name + issuer */}
@@ -310,6 +318,7 @@ function CompactEventRow({
 
 export function TimelineView({ cards, profiles, profileId, onCardClick }: TimelineViewProps) {
   const today = useToday();
+  const t = useT();
   const [pastEvents, setPastEvents] = useState<CardEvent[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -425,8 +434,8 @@ export function TimelineView({ cards, profiles, profileId, onCardClick }: Timeli
 
   // Build the unified timeline
   const futureItems = useMemo(
-    () => synthesizeFutureEvents(cards, profileMap, today),
-    [cards, profileMap, today]
+    () => synthesizeFutureEvents(cards, profileMap, today, t),
+    [cards, profileMap, today, t]
   );
 
   // Convert past API events into TimelineItems (reversed to chronological asc)
@@ -494,9 +503,9 @@ export function TimelineView({ cards, profiles, profileId, onCardClick }: Timeli
   // `length === 0 && !hasMore` gate rendered nothing at all.
   const emptyMessage = hasActiveFilters
     ? hasMore
-      ? "No events match your filters in this stretch of history. Load earlier events to keep looking."
-      : "No events match your filters. Try adjusting them."
-    : "No events found. Events will appear here as you track your cards.";
+      ? t("No events match your filters in this stretch of history. Load earlier events to keep looking.")
+      : t("No events match your filters. Try adjusting them.")
+    : t("No events found. Events will appear here as you track your cards.");
 
   return (
     // max-h, not h: a fixed height reserved a ~700px box for three events on
@@ -509,28 +518,28 @@ export function TimelineView({ cards, profiles, profileId, onCardClick }: Timeli
       {/* Filters — two-up below sm so they occupy one row, not three */}
       <div className="shrink-0 grid grid-cols-2 gap-2 pb-3 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
         <Select value={filterType} onValueChange={(v) => { setFilterType(v); }}>
-          <SelectTrigger className="w-full sm:w-[180px]" aria-label="Filter by event type">
-            <SelectValue placeholder="Event type" />
+          <SelectTrigger className="w-full sm:w-[180px]" aria-label={t("Filter by event type")}>
+            <SelectValue placeholder={t("Event type")} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Events</SelectItem>
-            <SelectItem value="opened">Opened</SelectItem>
-            <SelectItem value="closed">Closed</SelectItem>
-            <SelectItem value="product_change">Product Change</SelectItem>
-            <SelectItem value="annual_fee">Annual Fee</SelectItem>
-            <SelectItem value="retention_offer">Retention</SelectItem>
+            <SelectItem value="all">{t("All Events")}</SelectItem>
+            <SelectItem value="opened">{t("Opened")}</SelectItem>
+            <SelectItem value="closed">{t("Closed")}</SelectItem>
+            <SelectItem value="product_change">{t("Product Change")}</SelectItem>
+            <SelectItem value="annual_fee">{t("Annual Fee")}</SelectItem>
+            <SelectItem value="retention_offer">{t("Retention")}</SelectItem>
           </SelectContent>
         </Select>
         <Select value={filterIssuer} onValueChange={(v) => { setFilterIssuer(v); }}>
           <SelectTrigger
             className="w-full sm:w-[180px]"
-            aria-label="Filter by issuer"
-            title={filterIssuer === "all" ? "All Issuers" : filterIssuer}
+            aria-label={t("Filter by issuer")}
+            title={filterIssuer === "all" ? t("All Issuers") : filterIssuer}
           >
-            <SelectValue placeholder="Issuer" />
+            <SelectValue placeholder={t("Issuer")} />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="all">All Issuers</SelectItem>
+            <SelectItem value="all">{t("All Issuers")}</SelectItem>
             {issuers.map((iss) => (
               <SelectItem key={iss} value={iss}>{iss}</SelectItem>
             ))}
@@ -539,7 +548,7 @@ export function TimelineView({ cards, profiles, profileId, onCardClick }: Timeli
         {/* The count is meaningless mid-fetch: it briefly mixed the old page
             with the new filter's synthetic rows. */}
         <Badge variant="secondary" className="text-xs col-span-2 justify-self-start" aria-live="polite">
-          {loading ? "Loading..." : `${allItems.length} event${allItems.length !== 1 ? "s" : ""}`}
+          {loading ? t("Loading...") : allItems.length === 1 ? t("{n} event", { n: allItems.length }) : t("{n} events", { n: allItems.length })}
         </Badge>
       </div>
 
@@ -561,10 +570,10 @@ export function TimelineView({ cards, profiles, profileId, onCardClick }: Timeli
         </div>
       ) : fetchError ? (
         <div className="flex flex-col items-center justify-center py-16 space-y-3">
-          <p className="text-sm text-danger">Failed to load events. Please try again.</p>
+          <p className="text-sm text-danger">{t("Failed to load events. Please try again.")}</p>
           <Button variant="outline" size="sm" onClick={() => fetchEvents(0, false, true)} disabled={loading}>
             <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
-            Retry
+            {t("Retry")}
           </Button>
         </div>
       ) : allItems.length === 0 ? (
@@ -582,7 +591,7 @@ export function TimelineView({ cards, profiles, profileId, onCardClick }: Timeli
               disabled={loadingMore}
             >
               <ChevronUp className="h-3.5 w-3.5" />
-              {loadingMore ? "Loading..." : "Load earlier events"}
+              {loadingMore ? t("Loading...") : t("Load earlier events")}
             </Button>
           )}
         </div>
@@ -602,7 +611,7 @@ export function TimelineView({ cards, profiles, profileId, onCardClick }: Timeli
                 disabled={loadingMore}
               >
                 <ChevronUp className="h-3 w-3" />
-                {loadingMore ? "Loading..." : "Load earlier events"}
+                {loadingMore ? t("Loading...") : t("Load earlier events")}
               </Button>
             </div>
           )}

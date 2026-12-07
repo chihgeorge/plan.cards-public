@@ -38,6 +38,7 @@ import {
   X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { msg, tNow, useT } from "@/lib/i18n";
 
 type GroupBy = "none" | "product" | "issuer" | "network" | "type" | "profile";
 type SortField = "name" | "issuer" | "profile" | "network" | "exp";
@@ -57,7 +58,18 @@ interface Row {
  */
 let legacyCopyNoticeShown = false;
 
+const TABLE_HEADINGS = [
+  msg("Card"),
+  msg("Person"),
+  msg("Number"),
+  msg("Expires"),
+  msg("Code"),
+  msg("Postcode"),
+  msg("Cardholder"),
+];
+
 export default function CardDetailsPage() {
+  const t = useT();
   const { cards, profiles, dataLoading, selectedProfileId, authMode, cardVaultEnabled } = useAppStore();
   const {
     revealed,
@@ -107,7 +119,7 @@ export default function CardDetailsPage() {
     try {
       setSecrets(await getCardSecrets());
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to load card details");
+      toast.error(e instanceof Error ? e.message : tNow("Failed to load card details"));
       setSecrets([]);
     }
   }, [cardVaultEnabled]);
@@ -124,11 +136,11 @@ export default function CardDetailsPage() {
     // something is revealed — so without this first call the label showed a
     // value computed at mount until the first tick corrected it.
     setNow(Date.now());
-    const t = setInterval(() => {
+    const timer = setInterval(() => {
       setNow(Date.now());
       checkExpiry();
     }, 1000);
-    return () => clearInterval(t);
+    return () => clearInterval(timer);
   }, [expiresAt, checkExpiry]);
 
   const profileName = useCallback(
@@ -227,11 +239,11 @@ export default function CardDetailsPage() {
 
   const typeChips = useMemo(
     () =>
-      (["personal", "business"] as const).map((t) => ({
-        value: t,
-        label: t === "business" ? "Business" : "Personal",
+      (["personal", "business"] as const).map((ct) => ({
+        value: ct,
+        label: ct === "business" ? msg("Business") : msg("Personal"),
         count: rows.filter(
-          (r) => passSearch(r) && passPersons(r) && passStatuses(r) && r.card.card_type === t,
+          (r) => passSearch(r) && passPersons(r) && passStatuses(r) && r.card.card_type === ct,
         ).length,
       })),
     [rows, passSearch, passPersons, passStatuses],
@@ -243,8 +255,8 @@ export default function CardDetailsPage() {
       // to say "Open", which read as a third state next to the other page's
       // Active for the very same `card_status`.
       ([
-        { value: "active", label: "Active" },
-        { value: "closed", label: "Closed" },
+        { value: "active", label: msg("Active") },
+        { value: "closed", label: msg("Closed") },
       ] as const).map((st) => ({
         value: st.value,
         label: st.label,
@@ -264,9 +276,9 @@ export default function CardDetailsPage() {
         case "issuer":
           return r.card.issuer;
         case "network":
-          return r.card.network ?? "Unknown";
+          return r.card.network ?? t("Unknown");
         case "type":
-          return r.card.card_type === "business" ? "Business" : "Personal";
+          return r.card.card_type === "business" ? t("Business") : t("Personal");
         default:
           return r.profileName;
       }
@@ -281,7 +293,7 @@ export default function CardDetailsPage() {
     return [...buckets.entries()]
       .map(([key, rs]) => ({ key, rows: rs }))
       .sort((a, b) => b.rows.length - a.rows.length || a.key.localeCompare(b.key));
-  }, [visible, groupBy]);
+  }, [visible, groupBy, t]);
 
   const revealedCount = Object.keys(revealed).length;
   const allRevealed = visible.length > 0 && visible.every((r) => revealed[r.card.id]);
@@ -292,7 +304,7 @@ export default function CardDetailsPage() {
   const secondsLeft = expiresAt === null ? 0 : Math.max(0, Math.ceil((expiresAt - now) / 1000));
   const timerLabel =
     autoHideSeconds === 0
-      ? "no auto-hide"
+      ? t("no auto-hide")
       : `${Math.floor(secondsLeft / 60)}:${String(secondsLeft % 60).padStart(2, "0")}`;
 
   const doCopy = async (key: string, value: string, label: string) => {
@@ -300,16 +312,16 @@ export default function CardDetailsPage() {
     if (result === "failed") {
       // No green tick on a failure — a red toast next to a check mark told two
       // different stories about the same click.
-      toast.error(`Couldn't copy ${label}. Select the value and copy it manually.`);
+      toast.error(t("Couldn't copy {label}. Select the value and copy it manually.", { label }));
       return;
     }
     setCopied(key);
     setTimeout(() => setCopied((c) => (c === key ? null : c)), 1500);
     if (result === "fallback" && !legacyCopyNoticeShown) {
       legacyCopyNoticeShown = true;
-      toast.success(`${label} copied — via the legacy path; the Clipboard API is blocked here`);
+      toast.success(t("{label} copied — via the legacy path; the Clipboard API is blocked here", { label }));
     } else {
-      toast.success(`${label} copied`);
+      toast.success(t("{label} copied", { label }));
     }
   };
 
@@ -333,7 +345,7 @@ export default function CardDetailsPage() {
       revealed[row.card.id]
         ? hide(row.card.id)
         : reveal(row.card.id).catch((e) =>
-            toast.error(e instanceof Error ? e.message : "Could not reveal details"),
+            toast.error(e instanceof Error ? e.message : t("Could not reveal details")),
           ),
     onCopy: doCopy,
     onEdit: () => openEdit(row),
@@ -358,9 +370,9 @@ export default function CardDetailsPage() {
   if (cardVaultEnabled === false) {
     return (
       <div className="space-y-2">
-        <h1 className="text-2xl font-bold">Card details</h1>
+        <h1 className="text-2xl font-bold">{t("Card details")}</h1>
         <p className="text-sm text-muted-foreground">
-          Storing card numbers is turned off on this server.
+          {t("Storing card numbers is turned off on this server.")}
         </p>
       </div>
     );
@@ -377,7 +389,7 @@ export default function CardDetailsPage() {
           <div className="space-y-2">
             <h1 className="text-2xl font-bold flex items-center gap-2">
               <Lock className="h-5 w-5 text-muted-foreground" />
-              Card details
+              {t("Card details")}
             </h1>
             <Skeleton className="h-4 w-[min(28rem,80vw)]" />
             <Skeleton className="h-4 w-40" />
@@ -415,11 +427,10 @@ export default function CardDetailsPage() {
         <div>
           <h1 className="text-2xl font-bold flex items-center gap-2">
             <Lock className="h-5 w-5 text-muted-foreground" />
-            Card details
+            {t("Card details")}
           </h1>
           <p className="text-sm text-muted-foreground mt-1 max-w-prose">
-            Optional. Stored on your server, encrypted at rest. Reveal a row to copy its fields — the
-            number copies without spaces.
+            {t("Optional. Stored on your server, encrypted at rest. Reveal a row to copy its fields — the number copies without spaces.")}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -438,14 +449,14 @@ export default function CardDetailsPage() {
             <SelectContent>
               {AUTO_HIDE_OPTIONS.map((o) => (
                 <SelectItem key={o.value} value={String(o.value)}>
-                  Auto-hide: {o.label}
+                  {t("Auto-hide: {label}", { label: t(o.label) })}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
           {revealedCount > 0 && (
             <Button variant="ghost" size="sm" onClick={hideAll}>
-              Hide all
+              {t("Hide all")}
             </Button>
           )}
           <Button
@@ -459,14 +470,16 @@ export default function CardDetailsPage() {
                 if (failed > 0) {
                   toast.error(
                     ok > 0
-                      ? `Revealed ${ok}, but ${failed} could not be decrypted`
-                      : `Couldn't reveal ${failed} card${failed === 1 ? "" : "s"}`,
+                      ? t("Revealed {ok}, but {failed} could not be decrypted", { ok, failed })
+                      : failed === 1
+                        ? t("Couldn't reveal {n} card", { n: failed })
+                        : t("Couldn't reveal {n} cards", { n: failed }),
                   );
                 } else if (ok === 0) {
                   // revealMany returns {0,0} when every id is already revealed
                   // or still in flight from a row click. Left unhandled, the
                   // second press of this button did nothing and said nothing.
-                  toast.info("Nothing left to reveal — those rows are already open or decrypting.");
+                  toast.info(t("Nothing left to reveal — those rows are already open or decrypting."));
                 }
               } finally {
                 setRevealingAll(false);
@@ -479,12 +492,12 @@ export default function CardDetailsPage() {
               <Eye className="h-4 w-4 mr-1.5" />
             )}
             {revealingAll
-              ? "Revealing…"
+              ? t("Revealing…")
               : allRevealed
-                ? "All revealed"
+                ? t("All revealed")
                 : revealedCount > 0
-                  ? "Reveal rest"
-                  : "Reveal all"}
+                  ? t("Reveal rest")
+                  : t("Reveal all")}
           </Button>
           {/* Only cards WITHOUT stored details. Falling back to the full list
               when every card already had details turned "Add" into an
@@ -496,12 +509,12 @@ export default function CardDetailsPage() {
           <span
             title={
               cardsWithoutSecrets.length === 0
-                ? "Every card in view already has details stored. Use the pencil on a card to edit its details."
+                ? t("Every card in view already has details stored. Use the pencil on a card to edit its details.")
                 : undefined
             }
           >
             <Button size="sm" onClick={openAdd} disabled={cardsWithoutSecrets.length === 0}>
-              Add details
+              {t("Add details")}
             </Button>
           </span>
         </div>
@@ -515,10 +528,9 @@ export default function CardDetailsPage() {
         <div className="flex gap-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3">
           <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600 dark:text-amber-500" />
           <p className="text-xs text-muted-foreground">
-            <span className="font-medium text-foreground">This instance has no login.</span> Auth
-            mode is <code className="text-[11px]">open</code>, so anyone who can open this page —
-            anyone on the same network, or the internet if you&apos;ve exposed it — can reveal these
-            card numbers without a password. Set one in the admin settings to change that.
+            <span className="font-medium text-foreground">{t("This instance has no login.")}</span>{" "}
+            {t("Auth mode is")} <code className="text-[11px]">open</code>
+            {t(", so anyone who can open this page — anyone on the same network, or the internet if you've exposed it — can reveal these card numbers without a password. Set one in the admin settings to change that.")}
           </p>
         </div>
       )}
@@ -530,20 +542,20 @@ export default function CardDetailsPage() {
           </div>
           <div>
             <p className="font-medium">
-              {hiddenByProfile > 0 ? "No card details for this person" : "No card details stored yet"}
+              {hiddenByProfile > 0 ? t("No card details for this person") : t("No card details stored yet")}
             </p>
             <p className="text-sm text-muted-foreground mt-1 max-w-sm">
               {hiddenByProfile > 0 ? (
                 <>
-                  {hiddenByProfile} stored {hiddenByProfile === 1 ? "entry belongs" : "entries belong"}{" "}
-                  to another person. Switch the profile selector above to{" "}
-                  <span className="font-medium text-foreground">All profiles</span> to see{" "}
-                  {hiddenByProfile === 1 ? "it" : "them"}.
+                  {hiddenByProfile === 1
+                    ? t("{n} stored entry belongs to another person. Switch the profile selector above to", { n: hiddenByProfile })
+                    : t("{n} stored entries belong to another person. Switch the profile selector above to", { n: hiddenByProfile })}{" "}
+                  <span className="font-medium text-foreground">{t("All profiles")}</span>{" "}
+                  {hiddenByProfile === 1 ? t("to see it.") : t("to see them.")}
                 </>
               ) : (
                 <>
-                  Add a number, expiry and security code to any card to use this page. The rest of the
-                  app works fine without it.
+                  {t("Add a number, expiry and security code to any card to use this page. The rest of the app works fine without it.")}
                 </>
               )}
             </p>
@@ -552,11 +564,11 @@ export default function CardDetailsPage() {
               dead button is a dead end — send them where cards are created. */}
           {scopedCards.length === 0 ? (
             <Button asChild>
-              <Link href="/cards">Add a card first</Link>
+              <Link href="/cards">{t("Add a card first")}</Link>
             </Button>
           ) : (
             <Button onClick={openAdd} disabled={cardsWithoutSecrets.length === 0}>
-              Add card details
+              {t("Add card details")}
             </Button>
           )}
         </div>
@@ -571,8 +583,8 @@ export default function CardDetailsPage() {
               <Input
                 ref={searchRef}
                 type="search"
-                placeholder="Search or type last 4…"
-                aria-label="Search stored card details"
+                placeholder={t("Search or type last 4…")}
+                aria-label={t("Search stored card details")}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 className="pl-9 pr-9 h-9 [&::-webkit-search-cancel-button]:hidden"
@@ -588,7 +600,7 @@ export default function CardDetailsPage() {
                     setQuery("");
                     searchRef.current?.focus();
                   }}
-                  aria-label="Clear search"
+                  aria-label={t("Clear search")}
                   className="absolute right-0 top-1/2 -translate-y-1/2 h-9 w-9 grid place-items-center rounded-md text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring outline-none"
                 >
                   <X className="h-4 w-4" />
@@ -600,12 +612,12 @@ export default function CardDetailsPage() {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="none">No grouping</SelectItem>
-                <SelectItem value="product">Same card product</SelectItem>
-                <SelectItem value="issuer">Issuer</SelectItem>
-                <SelectItem value="network">Network</SelectItem>
-                <SelectItem value="type">Personal / business</SelectItem>
-                <SelectItem value="profile">Person</SelectItem>
+                <SelectItem value="none">{t("No grouping")}</SelectItem>
+                <SelectItem value="product">{t("Same card product")}</SelectItem>
+                <SelectItem value="issuer">{t("Issuer")}</SelectItem>
+                <SelectItem value="network">{t("Network")}</SelectItem>
+                <SelectItem value="type">{t("Personal / business")}</SelectItem>
+                <SelectItem value="profile">{t("Person")}</SelectItem>
               </SelectContent>
             </Select>
             <div className="flex items-center gap-1">
@@ -614,11 +626,11 @@ export default function CardDetailsPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="name">Card name</SelectItem>
-                  <SelectItem value="issuer">Issuer</SelectItem>
-                  <SelectItem value="profile">Person</SelectItem>
-                  <SelectItem value="network">Network</SelectItem>
-                  <SelectItem value="exp">Expiry</SelectItem>
+                  <SelectItem value="name">{t("Card name")}</SelectItem>
+                  <SelectItem value="issuer">{t("Issuer")}</SelectItem>
+                  <SelectItem value="profile">{t("Person")}</SelectItem>
+                  <SelectItem value="network">{t("Network")}</SelectItem>
+                  <SelectItem value="exp">{t("Expiry")}</SelectItem>
                 </SelectContent>
               </Select>
               {/* `title` names the CURRENT state; the accessible name has to
@@ -628,25 +640,25 @@ export default function CardDetailsPage() {
                 variant="ghost"
                 className="h-9 w-9 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0"
                 onClick={() => setSortDir((d) => (d === 1 ? -1 : 1))}
-                title={sortDir === 1 ? "Ascending" : "Descending"}
+                title={sortDir === 1 ? t("Ascending") : t("Descending")}
               >
                 {sortDir === 1 ? <ArrowDownAZ className="h-4 w-4" /> : <ArrowUpAZ className="h-4 w-4" />}
                 <span className="sr-only">
-                  {sortDir === 1 ? "Sorted ascending. Sort descending" : "Sorted descending. Sort ascending"}
+                  {sortDir === 1 ? t("Sorted ascending. Sort descending") : t("Sorted descending. Sort ascending")}
                 </span>
               </Button>
             </div>
             <Badge variant="outline" className="ml-auto">
               {visible.length === rows.length
-                ? `${rows.length} stored`
-                : `${visible.length} of ${rows.length}`}
+                ? t("{n} stored", { n: rows.length })
+                : t("{visible} of {total}", { visible: visible.length, total: rows.length })}
             </Badge>
           </div>
 
           <div className="rounded-xl border bg-card p-3 space-y-2">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground w-14 shrink-0">
-                Person
+                {t("Person")}
               </span>
               {personChips.map((p) => {
                 const on = persons.includes(p.id);
@@ -671,34 +683,34 @@ export default function CardDetailsPage() {
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground w-14 shrink-0">
-                Type
+                {t("Type")}
               </span>
-              {typeChips.map((t) => {
-                const on = types.includes(t.value);
+              {typeChips.map((tc) => {
+                const on = types.includes(tc.value);
                 return (
                   <button
-                    key={t.value}
+                    key={tc.value}
                     type="button"
                     aria-pressed={on}
                     onClick={() =>
                       setTypes((s) =>
-                        s.includes(t.value) ? s.filter((x) => x !== t.value) : [...s, t.value],
+                        s.includes(tc.value) ? s.filter((x) => x !== tc.value) : [...s, tc.value],
                       )
                     }
                     className={`h-7 min-h-[44px] sm:min-h-0 px-3 rounded-full border text-xs font-medium transition-colors ${
                       on
                         ? "bg-primary border-primary text-primary-foreground"
-                        : `bg-background text-muted-foreground hover:text-foreground ${t.count === 0 ? "opacity-40" : ""}`
+                        : `bg-background text-muted-foreground hover:text-foreground ${tc.count === 0 ? "opacity-40" : ""}`
                     }`}
                   >
-                    {t.label} <span className="opacity-60 tabular-nums">{t.count}</span>
+                    {t(tc.label)} <span className="opacity-60 tabular-nums">{tc.count}</span>
                   </button>
                 );
               })}
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-[10px] uppercase tracking-wider font-semibold text-muted-foreground w-14 shrink-0">
-                Status
+                {t("Status")}
               </span>
               {statusChips.map((st) => {
                 const on = statuses.includes(st.value);
@@ -718,7 +730,7 @@ export default function CardDetailsPage() {
                         : `bg-background text-muted-foreground hover:text-foreground ${st.count === 0 ? "opacity-40" : ""}`
                     }`}
                   >
-                    {st.label} <span className="opacity-60 tabular-nums">{st.count}</span>
+                    {t(st.label)} <span className="opacity-60 tabular-nums">{st.count}</span>
                   </button>
                 );
               })}
@@ -736,7 +748,7 @@ export default function CardDetailsPage() {
                     setStatuses(["active"]);
                   }}
                 >
-                  Clear filters
+                  {t("Clear filters")}
                 </Button>
               )}
             </div>
@@ -745,7 +757,7 @@ export default function CardDetailsPage() {
           {visible.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-14 space-y-3">
               <FilterX className="h-8 w-8 text-muted-foreground" />
-              <p className="text-sm text-muted-foreground">No stored cards match those filters.</p>
+              <p className="text-sm text-muted-foreground">{t("No stored cards match those filters.")}</p>
             </div>
           ) : isWide ? (
             <div className="rounded-xl border bg-card overflow-hidden">
@@ -757,16 +769,16 @@ export default function CardDetailsPage() {
                 <table className="w-full min-w-[1030px] border-collapse">
                   <thead>
                     <tr className="bg-muted/60 border-b">
-                      {["Card", "Person", "Number", "Expires", "Code", "Postcode", "Cardholder"].map((h) => (
+                      {TABLE_HEADINGS.map((h) => (
                         <th
                           key={h}
                           className="text-left text-[11px] uppercase tracking-wider font-semibold text-muted-foreground px-3 h-10 whitespace-nowrap"
                         >
-                          {h}
+                          {t(h)}
                         </th>
                       ))}
                       <th className="text-right text-[11px] uppercase tracking-wider font-semibold text-muted-foreground px-3 h-10">
-                        Reveal
+                        {t("Reveal")}
                       </th>
                     </tr>
                   </thead>
@@ -784,7 +796,7 @@ export default function CardDetailsPage() {
                             >
                               {group.key}
                               <span className="ml-2 font-normal text-muted-foreground tabular-nums">
-                                {group.rows.length} {group.rows.length === 1 ? "card" : "cards"}
+                                {group.rows.length === 1 ? t("{n} card", { n: 1 }) : t("{n} cards", { n: group.rows.length })}
                               </span>
                             </th>
                           </tr>
@@ -812,7 +824,7 @@ export default function CardDetailsPage() {
                         {group.key}
                       </span>
                       <span className="shrink-0 font-normal text-muted-foreground tabular-nums">
-                        {group.rows.length} {group.rows.length === 1 ? "card" : "cards"}
+                        {group.rows.length === 1 ? t("{n} card", { n: 1 }) : t("{n} cards", { n: group.rows.length })}
                       </span>
                     </h2>
                   )}
@@ -825,10 +837,7 @@ export default function CardDetailsPage() {
           )}
 
           <p className="text-xs text-muted-foreground max-w-prose">
-            Revealed rows stay revealed while you move around the app or switch to another browser tab
-            — pasting into a checkout elsewhere is the point. They hide when the auto-hide timer runs
-            out, when you hide them, or on reload. Copying does not clear your clipboard afterwards;
-            browsers can&apos;t do that reliably, so this page doesn&apos;t claim it.
+            {t("Revealed rows stay revealed while you move around the app or switch to another browser tab — pasting into a checkout elsewhere is the point. They hide when the auto-hide timer runs out, when you hide them, or on reload. Copying does not clear your clipboard afterwards; browsers can't do that reliably, so this page doesn't claim it.")}
           </p>
         </>
       )}
@@ -891,8 +900,8 @@ function fieldsFor(secret: CardSecretMasked, revealedData: CardSecretRevealed | 
   return [
     {
       key: "pan",
-      label: "Number",
-      shortLabel: "Number",
+      label: msg("Number"),
+      shortLabel: msg("Number"),
       shown: on ? revealedData!.pan : secret.masked_pan,
       // Bare digits: checkout fields commonly mask input or cap at maxlength=16,
       // where pasted spaces get truncated or rejected outright.
@@ -902,8 +911,8 @@ function fieldsFor(secret: CardSecretMasked, revealedData: CardSecretRevealed | 
     },
     {
       key: "exp",
-      label: "Expiry",
-      shortLabel: "Expiry",
+      label: msg("Expiry"),
+      shortLabel: msg("Expiry"),
       shown: on ? revealedData!.exp_display : "••/••",
       copy: on ? revealedData!.exp_display : null,
       mono: true,
@@ -920,8 +929,8 @@ function fieldsFor(secret: CardSecretMasked, revealedData: CardSecretRevealed | 
     },
     {
       key: "zip",
-      label: "Postcode",
-      shortLabel: "Postcode",
+      label: msg("Postcode"),
+      shortLabel: msg("Postcode"),
       shown: on ? (revealedData!.billing_zip ?? "—") : secret.has_billing_zip ? "•••••" : "—",
       copy: on ? revealedData!.billing_zip : null,
       mono: true,
@@ -929,8 +938,8 @@ function fieldsFor(secret: CardSecretMasked, revealedData: CardSecretRevealed | 
     },
     {
       key: "holder",
-      label: "Cardholder",
-      shortLabel: "Name",
+      label: msg("Cardholder"),
+      shortLabel: msg("Name"),
       shown: on ? (revealedData!.holder ?? "—") : secret.has_holder ? "••••••••" : "—",
       copy: on ? revealedData!.holder : null,
       mono: false,
@@ -972,13 +981,14 @@ function SecretRow({
   onEdit,
   onOpenCard,
 }: SecretViewProps) {
+  const t = useT();
   const { card, secret, profileName } = row;
   const on = !!revealedData;
   const cells = fieldsFor(secret, revealedData);
 
   const copyAll = () => {
     if (!revealedData) return;
-    onCopy(`all-${card.id}`, copyAllBlock(revealedData), "All fields");
+    onCopy(`all-${card.id}`, copyAllBlock(revealedData), t("All fields"));
   };
 
   return (
@@ -1019,11 +1029,11 @@ function SecretRow({
         <div className="flex items-center gap-1.5">
           <Badge variant={card.card_type === "business" ? "warning" : "outline"}>
             {profileName}
-            {card.card_type === "business" ? " · biz" : ""}
+            {card.card_type === "business" ? ` · ${t("biz")}` : ""}
           </Badge>
           {/* A cancelled card is otherwise indistinguishable from a live one,
               and the obvious failure is pasting a dead number into a checkout. */}
-          {secret.card_status === "closed" && <Badge variant="destructive">Closed</Badge>}
+          {secret.card_status === "closed" && <Badge variant="destructive">{t("Closed")}</Badge>}
         </div>
       </td>
       {cells.map((c) => (
@@ -1035,11 +1045,11 @@ function SecretRow({
             >
               {c.shown}
             </span>
-            {!on && <span className="sr-only">{c.label} hidden</span>}
+            {!on && <span className="sr-only">{t("{label} hidden", { label: t(c.label) })}</span>}
             {c.copy ? (
               <button
                 type="button"
-                onClick={() => onCopy(`${c.key}-${card.id}`, c.copy!, c.label)}
+                onClick={() => onCopy(`${c.key}-${card.id}`, c.copy!, t(c.label))}
                 className="h-7 w-7 shrink-0 grid place-items-center rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors focus-visible:ring-2 focus-visible:ring-ring outline-none"
               >
                 {copiedKey === `${c.key}-${card.id}` ? (
@@ -1048,7 +1058,7 @@ function SecretRow({
                   <Copy className="h-3.5 w-3.5" />
                 )}
                 <span className="sr-only">
-                  Copy {c.label} for {card.card_name}
+                  {t("Copy {label} for {name}", { label: t(c.label), name: card.card_name })}
                 </span>
               </button>
             ) : (
@@ -1081,8 +1091,10 @@ function SecretRow({
             )}
             <span className="sr-only">
               {loading
-                ? `Decrypting ${card.card_name} ending ${secret.last_digits}`
-                : `${on ? "Hide" : "Show"} details for ${card.card_name} ending ${secret.last_digits}`}
+                ? t("Decrypting {name} ending {last}", { name: card.card_name, last: secret.last_digits })
+                : on
+                  ? t("Hide details for {name} ending {last}", { name: card.card_name, last: secret.last_digits })
+                  : t("Show details for {name} ending {last}", { name: card.card_name, last: secret.last_digits })}
             </span>
           </button>
           <button
@@ -1096,7 +1108,7 @@ function SecretRow({
             ) : (
               <ClipboardList className="h-3.5 w-3.5" />
             )}
-            <span className="sr-only">Copy all fields for {card.card_name}</span>
+            <span className="sr-only">{t("Copy all fields for {name}", { name: card.card_name })}</span>
           </button>
           <button
             type="button"
@@ -1104,7 +1116,7 @@ function SecretRow({
             className="h-8 w-8 grid place-items-center rounded-md border border-border text-muted-foreground hover:bg-muted transition-colors focus-visible:ring-2 focus-visible:ring-ring outline-none"
           >
             <Pencil className="h-3.5 w-3.5" />
-            <span className="sr-only">Edit details for {card.card_name}</span>
+            <span className="sr-only">{t("Edit details for {name}", { name: card.card_name })}</span>
           </button>
         </div>
       </td>
@@ -1130,13 +1142,14 @@ function SecretCard({
   onEdit,
   onOpenCard,
 }: SecretViewProps) {
+  const t = useT();
   const { card, secret, profileName } = row;
   const on = !!revealedData;
   const fields = fieldsFor(secret, revealedData);
 
   const copyAll = () => {
     if (!revealedData) return;
-    onCopy(`all-${card.id}`, copyAllBlock(revealedData), "All fields");
+    onCopy(`all-${card.id}`, copyAllBlock(revealedData), t("All fields"));
   };
 
   return (
@@ -1180,16 +1193,16 @@ function SecretCard({
         <Badge variant={card.card_type === "business" ? "warning" : "outline"}>
           <span className="max-w-[12rem] truncate" title={profileName}>
             {profileName}
-            {card.card_type === "business" ? " · biz" : ""}
+            {card.card_type === "business" ? ` · ${t("biz")}` : ""}
           </span>
         </Badge>
-        {secret.card_status === "closed" && <Badge variant="destructive">Closed</Badge>}
+        {secret.card_status === "closed" && <Badge variant="destructive">{t("Closed")}</Badge>}
       </div>
 
       {secret.card_status === "closed" && (
         <p className="flex items-start gap-1.5 text-xs leading-snug text-amber-600 dark:text-amber-500">
           <AlertTriangle className="mt-px h-3 w-3 shrink-0" />
-          This card is closed — the number will decline.
+          {t("This card is closed — the number will decline.")}
         </p>
       )}
 
@@ -1207,7 +1220,7 @@ function SecretCard({
               revealed={on}
               copied={copiedKey === `${f.key}-${card.id}`}
               cardName={card.card_name}
-              onCopy={() => f.copy && onCopy(`${f.key}-${card.id}`, f.copy, f.label)}
+              onCopy={() => f.copy && onCopy(`${f.key}-${card.id}`, f.copy, t(f.label))}
             />
           ))}
       </div>
@@ -1225,8 +1238,10 @@ function SecretCard({
           // "click Reveal" would match nothing.
           aria-label={
             loading
-              ? `Decrypting ${card.card_name} ending ${secret.last_digits}`
-              : `${on ? "Hide" : "Reveal"} details for ${card.card_name} ending ${secret.last_digits}`
+              ? t("Decrypting {name} ending {last}", { name: card.card_name, last: secret.last_digits })
+              : on
+                ? t("Hide details for {name} ending {last}", { name: card.card_name, last: secret.last_digits })
+                : t("Reveal details for {name} ending {last}", { name: card.card_name, last: secret.last_digits })
           }
           className="min-h-[44px] flex-1"
         >
@@ -1237,14 +1252,14 @@ function SecretCard({
           ) : (
             <Eye className="h-4 w-4 mr-1.5" />
           )}
-          {loading ? "Decrypting…" : on ? "Hide" : "Reveal"}
+          {loading ? t("Decrypting…") : on ? t("Hide") : t("Reveal")}
         </Button>
         <Button
           variant="outline"
           size="sm"
           onClick={copyAll}
           disabled={!on}
-          aria-label={`Copy all fields for ${card.card_name}`}
+          aria-label={t("Copy all fields for {name}", { name: card.card_name })}
           className="min-h-[44px] min-w-[44px] px-0 w-11"
         >
           {copiedKey === `all-${card.id}` ? (
@@ -1257,7 +1272,7 @@ function SecretCard({
           variant="outline"
           size="sm"
           onClick={onEdit}
-          aria-label={`Edit details for ${card.card_name}`}
+          aria-label={t("Edit details for {name}", { name: card.card_name })}
           className="min-h-[44px] min-w-[44px] px-0 w-11"
         >
           <Pencil className="h-4 w-4" />
@@ -1280,10 +1295,11 @@ function StackedField({
   cardName: string;
   onCopy: () => void;
 }) {
+  const t = useT();
   return (
     <div className="flex items-center gap-2 rounded-md bg-muted/50 py-1 pl-2.5 pr-1">
       <span className="w-[4.5rem] shrink-0 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-        {field.shortLabel}
+        {t(field.shortLabel)}
       </span>
       <span
         className={cn(
@@ -1295,7 +1311,7 @@ function StackedField({
       >
         {field.shown}
       </span>
-      {!revealed && <span className="sr-only">{field.label} hidden</span>}
+      {!revealed && <span className="sr-only">{t("{label} hidden", { label: t(field.label) })}</span>}
       {field.copy ? (
         <button
           type="button"
@@ -1308,7 +1324,7 @@ function StackedField({
             <Copy className="h-4 w-4" />
           )}
           <span className="sr-only">
-            Copy {field.label} for {cardName}
+            {t("Copy {label} for {name}", { label: t(field.label), name: cardName })}
           </span>
         </button>
       ) : (

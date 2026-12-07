@@ -2,16 +2,18 @@
 
 import { useEffect, useState } from "react";
 import { useAppStore } from "@/hooks/use-app-store";
+import { useT } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { CreditCard, Loader2, RefreshCw } from "lucide-react";
 
 export function AutoLogin() {
+  const t = useT();
   const login = useAppStore((s) => s.login);
   const [error, setError] = useState("");
 
   const attempt = () => {
     setError("");
-    login({}).catch(() => setError("Auto-login failed. The server may be unreachable."));
+    login({}).catch(() => setError(t("Auto-login failed. The server may be unreachable.")));
   };
 
   useEffect(() => {
@@ -30,13 +32,13 @@ export function AutoLogin() {
             <p role="alert" className="text-sm text-danger">{error}</p>
             <Button variant="outline" size="sm" onClick={attempt}>
               <RefreshCw className="h-3.5 w-3.5 mr-1.5" />
-              Retry
+              {t("Retry")}
             </Button>
           </div>
         ) : (
           <div className="flex items-center gap-2 justify-center">
             <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-            <p className="text-muted-foreground">Signing in...</p>
+            <p className="text-muted-foreground">{t("Signing in...")}</p>
           </div>
         )}
       </div>

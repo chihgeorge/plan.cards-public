@@ -17,6 +17,7 @@ import { FiveTwentyFourBadge } from "@/components/five-twenty-four/badge";
 import { CardGridSkeleton } from "@/components/cards/card-grid-skeleton";
 import { Plus, Wallet, FilterX, Search, X } from "lucide-react";
 import { getCardSecrets } from "@/lib/api";
+import { useT } from "@/lib/i18n";
 
 function sortCards(cards: Card[], field: SortField, dir: SortDir): Card[] {
   const sorted = [...cards].sort((a, b) => {
@@ -41,6 +42,7 @@ function sortCards(cards: Card[], field: SortField, dir: SortDir): Card[] {
 
 export default function CardsPage() {
   const { cards, profiles, selectedProfileId, refresh, dataLoading } = useAppStore();
+  const t = useT();
 
   const [selectedCardId, setSelectedCardId] = useState<number | null>(null);
 
@@ -156,10 +158,10 @@ export default function CardsPage() {
   if (dataLoading) {
     return (
       <div className="space-y-6">
-        <h1 className="text-2xl font-bold">Cards</h1>
+        <h1 className="text-2xl font-bold">{t("Cards")}</h1>
         <div className="flex items-start justify-between">
           <div />
-          <Button disabled><Plus className="h-4 w-4 mr-1" /> Add Card</Button>
+          <Button disabled><Plus className="h-4 w-4 mr-1" /> {t("Add Card")}</Button>
         </div>
         {/* Shaped like the loaded page: tab bar, search box and the filter row.
             Without them the grid rendered ~148px high and every tile jumped once
@@ -185,7 +187,7 @@ export default function CardsPage() {
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold">Cards</h1>
+      <h1 className="text-2xl font-bold">{t("Cards")}</h1>
 
       {/* 5/24 + Add Card */}
       <div className="flex items-start justify-between">
@@ -195,7 +197,7 @@ export default function CardsPage() {
           )}
         </div>
         <Button onClick={() => setShowAddCard(true)}>
-          <Plus className="h-4 w-4 mr-1" /> Add Card
+          <Plus className="h-4 w-4 mr-1" /> {t("Add Card")}
         </Button>
       </div>
 
@@ -205,9 +207,9 @@ export default function CardsPage() {
         onValueChange={(value) => { setActiveTab(value); localStorage.setItem("cards-active-tab", value); }}
       >
         <TabsList>
-          <TabsTrigger value="list">List</TabsTrigger>
-          <TabsTrigger value="calendar">Calendar</TabsTrigger>
-          <TabsTrigger value="timeline">Timeline</TabsTrigger>
+          <TabsTrigger value="list">{t("List")}</TabsTrigger>
+          <TabsTrigger value="calendar">{t("Calendar|view")}</TabsTrigger>
+          <TabsTrigger value="timeline">{t("Timeline")}</TabsTrigger>
         </TabsList>
 
         <TabsContent value="list" className="space-y-4">
@@ -219,8 +221,8 @@ export default function CardsPage() {
             <Input
               ref={searchRef}
               type="search"
-              placeholder="Search cards..."
-              aria-label="Search cards"
+              placeholder={t("Search cards...")}
+              aria-label={t("Search cards")}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-9 pr-9 [&::-webkit-search-cancel-button]:hidden"
@@ -236,7 +238,7 @@ export default function CardsPage() {
                   setSearchQuery("");
                   searchRef.current?.focus();
                 }}
-                aria-label="Clear search"
+                aria-label={t("Clear search")}
                 className="absolute right-0 top-1/2 -translate-y-1/2 h-9 w-9 grid place-items-center rounded-md text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring outline-none"
               >
                 <X className="h-4 w-4" />
@@ -266,10 +268,10 @@ export default function CardsPage() {
               // has to say so — "Clear Search" was hiding the fact that three
               // dropdowns were about to move too.
               const resetLabel = hasSearch && hasFilters
-                ? "Clear Search & Filters"
+                ? t("Clear Search & Filters")
                 : hasSearch
-                ? "Clear Search"
-                : "Clear Filters";
+                ? t("Clear Search")
+                : t("Clear Filters");
               return (
                 <div className="flex flex-col items-center justify-center py-16 space-y-4">
                   <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-muted">
@@ -277,16 +279,16 @@ export default function CardsPage() {
                   </div>
                   <div className="text-center space-y-1">
                     <p className="font-medium">
-                      {hasSearch ? `No results for "${debouncedSearch}"` : hasFilters ? "No matching cards" : "No cards yet"}
+                      {hasSearch ? t("No results for \"{query}\"", { query: debouncedSearch }) : hasFilters ? t("No matching cards") : t("No cards yet")}
                     </p>
                     <p className="text-sm text-muted-foreground">
                       {hasSearch && hasFilters
-                        ? "Filters are active too — try a different term or clear them"
+                        ? t("Filters are active too — try a different term or clear them")
                         : hasSearch
-                        ? "Try a different search term"
+                        ? t("Try a different search term")
                         : hasFilters
-                        ? "Try adjusting your filters"
-                        : "Add your first card to start tracking"}
+                        ? t("Try adjusting your filters")
+                        : t("Add your first card to start tracking")}
                     </p>
                   </div>
                   {hasFilters || hasSearch ? (
@@ -295,7 +297,7 @@ export default function CardsPage() {
                     </Button>
                   ) : (
                     <Button onClick={() => setShowAddCard(true)}>
-                      <Plus className="h-4 w-4 mr-1" /> Add Card
+                      <Plus className="h-4 w-4 mr-1" /> {t("Add Card")}
                     </Button>
                   )}
                 </div>

@@ -27,6 +27,7 @@ import { Switch } from "@/components/ui/switch";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CardSecretDialog } from "@/components/card-details/card-secret-dialog";
 import { useAppStore } from "@/hooks/use-app-store";
+import { useT, tNow, msg } from "@/lib/i18n";
 import {
   Check,
   Clock,
@@ -56,6 +57,13 @@ function titleCase(value: string): string {
   return value ? value.charAt(0).toUpperCase() + value.slice(1) : value;
 }
 
+const KNOWN_LABELS: Record<string, string> = {
+  active: msg("Active"),
+  closed: msg("Closed"),
+  personal: msg("Personal"),
+  business: msg("Business"),
+};
+
 /** Bonus types that are dollars rather than a point count. A retention offer
  *  stored as amount 500 / type "credit" was rendering as "500 credit". */
 const MONEY_BONUS_TYPES = new Set([
@@ -70,7 +78,7 @@ const MONEY_BONUS_TYPES = new Set([
 ]);
 
 function formatBonusValue(amount: number | null | undefined, type: string | null | undefined): string {
-  const label = (type || "points").trim();
+  const label = (type || tNow("points")).trim();
   if (amount == null) return label;
   return MONEY_BONUS_TYPES.has(label.toLowerCase())
     ? `${formatCurrency(amount)} ${label}`
@@ -110,6 +118,7 @@ interface CardDetailContentProps {
 }
 
 export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onDirtyChange }: CardDetailContentProps) {
+  const t = useT();
   const { isExpanded, toggle, expand } = useCardSections(card.id);
 
   // Stored card details live in their own table with their own endpoints, so
@@ -279,7 +288,7 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
   // Fetch templates when PC form opens
   useEffect(() => {
     if (showPCForm) {
-      getTemplates().then(setPcTemplates).catch(() => toast.error("Failed to load templates"));
+      getTemplates().then(setPcTemplates).catch(() => toast.error(tNow("Failed to load templates")));
       resetPcForm();
     }
   }, [showPCForm, resetPcForm]);
@@ -292,17 +301,17 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
   }, [showEditForm, card.template_id]);
 
   const pcIssuers = useMemo(
-    () => [...new Set(pcTemplates.map((t) => t.issuer))].sort(),
+    () => [...new Set(pcTemplates.map((tpl) => tpl.issuer))].sort(),
     [pcTemplates],
   );
   const pcFilteredTemplates = useMemo(
     () =>
-      pcTemplates.filter((t) => {
-        if (t.id === card.template_id) return false;
+      pcTemplates.filter((tpl) => {
+        if (tpl.id === card.template_id) return false;
         if (pcIssuerFilter === "__all__") return true;
         if (pcIssuerFilter === "__current__")
-          return t.issuer.toLowerCase() === card.issuer.toLowerCase();
-        return t.issuer === pcIssuerFilter;
+          return tpl.issuer.toLowerCase() === card.issuer.toLowerCase();
+        return tpl.issuer === pcIssuerFilter;
       }),
     [pcTemplates, pcIssuerFilter, card.template_id, card.issuer],
   );
@@ -319,7 +328,7 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
       setPcNetwork("");
       return;
     }
-    const tmpl = pcTemplates.find((t) => t.id === templateId);
+    const tmpl = pcTemplates.find((tpl) => tpl.id === templateId);
     if (tmpl) {
       setPcName(tmpl.name);
       setPcAnnualFee(tmpl.annual_fee?.toString() || "0");
@@ -351,12 +360,12 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
   // Templates are only fetched when a form that needs them opens, so the stat
   // tile humanises the slug rather than printing "chase/freedom_flex".
   const templateLabel = useMemo(() => {
-    if (!card.template_id) return "Custom";
-    const tmpl = editTemplates.find((t) => t.id === card.template_id);
+    if (!card.template_id) return t("Custom");
+    const tmpl = editTemplates.find((tpl) => tpl.id === card.template_id);
     if (tmpl) return tmpl.name;
     const slug = card.template_id.split("/").pop() ?? card.template_id;
     return slug.replace(/[_-]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
-  }, [card.template_id, editTemplates]);
+  }, [card.template_id, editTemplates, t]);
 
   const handleClose = async () => {
     if (!closeDate) return;
@@ -366,9 +375,9 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
       setShowCloseForm(false);
       setCloseDate(undefined);
       onUpdated();
-      toast.success("Card closed");
+      toast.success(t("Card closed"));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to close card");
+      toast.error(e instanceof Error ? e.message : t("Failed to close card"));
     } finally {
       setSubmittingAction(null);
     }
@@ -393,9 +402,9 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
       setEventDesc("");
       setEventFee("");
       onUpdated();
-      toast.success("Event added");
+      toast.success(t("Event added"));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to add event");
+      toast.error(e instanceof Error ? e.message : t("Failed to add event"));
     } finally {
       setSubmittingAction(null);
     }
@@ -438,9 +447,9 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
       resetPcForm();
       setPcTemplates([]);
       onUpdated();
-      toast.success("Product change completed");
+      toast.success(t("Product change completed"));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to process product change");
+      toast.error(e instanceof Error ? e.message : t("Failed to process product change"));
     } finally {
       setSubmittingAction(null);
     }
@@ -495,12 +504,12 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
       onUpdated();
       if (movedToRetention) {
         expand("retention");
-        toast.success("Moved to Retention History");
+        toast.success(t("Moved to Retention History"));
       } else {
-        toast.success("Event updated");
+        toast.success(t("Event updated"));
       }
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to update event");
+      toast.error(e instanceof Error ? e.message : t("Failed to update event"));
     } finally {
       setSubmittingAction(null);
     }
@@ -552,7 +561,7 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
       const newCL = parseMoneyField(ef.credit_limit, "Credit limit");
       if (newCL !== card.credit_limit) updates.credit_limit = newCL;
 
-      const newTags = ef.custom_tags.split(",").map((t) => t.trim()).filter(Boolean);
+      const newTags = ef.custom_tags.split(",").map((tag) => tag.trim()).filter(Boolean);
       const oldTags = card.custom_tags || [];
       if (JSON.stringify(newTags) !== JSON.stringify(oldTags))
         updates.custom_tags = newTags.length > 0 ? newTags : null;
@@ -576,9 +585,9 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
       }
       setShowEditForm(false);
       onUpdated();
-      toast.success("Card updated");
+      toast.success(t("Card updated"));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to save changes");
+      toast.error(e instanceof Error ? e.message : t("Failed to save changes"));
     } finally {
       setSubmittingAction(null);
     }
@@ -657,7 +666,7 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                 {editingLastDigits ? (
                   <input
                     autoFocus
-                    aria-label="Last digits"
+                    aria-label={t("Last digits")}
                     inputMode="numeric"
                     autoComplete="off"
                     enterKeyHint="done"
@@ -669,9 +678,9 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                         try {
                           await updateCard(card.id, { last_digits: val });
                           onUpdated();
-                          toast.success("Last digits updated");
+                          toast.success(t("Last digits updated"));
                         } catch (e) {
-                          toast.error(e instanceof Error ? e.message : "Failed to update last digits");
+                          toast.error(e instanceof Error ? e.message : t("Failed to update last digits"));
                         }
                       }
                       setEditingLastDigits(false);
@@ -680,7 +689,7 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                       if (e.key === "Enter") (e.target as HTMLInputElement).blur();
                       if (e.key === "Escape") { setLastDigitsValue(card.last_digits || ""); setEditingLastDigits(false); }
                     }}
-                    placeholder="Last digits"
+                    placeholder={t("Last digits")}
                     /* text-base below sm: anything under 16px makes iOS zoom the
                        page on focus and never zooms back out. */
                     className="shrink-0 bg-white/20 text-white text-base sm:text-xs rounded px-1.5 py-0.5 w-[92px] sm:w-[72px] outline-none focus-visible:ring-2 focus-visible:ring-white/70 placeholder:text-white/50"
@@ -693,7 +702,7 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                        only affordance for last_digits in this view, and it sat
                        at 12px in a dense caption row. */
                     className="shrink-0 text-white/70 hover:text-white transition-colors p-2.5 -m-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
-                    aria-label={card.last_digits ? `Edit last digits, currently ${card.last_digits}` : "Add last digits"}
+                    aria-label={card.last_digits ? t("Edit last digits, currently {digits}", { digits: card.last_digits }) : t("Add last digits")}
                   >
                     <Pencil className="h-3 w-3" />
                   </button>
@@ -701,10 +710,10 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
               </div>
               <div className="flex items-center gap-1.5 flex-wrap">
                 <Badge variant={card.status === "active" ? "success" : "secondary"} className="text-xs">
-                  {titleCase(card.status)}
+                  {t(KNOWN_LABELS[card.status] ?? titleCase(card.status))}
                 </Badge>
                 <Badge className="text-xs bg-white/20 text-white border-white/20 hover:bg-white/30">
-                  {titleCase(card.card_type)}
+                  {t(KNOWN_LABELS[card.card_type] ?? titleCase(card.card_type))}
                 </Badge>
                 {card.network && (
                   <Badge className="text-xs bg-white/20 text-white border-white/20 hover:bg-white/30">
@@ -727,9 +736,9 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
               {card.last_digits && <span className="text-muted-foreground font-normal"> {maskLastDigits(card.last_digits)}</span>}
             </h2>
             <Badge variant={card.status === "active" ? "success" : "secondary"}>
-              {titleCase(card.status)}
+              {t(KNOWN_LABELS[card.status] ?? titleCase(card.status))}
             </Badge>
-            <Badge variant="outline">{titleCase(card.card_type)}</Badge>
+            <Badge variant="outline">{t(KNOWN_LABELS[card.card_type] ?? titleCase(card.card_type))}</Badge>
             {card.network && <Badge variant="outline">{card.network}</Badge>}
           </div>
           <p className="text-sm text-muted-foreground">{card.issuer}</p>
@@ -749,22 +758,22 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
           return [
             {
               icon: Calendar,
-              label: "Opened",
+              label: t("Opened"),
               value: card.open_date && card.open_date_estimated
-                ? `${formatDate(card.open_date)} (estimated)`
+                ? t("{date} (estimated)", { date: formatDate(card.open_date) })
                 : formatDate(card.open_date),
             },
-            { icon: Calendar, label: "Closed", value: formatDate(card.close_date) },
-            { icon: DollarSign, label: "Annual Fee", value: formatCurrency(card.annual_fee) },
+            { icon: Calendar, label: t("Closed"), value: formatDate(card.close_date) },
+            { icon: DollarSign, label: t("Annual Fee"), value: formatCurrency(card.annual_fee) },
             {
               icon: CalendarClock,
-              label: "Next Fee",
+              label: t("Next Fee"),
               value: nextFeeInfo?.label ?? "\u2014",
               valueClass: feeValueClass,
               title: nextFeeInfo ? `${nextFeeInfo.label} — ${format(nextFeeInfo.nextDate, "MMM d, yyyy")}` : undefined,
             },
-            { icon: Landmark, label: "Credit Limit", value: card.credit_limit ? formatCurrency(card.credit_limit) : "\u2014" },
-            { icon: FileText, label: "Template", value: templateLabel, title: card.template_id || "Custom" },
+            { icon: Landmark, label: t("Credit Limit"), value: card.credit_limit ? formatCurrency(card.credit_limit) : "\u2014" },
+            { icon: FileText, label: t("Template"), value: templateLabel, title: card.template_id || t("Custom") },
           ] as { icon: typeof Calendar; label: string; value: string; valueClass?: string; title?: string }[];
         })().map(({ icon: Icon, label, value, valueClass, title }) => (
           <div
@@ -813,7 +822,7 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
             <button type="button" onClick={() => toggle("bonuses")} aria-expanded={isExpanded("bonuses")} className="flex items-center gap-2 min-h-[44px] sm:min-h-0 rounded focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring">
               <ChevronDown className={`h-3.5 w-3.5 text-muted-foreground transition-transform ${!isExpanded("bonuses") ? "-rotate-90" : ""}`} />
               <Trophy className="h-4 w-4 text-muted-foreground" />
-              <h4 className="font-medium text-sm">Bonus History</h4>
+              <h4 className="font-medium text-sm">{t("Bonus History")}</h4>
               <Badge variant="secondary" className="text-xs">{totalCount}</Badge>
             </button>
           </div>
@@ -850,20 +859,20 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                       <div className="flex items-center gap-2 flex-wrap">
                         <h5 className="font-medium text-sm break-words">
                           {card.signup_bonus_amount
-                            ? `Earn ${formatBonusValue(card.signup_bonus_amount, card.signup_bonus_type)}`
-                            : "Spend Reminder"}
+                            ? t("Earn {bonus}", { bonus: formatBonusValue(card.signup_bonus_amount, card.signup_bonus_type) })
+                            : t("Spend Reminder")}
                         </h5>
-                        <Badge variant="outline" className="text-xs">Signup</Badge>
+                        <Badge variant="outline" className="text-xs">{t("Signup")}</Badge>
                         {isDeadlineApproaching() && !isDeadlinePassed() && (
-                          <Badge variant="warning" className="text-xs">Approaching</Badge>
+                          <Badge variant="warning" className="text-xs">{t("Approaching")}</Badge>
                         )}
                         {isDeadlinePassed() && (
-                          <Badge variant="destructive" className="text-xs">Past Due</Badge>
+                          <Badge variant="destructive" className="text-xs">{t("Past Due")}</Badge>
                         )}
                       </div>
                       {card.spend_requirement && (
                         <p className="text-sm text-muted-foreground">
-                          Spend {formatCurrency(card.spend_requirement)} by {formatDate(card.spend_deadline)}
+                          {t("Spend {amount} by {date}", { amount: formatCurrency(card.spend_requirement), date: formatDate(card.spend_deadline) })}
                         </p>
                       )}
                     </div>
@@ -885,16 +894,16 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                             }),
                           });
                           onUpdated();
-                          toast.success(card.signup_bonus_amount ? "Bonus marked as earned" : "Spend reminder completed");
+                          toast.success(card.signup_bonus_amount ? t("Bonus marked as earned") : t("Spend reminder completed"));
                         } catch (e) {
-                          toast.error(e instanceof Error ? e.message : "Failed to update");
+                          toast.error(e instanceof Error ? e.message : t("Failed to update"));
                         } finally {
                           setSubmittingAction(null);
                         }
                       }}
                     >
                       <Check className="h-3 w-3" />
-                      {card.signup_bonus_amount ? "Mark as Earned" : "Complete"}
+                      {card.signup_bonus_amount ? t("Mark as Earned") : t("Complete")}
                     </Button>
                   </div>
                   {card.spend_reminder_notes && (
@@ -912,7 +921,7 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                       <Check className="h-4 w-4 text-green-600 dark:text-green-400" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <h5 className="font-medium text-sm text-green-700 dark:text-green-300">Signup Bonus Earned</h5>
+                      <h5 className="font-medium text-sm text-green-700 dark:text-green-300">{t("Signup Bonus Earned")}</h5>
                       <p className="text-sm text-green-600 dark:text-green-400 break-words">
                         {formatBonusValue(card.signup_bonus_amount, card.signup_bonus_type)}
                       </p>
@@ -934,7 +943,7 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                         <h5 className="font-medium text-sm break-words">
                           {formatBonusValue(card.signup_bonus_amount, card.signup_bonus_type)}
                         </h5>
-                        <Badge variant="outline" className="text-xs">Signup</Badge>
+                        <Badge variant="outline" className="text-xs">{t("Signup")}</Badge>
                       </div>
                     </div>
                     <Button
@@ -948,16 +957,16 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                         try {
                           await updateCard(card.id, { signup_bonus_earned: true });
                           onUpdated();
-                          toast.success("Bonus marked as earned");
+                          toast.success(t("Bonus marked as earned"));
                         } catch (e) {
-                          toast.error(e instanceof Error ? e.message : "Failed to update");
+                          toast.error(e instanceof Error ? e.message : t("Failed to update"));
                         } finally {
                           setSubmittingAction(null);
                         }
                       }}
                     >
                       <Check className="h-3 w-3" />
-                      Mark as Earned
+                      {t("Mark as Earned")}
                     </Button>
                   </div>
                 </div>
@@ -971,7 +980,8 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
             const daysLeft = deadlineDate ? Math.ceil((deadlineDate.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)) : null;
             const isPastDue = daysLeft !== null && daysLeft < 0;
             const isApproaching = daysLeft !== null && daysLeft <= 30 && daysLeft >= 0;
-            const sourceLabel = bonus.bonus_source === "retention" ? "Retention" : "Upgrade";
+            const isRetention = bonus.bonus_source === "retention";
+            const sourceLabel = isRetention ? t("Retention") : t("Upgrade");
 
             if (bonus.bonus_earned) {
               return (
@@ -981,10 +991,10 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                       <Check className="h-4 w-4 text-green-600 dark:text-green-400" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <h5 className="font-medium text-sm text-green-700 dark:text-green-300">{sourceLabel} Bonus Earned</h5>
+                      <h5 className="font-medium text-sm text-green-700 dark:text-green-300">{isRetention ? t("Retention Bonus Earned") : t("Upgrade Bonus Earned")}</h5>
                       <p className="text-sm text-green-600 dark:text-green-400 break-words">
                         {formatBonusValue(bonus.bonus_amount, bonus.bonus_type)}
-                        {bonus.bonus_credit_amount != null && ` + ${formatCurrency(bonus.bonus_credit_amount)} credit`}
+                        {bonus.bonus_credit_amount != null && ` + ${t("{amount} credit", { amount: formatCurrency(bonus.bonus_credit_amount) })}`}
                       </p>
                       {bonus.description && (
                         <p className="text-xs text-green-600/70 dark:text-green-400/70 break-words">{bonus.description}</p>
@@ -1003,10 +1013,10 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                       <Ban className="h-4 w-4 text-muted-foreground" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <h5 className="font-medium text-sm text-muted-foreground line-through">{sourceLabel} Bonus Missed</h5>
+                      <h5 className="font-medium text-sm text-muted-foreground line-through">{isRetention ? t("Retention Bonus Missed") : t("Upgrade Bonus Missed")}</h5>
                       <p className="text-sm text-muted-foreground line-through break-words">
                         {formatBonusValue(bonus.bonus_amount, bonus.bonus_type)}
-                        {bonus.bonus_credit_amount != null && ` + ${formatCurrency(bonus.bonus_credit_amount)} credit`}
+                        {bonus.bonus_credit_amount != null && ` + ${t("{amount} credit", { amount: formatCurrency(bonus.bonus_credit_amount) })}`}
                       </p>
                       {bonus.description && (
                         <p className="text-xs text-muted-foreground/70 break-words">{bonus.description}</p>
@@ -1047,20 +1057,22 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                     <div className="flex items-center gap-2 flex-wrap">
                       <h5 className="font-medium text-sm break-words">
                         {bonus.bonus_amount
-                          ? `Earn ${formatBonusValue(bonus.bonus_amount, bonus.bonus_type)}${bonus.bonus_credit_amount != null ? ` + ${formatCurrency(bonus.bonus_credit_amount)} credit` : ""}`
-                          : `${sourceLabel} Bonus`}
+                          ? (bonus.bonus_credit_amount != null
+                            ? t("Earn {bonus} + {credit} credit", { bonus: formatBonusValue(bonus.bonus_amount, bonus.bonus_type), credit: formatCurrency(bonus.bonus_credit_amount) })
+                            : t("Earn {bonus}", { bonus: formatBonusValue(bonus.bonus_amount, bonus.bonus_type) }))
+                          : isRetention ? t("Retention Bonus") : t("Upgrade Bonus")}
                       </h5>
                       <Badge variant="outline" className="text-xs">{sourceLabel}</Badge>
                       {isApproaching && !isPastDue && (
-                        <Badge variant="warning" className="text-xs">Approaching</Badge>
+                        <Badge variant="warning" className="text-xs">{t("Approaching")}</Badge>
                       )}
                       {isPastDue && (
-                        <Badge variant="destructive" className="text-xs">Past Due</Badge>
+                        <Badge variant="destructive" className="text-xs">{t("Past Due")}</Badge>
                       )}
                     </div>
                     {bonus.spend_requirement && (
                       <p className="text-sm text-muted-foreground">
-                        Spend {formatCurrency(bonus.spend_requirement)} by {formatDate(bonus.spend_deadline)}
+                        {t("Spend {amount} by {date}", { amount: formatCurrency(bonus.spend_requirement), date: formatDate(bonus.spend_deadline) })}
                       </p>
                     )}
                     {bonus.description && (
@@ -1083,16 +1095,16 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                               spend_reminder_enabled: false,
                             });
                             onUpdated();
-                            toast.success("Bonus marked as missed");
+                            toast.success(t("Bonus marked as missed"));
                           } catch (e) {
-                            toast.error(e instanceof Error ? e.message : "Failed to update");
+                            toast.error(e instanceof Error ? e.message : t("Failed to update"));
                           } finally {
                             setSubmittingAction(null);
                           }
                         }}
                       >
                         <Ban className="h-3 w-3" />
-                        Missed
+                        {t("Missed")}
                       </Button>
                     )}
                     <Button
@@ -1109,16 +1121,16 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                             spend_reminder_enabled: false,
                           });
                           onUpdated();
-                          toast.success("Bonus marked as earned");
+                          toast.success(t("Bonus marked as earned"));
                         } catch (e) {
-                          toast.error(e instanceof Error ? e.message : "Failed to mark bonus as earned");
+                          toast.error(e instanceof Error ? e.message : t("Failed to mark bonus as earned"));
                         } finally {
                           setSubmittingAction(null);
                         }
                       }}
                     >
                       <Check className="h-3 w-3" />
-                      Earned
+                      {t("Earned")}
                     </Button>
                   </div>
                 </div>
@@ -1145,13 +1157,13 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
         )}
         <div className="rounded-lg border bg-muted/20 p-3">
           <div className="flex items-center justify-between mb-1">
-            <h4 className="font-medium text-sm">Notes</h4>
+            <h4 className="font-medium text-sm">{t("Notes")}</h4>
             {!editingNotes && (
               <button
                 type="button"
                 onClick={() => { setNotesValue(card.custom_notes || ""); setEditingNotes(true); }}
                 className="p-2.5 -m-1.5 rounded hover:bg-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                aria-label="Edit notes"
+                aria-label={t("Edit notes")}
               >
                 <Pencil className="h-3 w-3 text-muted-foreground" />
               </button>
@@ -1161,7 +1173,7 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
             <div className="space-y-2">
               <textarea
                 autoFocus
-                aria-label="Notes"
+                aria-label={t("Notes")}
                 value={notesValue}
                 onChange={(e) => setNotesValue(e.target.value)}
                 maxLength={5000}
@@ -1169,7 +1181,7 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                 /* text-base below sm for the same reason the Input primitive
                    does it: anything under 16px makes iOS zoom on focus. */
                 className="w-full text-base sm:text-sm bg-background border rounded-md p-2 min-h-[60px] resize-y outline-none focus:ring-1 focus:ring-ring disabled:opacity-50"
-                placeholder="Add notes..."
+                placeholder={t("Add notes...")}
               />
               <div className="flex items-center justify-between">
                 <span className="text-xs text-muted-foreground">{notesValue.length}/5000</span>
@@ -1186,25 +1198,25 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                       await updateCard(card.id, { custom_notes: notesValue || null });
                       setEditingNotes(false);
                       onUpdated();
-                      toast.success("Notes saved");
+                      toast.success(t("Notes saved"));
                     } catch (e) {
-                      toast.error(e instanceof Error ? e.message : "Failed to save notes");
+                      toast.error(e instanceof Error ? e.message : t("Failed to save notes"));
                     } finally {
                       setSubmittingAction(null);
                     }
                   }}
                 >
-                  {submittingAction === "notes" ? "Saving..." : "Save"}
+                  {submittingAction === "notes" ? t("Saving...") : t("Save")}
                 </Button>
                 <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" disabled={submittingAction === "notes"} onClick={() => setEditingNotes(false)}>
-                  Cancel
+                  {t("Cancel")}
                 </Button>
               </div>
             </div>
           ) : (
             card.custom_notes
               ? <p className="text-sm text-muted-foreground whitespace-pre-wrap break-words">{card.custom_notes}</p>
-              : <p className="text-sm text-muted-foreground italic">No notes</p>
+              : <p className="text-sm text-muted-foreground italic">{t("No notes")}</p>
           )}
         </div>
       </div>
@@ -1213,8 +1225,8 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
       <div className="space-y-3">
         <div className="h-px" style={{ backgroundColor: accentTint }} />
         <div className="flex items-center gap-2">
-          <h4 className="font-medium text-sm">Event Timeline</h4>
-          <Badge variant="secondary" className="text-xs">{sortedEvents.length} event{sortedEvents.length !== 1 ? "s" : ""}</Badge>
+          <h4 className="font-medium text-sm">{t("Event Timeline")}</h4>
+          <Badge variant="secondary" className="text-xs">{sortedEvents.length === 1 ? t("{n} event", { n: sortedEvents.length }) : t("{n} events", { n: sortedEvents.length })}</Badge>
         </div>
         {showEventForm && (
           <form
@@ -1225,46 +1237,46 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <PlusCircle className="h-4 w-4 text-primary" />
-                <h5 className="font-medium text-sm">Add Event</h5>
+                <h5 className="font-medium text-sm">{t("Add Event")}</h5>
               </div>
-              <Button type="button" size="sm" variant="ghost" className="h-7 w-7 p-0 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0" aria-label="Close add event form" onClick={() => setShowEventForm(false)}>
+              <Button type="button" size="sm" variant="ghost" className="h-7 w-7 p-0 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0" aria-label={t("Close add event form")} onClick={() => setShowEventForm(false)}>
                 <X className="h-3.5 w-3.5" />
               </Button>
             </div>
             <div className="space-y-2">
-              <Label htmlFor={fid("event-type")}>Event Type</Label>
+              <Label htmlFor={fid("event-type")}>{t("Event Type")}</Label>
               <Select value={eventType} onValueChange={setEventType}>
                 <SelectTrigger id={fid("event-type")}><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="annual_fee_posted">Annual Fee Posted</SelectItem>
-                  <SelectItem value="annual_fee_refund">Annual Fee Refund</SelectItem>
-                  <SelectItem value="other">Other</SelectItem>
+                  <SelectItem value="annual_fee_posted">{t("Annual Fee Posted")}</SelectItem>
+                  <SelectItem value="annual_fee_refund">{t("Annual Fee Refund")}</SelectItem>
+                  <SelectItem value="other">{t("Other")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             {/* DatePicker exposes no id, so the label names the group instead
                 of the trigger — the wrapper was already here. */}
             <div className="space-y-2" role="group" aria-labelledby={fid("event-date-label")}>
-              <Label id={fid("event-date-label")}>Event Date</Label>
-              <DatePicker value={eventDate} onChange={setEventDate} placeholder="Select event date" />
+              <Label id={fid("event-date-label")}>{t("Event Date")}</Label>
+              <DatePicker value={eventDate} onChange={setEventDate} placeholder={t("Select event date")} />
             </div>
             {(eventType === "annual_fee_posted" || eventType === "annual_fee_refund") && (
               <div className="space-y-2">
-                <Label htmlFor={fid("event-fee")}>{eventType === "annual_fee_refund" ? "Refund Amount" : "Fee Amount"}</Label>
-                <Input id={fid("event-fee")} type="number" min="0" inputMode="numeric" enterKeyHint="done" value={eventFee} onChange={(e) => setEventFee(e.target.value)} placeholder="e.g. 550" />
+                <Label htmlFor={fid("event-fee")}>{eventType === "annual_fee_refund" ? t("Refund Amount") : t("Fee Amount")}</Label>
+                <Input id={fid("event-fee")} type="number" min="0" inputMode="numeric" enterKeyHint="done" value={eventFee} onChange={(e) => setEventFee(e.target.value)} placeholder={t("e.g. 550")} />
               </div>
             )}
             <div className="space-y-2">
-              <Label htmlFor={fid("event-desc")}>Description (optional)</Label>
+              <Label htmlFor={fid("event-desc")}>{t("Description (optional)")}</Label>
               <Input id={fid("event-desc")} enterKeyHint="done" value={eventDesc} onChange={(e) => setEventDesc(e.target.value)} maxLength={1000} />
             </div>
             {/* Disabled without a date: handleAddEvent early-returned, so the
                 button looked live and did nothing. */}
-            <Button type="submit" size="sm" disabled={submittingAction !== null || !eventDate}>{submittingAction === "event" ? "Adding..." : "Add Event"}</Button>
+            <Button type="submit" size="sm" disabled={submittingAction !== null || !eventDate}>{submittingAction === "event" ? t("Adding...") : t("Add Event")}</Button>
           </form>
         )}
         {timelineRows.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No events recorded.</p>
+          <p className="text-sm text-muted-foreground">{t("No events recorded.")}</p>
         ) : (
           <div className="relative">
             <div className="absolute left-[15px] top-0 bottom-0 w-0.5 bg-muted" />
@@ -1282,14 +1294,16 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                           {/* The badge follows the label's tense: an overdue fee
                               was reading "Upcoming Fee — was due 212 days ago". */}
                           <span className={`text-xs px-1.5 py-0.5 rounded-md font-medium italic ${overdue ? "bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300" : "bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-300"}`}>
-                            {overdue ? "Fee Overdue" : "Upcoming Fee"}
+                            {overdue ? t("Fee Overdue") : t("Upcoming Fee")}
                           </span>
                           <span className="text-xs text-muted-foreground italic">
                             ~{format(row.info.nextDate, "MMM yyyy")}
                           </span>
                         </div>
                         <p className="text-sm text-muted-foreground mt-0.5 italic break-words">
-                          {formatCurrency(card.annual_fee)} annual fee {overdue ? row.info.label : `due ${row.info.label}`}
+                          {overdue
+                            ? t("{amount} annual fee {label}", { amount: formatCurrency(card.annual_fee), label: row.info.label })
+                            : t("{amount} annual fee due {label}", { amount: formatCurrency(card.annual_fee), label: row.info.label })}
                         </p>
                       </div>
                     </div>
@@ -1311,45 +1325,45 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                       >
                         {editEventType !== "annual_fee_posted" && editEventType !== "annual_fee_refund" && (
                           <div className="space-y-1.5">
-                            <Label className="text-xs" htmlFor={fid(`event-${event.id}-type`)}>Event Type</Label>
+                            <Label className="text-xs" htmlFor={fid(`event-${event.id}-type`)}>{t("Event Type")}</Label>
                             <Select value={editEventType} onValueChange={setEditEventType}>
                               <SelectTrigger id={fid(`event-${event.id}-type`)} className="h-8 text-xs"><SelectValue /></SelectTrigger>
                               <SelectContent>
-                                <SelectItem value="opened">Opened</SelectItem>
-                                <SelectItem value="closed">Closed</SelectItem>
-                                <SelectItem value="annual_fee_posted">Annual Fee Posted</SelectItem>
-                                <SelectItem value="annual_fee_refund">Annual Fee Refund</SelectItem>
-                                <SelectItem value="product_change">Product Change</SelectItem>
-                                <SelectItem value="retention_offer">Retention Offer</SelectItem>
-                                <SelectItem value="other">Other</SelectItem>
+                                <SelectItem value="opened">{t("Opened")}</SelectItem>
+                                <SelectItem value="closed">{t("Closed")}</SelectItem>
+                                <SelectItem value="annual_fee_posted">{t("Annual Fee Posted")}</SelectItem>
+                                <SelectItem value="annual_fee_refund">{t("Annual Fee Refund")}</SelectItem>
+                                <SelectItem value="product_change">{t("Product Change")}</SelectItem>
+                                <SelectItem value="retention_offer">{t("Retention Offer")}</SelectItem>
+                                <SelectItem value="other">{t("Other")}</SelectItem>
                               </SelectContent>
                             </Select>
                           </div>
                         )}
                         <div className="space-y-1.5" role="group" aria-labelledby={fid(`event-${event.id}-date`)}>
-                          <Label className="text-xs" id={fid(`event-${event.id}-date`)}>Date</Label>
-                          <DatePicker value={editEventDate} onChange={setEditEventDate} placeholder="Select date" />
+                          <Label className="text-xs" id={fid(`event-${event.id}-date`)}>{t("Date")}</Label>
+                          <DatePicker value={editEventDate} onChange={setEditEventDate} placeholder={t("Select date")} />
                         </div>
                         {(editEventType === "annual_fee_posted" || editEventType === "annual_fee_refund") && (
                           <div className="space-y-1.5">
-                            <Label className="text-xs" htmlFor={fid(`event-${event.id}-fee`)}>{editEventType === "annual_fee_refund" ? "Refund Amount ($)" : "Annual Fee ($)"}</Label>
+                            <Label className="text-xs" htmlFor={fid(`event-${event.id}-fee`)}>{editEventType === "annual_fee_refund" ? t("Refund Amount ($)") : t("Annual Fee ($)")}</Label>
                             <Input id={fid(`event-${event.id}-fee`)} className="h-8 text-sm w-24" type="number" min="0" inputMode="numeric" enterKeyHint="done" value={editEventFee} onChange={(e) => setEditEventFee(e.target.value)} placeholder="0" />
                           </div>
                         )}
                         <div className="space-y-1.5">
-                          <Label className="text-xs" htmlFor={fid(`event-${event.id}-desc`)}>{editEventType === "annual_fee_posted" || editEventType === "annual_fee_refund" ? "Note" : "Description"}</Label>
-                          <Input id={fid(`event-${event.id}-desc`)} className="h-8 text-sm" enterKeyHint="done" value={editEventDesc} onChange={(e) => setEditEventDesc(e.target.value)} placeholder={editEventType === "annual_fee_posted" || editEventType === "annual_fee_refund" ? "Add a note (optional)" : ""} maxLength={1000} />
+                          <Label className="text-xs" htmlFor={fid(`event-${event.id}-desc`)}>{editEventType === "annual_fee_posted" || editEventType === "annual_fee_refund" ? t("Note") : t("Description")}</Label>
+                          <Input id={fid(`event-${event.id}-desc`)} className="h-8 text-sm" enterKeyHint="done" value={editEventDesc} onChange={(e) => setEditEventDesc(e.target.value)} placeholder={editEventType === "annual_fee_posted" || editEventType === "annual_fee_refund" ? t("Add a note (optional)") : ""} maxLength={1000} />
                         </div>
                         <div className="flex gap-1.5">
-                          <Button type="submit" size="sm" className="h-7 text-xs" disabled={submittingAction !== null || !editEventDate}>{submittingAction === "editEvent" ? "Saving..." : "Save"}</Button>
-                          <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" disabled={submittingAction !== null} onClick={cancelEditEvent}>Cancel</Button>
+                          <Button type="submit" size="sm" className="h-7 text-xs" disabled={submittingAction !== null || !editEventDate}>{submittingAction === "editEvent" ? t("Saving...") : t("Save")}</Button>
+                          <Button type="button" size="sm" variant="ghost" className="h-7 text-xs" disabled={submittingAction !== null} onClick={cancelEditEvent}>{t("Cancel")}</Button>
                         </div>
                       </form>
                     ) : (
                       <div className="flex-1 min-w-0 group">
                         <div className="flex items-center gap-2 flex-wrap">
                           <span className={`text-xs px-1.5 py-0.5 rounded-md font-medium ${meta.badgeColor}`}>
-                            {meta.label}
+                            {t(meta.label)}
                           </span>
                           <span className="text-xs text-muted-foreground">
                             {(event.event_type === "annual_fee_posted" || event.event_type === "annual_fee_refund") && (event.metadata_json as Record<string, unknown> | null)?.approximate_date
@@ -1362,7 +1376,7 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                             type="button"
                             onClick={() => startEditEvent(event)}
                             className="opacity-60 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity p-2.5 -m-1.5 rounded hover:bg-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                            aria-label={`Edit ${meta.label} event from ${formatDate(event.event_date)}`}
+                            aria-label={t("Edit {event} event from {date}", { event: t(meta.label), date: formatDate(event.event_date) })}
                           >
                             <Pencil className="h-3 w-3 text-muted-foreground" />
                           </button>
@@ -1378,23 +1392,23 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                                       await deleteEvent(event.id);
                                       setDeletingTimelineEventId(null);
                                       onUpdated();
-                                      toast.success("Event deleted");
+                                      toast.success(t("Event deleted"));
                                     } catch (e) {
-                                      toast.error(e instanceof Error ? e.message : "Failed to delete event");
+                                      toast.error(e instanceof Error ? e.message : t("Failed to delete event"));
                                     } finally {
                                       setSubmittingAction(null);
                                     }
                                   }}
                                   className="text-xs text-danger font-medium px-1 py-2 -my-1 rounded hover:underline disabled:opacity-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                                 >
-                                  {submittingAction === "deleteEvent" ? "Deleting..." : "Delete?"}
+                                  {submittingAction === "deleteEvent" ? t("Deleting...") : t("Delete?")}
                                 </button>
                                 <button
                                   type="button"
                                   disabled={submittingAction !== null}
                                   onClick={() => setDeletingTimelineEventId(null)}
                                   className="p-2.5 -m-1.5 rounded hover:bg-muted disabled:opacity-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                                  aria-label="Keep event"
+                                  aria-label={t("Keep event")}
                                 >
                                   <X className="h-3 w-3 text-muted-foreground" />
                                 </button>
@@ -1404,7 +1418,7 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                                 type="button"
                                 onClick={() => setDeletingTimelineEventId(event.id)}
                                 className="opacity-60 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity p-2.5 -m-1.5 rounded hover:bg-muted focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                                aria-label={`Delete ${meta.label} event from ${formatDate(event.event_date)}`}
+                                aria-label={t("Delete {event} event from {date}", { event: t(meta.label), date: formatDate(event.event_date) })}
                               >
                                 <Trash2 className="h-3 w-3 text-muted-foreground hover:text-danger" />
                               </button>
@@ -1434,10 +1448,10 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                           const rm = event.metadata_json as Record<string, unknown>;
                           return (
                             <div className="flex items-center gap-1.5 mt-1 flex-wrap">
-                              {!!rm.offer_points && <span className="text-xs bg-muted px-2 py-0.5 rounded">{Number(rm.offer_points).toLocaleString()} points</span>}
-                              {!!rm.offer_credit && <span className="text-xs bg-muted px-2 py-0.5 rounded">{formatCurrency(Number(rm.offer_credit))} credit</span>}
+                              {!!rm.offer_points && <span className="text-xs bg-muted px-2 py-0.5 rounded">{t("{points} points", { points: Number(rm.offer_points).toLocaleString() })}</span>}
+                              {!!rm.offer_credit && <span className="text-xs bg-muted px-2 py-0.5 rounded">{t("{amount} credit", { amount: formatCurrency(Number(rm.offer_credit)) })}</span>}
                               <Badge variant={rm.accepted !== false ? "success" : "secondary"} className="text-[10px]">
-                                {rm.accepted !== false ? "Accepted" : "Declined"}
+                                {rm.accepted !== false ? t("Accepted") : t("Declined")}
                               </Badge>
                             </div>
                           );
@@ -1459,7 +1473,7 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
           {card.status === "active" && (
             <Button type="button" size="sm" variant="destructive" className="gap-1.5" aria-expanded={showCloseForm} onClick={() => setShowCloseForm(!showCloseForm)}>
               <Ban className="h-3.5 w-3.5" />
-              Close Card
+              {t("Close Card")}
             </Button>
           )}
           {card.status === "closed" && (
@@ -1474,16 +1488,16 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                 try {
                   await reopenCard(card.id);
                   onUpdated();
-                  toast.success("Card reopened");
+                  toast.success(t("Card reopened"));
                 } catch (e) {
-                  toast.error(e instanceof Error ? e.message : "Failed to reopen card");
+                  toast.error(e instanceof Error ? e.message : t("Failed to reopen card"));
                 } finally {
                   setSubmittingAction(null);
                 }
               }}
             >
               <RefreshCw className="h-3.5 w-3.5" />
-              {submittingAction === "reopen" ? "Reopening..." : "Reopen Card"}
+              {submittingAction === "reopen" ? t("Reopening...") : t("Reopen Card")}
             </Button>
           )}
           {/* A real toggle, like the three beside it: aria-expanded has to be
@@ -1492,19 +1506,19 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
               typed. Route the collapse through the same Discard guard. */}
           <Button type="button" size="sm" variant="outline" className="gap-1.5" aria-expanded={showEditForm} onClick={() => { if (showEditForm) tryCloseEditForm(); else openEditForm(); }}>
             <Pencil className="h-3.5 w-3.5" />
-            Edit Card
+            {t("Edit Card")}
           </Button>
           {card.status === "active" && (
             <Button type="button" size="sm" variant="outline" className="gap-1.5" aria-expanded={showPCForm} onClick={() => setShowPCForm(!showPCForm)}>
               <ArrowLeftRight className="h-3.5 w-3.5" />
-              Product Change
+              {t("Product Change")}
             </Button>
           )}
           {/* The backend refuses a product-changed card: the fix would re-price the years before the change. */}
           {!card.events?.some((e) => e.event_type === "product_change") && (
             <Button type="button" size="sm" variant="outline" className="gap-1.5" onClick={() => setShowChangeTemplate(true)}>
               <Replace className="h-3.5 w-3.5" />
-              Wrong card?
+              {t("Wrong card?")}
             </Button>
           )}
           {showChangeTemplate && (
@@ -1516,7 +1530,7 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
           )}
           <Button type="button" size="sm" variant="outline" className="gap-1.5" aria-expanded={showEventForm} onClick={() => setShowEventForm(!showEventForm)}>
             <PlusCircle className="h-3.5 w-3.5" />
-            Add Event
+            {t("Add Event")}
           </Button>
           <Button
             type="button"
@@ -1526,7 +1540,7 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
             onClick={() => setConfirmingDelete(true)}
           >
             <Trash2 className="h-3.5 w-3.5" />
-            Delete Card
+            {t("Delete Card")}
           </Button>
         </div>
       </div>
@@ -1535,11 +1549,11 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
       {confirmingDelete && (
         <div className="rounded-lg border border-destructive/50 bg-destructive/5 p-3 space-y-2">
           <p className="text-sm font-medium text-danger break-words">
-            Permanently delete {card.card_name} and all its events, benefits, and bonuses?
+            {t("Permanently delete {name} and all its events, benefits, and bonuses?", { name: card.card_name })}
           </p>
           <div className="flex gap-2 justify-end">
             <Button type="button" size="sm" variant="outline" onClick={() => setConfirmingDelete(false)} disabled={submittingAction !== null}>
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button
               type="button"
@@ -1551,30 +1565,30 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                 try {
                   await deleteCard(card.id);
                   onDeleted?.();
-                  toast(`${card.card_name} deleted`, {
+                  toast(t("{name} deleted", { name: card.card_name }), {
                     action: {
-                      label: "Undo",
+                      label: t("Undo"),
                       onClick: async () => {
                         try {
                           await restoreCard(card.id);
-                          toast.success(`${card.card_name} restored`);
+                          toast.success(t("{name} restored", { name: card.card_name }));
                           onUpdated();
                         } catch {
-                          toast.error("Failed to restore card");
+                          toast.error(t("Failed to restore card"));
                         }
                       },
                     },
                     duration: 10000,
                   });
                 } catch (e) {
-                  toast.error(e instanceof Error ? e.message : "Failed to delete card");
+                  toast.error(e instanceof Error ? e.message : t("Failed to delete card"));
                 } finally {
                   setSubmittingAction(null);
                   setConfirmingDelete(false);
                 }
               }}
             >
-              {submittingAction === "delete" ? "Deleting..." : "Delete"}
+              {submittingAction === "delete" ? t("Deleting...") : t("Delete")}
             </Button>
           </div>
         </div>
@@ -1594,9 +1608,9 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Pencil className="h-4 w-4 text-primary" />
-              <h4 className="font-medium text-sm">Edit Card</h4>
+              <h4 className="font-medium text-sm">{t("Edit Card")}</h4>
             </div>
-            <Button type="button" size="sm" variant="ghost" className="h-7 w-7 p-0 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0" aria-label="Close edit card form" onClick={() => { tryCloseEditForm(); }}>
+            <Button type="button" size="sm" variant="ghost" className="h-7 w-7 p-0 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0" aria-label={t("Close edit card form")} onClick={() => { tryCloseEditForm(); }}>
               <X className="h-3.5 w-3.5" />
             </Button>
           </div>
@@ -1604,24 +1618,24 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
           {/* Identity */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label className="text-xs" htmlFor={fid("edit-name")}>Card Name</Label>
+              <Label className="text-xs" htmlFor={fid("edit-name")}>{t("Card Name")}</Label>
               <Input id={fid("edit-name")} className="h-8 text-sm" enterKeyHint="next" value={ef.card_name} onChange={(e) => updateEf("card_name", e.target.value)} maxLength={100} />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs" htmlFor={fid("edit-issuer")}>Issuer</Label>
+              <Label className="text-xs" htmlFor={fid("edit-issuer")}>{t("Issuer")}</Label>
               <Input id={fid("edit-issuer")} className="h-8 text-sm" enterKeyHint="next" value={ef.issuer} onChange={(e) => updateEf("issuer", e.target.value)} maxLength={100} />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs" htmlFor={fid("edit-network")}>Network</Label>
-              <Input id={fid("edit-network")} className="h-8 text-sm" enterKeyHint="next" value={ef.network} onChange={(e) => updateEf("network", e.target.value)} placeholder="e.g. Visa, Mastercard" maxLength={50} />
+              <Label className="text-xs" htmlFor={fid("edit-network")}>{t("Network")}</Label>
+              <Input id={fid("edit-network")} className="h-8 text-sm" enterKeyHint="next" value={ef.network} onChange={(e) => updateEf("network", e.target.value)} placeholder={t("e.g. Visa, Mastercard")} maxLength={50} />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs" htmlFor={fid("edit-type")}>Card Type</Label>
+              <Label className="text-xs" htmlFor={fid("edit-type")}>{t("Card Type")}</Label>
               <Select value={ef.card_type} onValueChange={(v) => updateEf("card_type", v)}>
                 <SelectTrigger id={fid("edit-type")} className="h-8 text-sm"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="personal">Personal</SelectItem>
-                  <SelectItem value="business">Business</SelectItem>
+                  <SelectItem value="personal">{t("Personal")}</SelectItem>
+                  <SelectItem value="business">{t("Business")}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -1630,19 +1644,19 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
           {/* Dates & Financials */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5" role="group" aria-labelledby={fid("edit-open-date-label")}>
-              <Label className="text-xs" id={fid("edit-open-date-label")}>Open Date</Label>
-              <DatePicker value={ef.open_date} onChange={(v) => updateEf("open_date", v)} placeholder="Select date" />
+              <Label className="text-xs" id={fid("edit-open-date-label")}>{t("Open Date")}</Label>
+              <DatePicker value={ef.open_date} onChange={(v) => updateEf("open_date", v)} placeholder={t("Select date")} />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs" htmlFor={fid("edit-af")}>Annual Fee ($)</Label>
+              <Label className="text-xs" htmlFor={fid("edit-af")}>{t("Annual Fee ($)")}</Label>
               <Input id={fid("edit-af")} className="h-8 text-sm" type="number" min="0" inputMode="numeric" enterKeyHint="next" value={ef.annual_fee} onChange={(e) => updateEf("annual_fee", e.target.value)} placeholder="0" />
             </div>
             <div className="space-y-1.5" role="group" aria-labelledby={fid("edit-af-date-label")}>
-              <Label className="text-xs" id={fid("edit-af-date-label")}>Next Fee Date</Label>
-              <DatePicker value={ef.annual_fee_date} onChange={(v) => updateEf("annual_fee_date", v)} placeholder="Select date" />
+              <Label className="text-xs" id={fid("edit-af-date-label")}>{t("Next Fee Date")}</Label>
+              <DatePicker value={ef.annual_fee_date} onChange={(v) => updateEf("annual_fee_date", v)} placeholder={t("Select date")} />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs" htmlFor={fid("edit-cl")}>Credit Limit ($)</Label>
+              <Label className="text-xs" htmlFor={fid("edit-cl")}>{t("Credit Limit ($)")}</Label>
               <Input id={fid("edit-cl")} className="h-8 text-sm" type="number" min="1" inputMode="numeric" enterKeyHint="next" value={ef.credit_limit} onChange={(e) => updateEf("credit_limit", e.target.value)} placeholder="0" />
             </div>
           </div>
@@ -1650,12 +1664,12 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
           {/* Signup Bonus */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label className="text-xs" htmlFor={fid("edit-sba")}>Signup Bonus Amount</Label>
-              <Input id={fid("edit-sba")} className="h-8 text-sm" type="number" min="1" inputMode="numeric" enterKeyHint="next" value={ef.signup_bonus_amount} onChange={(e) => updateEf("signup_bonus_amount", e.target.value)} placeholder="e.g. 60000" />
+              <Label className="text-xs" htmlFor={fid("edit-sba")}>{t("Signup Bonus Amount")}</Label>
+              <Input id={fid("edit-sba")} className="h-8 text-sm" type="number" min="1" inputMode="numeric" enterKeyHint="next" value={ef.signup_bonus_amount} onChange={(e) => updateEf("signup_bonus_amount", e.target.value)} placeholder={t("e.g. 60000")} />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs" htmlFor={fid("edit-sbt")}>Bonus Type</Label>
-              <Input id={fid("edit-sbt")} className="h-8 text-sm" enterKeyHint="next" value={ef.signup_bonus_type} onChange={(e) => updateEf("signup_bonus_type", e.target.value)} placeholder="e.g. points, miles" maxLength={50} />
+              <Label className="text-xs" htmlFor={fid("edit-sbt")}>{t("Bonus Type")}</Label>
+              <Input id={fid("edit-sbt")} className="h-8 text-sm" enterKeyHint="next" value={ef.signup_bonus_type} onChange={(e) => updateEf("signup_bonus_type", e.target.value)} placeholder={t("e.g. points, miles")} maxLength={50} />
             </div>
           </div>
 
@@ -1663,37 +1677,37 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
           <div className="space-y-3">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label className="text-xs" htmlFor={fid("edit-sr")}>Spend Requirement ($)</Label>
-                <Input id={fid("edit-sr")} className="h-8 text-sm" type="number" min="1" inputMode="numeric" enterKeyHint="next" value={ef.spend_requirement} onChange={(e) => updateEf("spend_requirement", e.target.value)} placeholder="e.g. 4000" />
+                <Label className="text-xs" htmlFor={fid("edit-sr")}>{t("Spend Requirement ($)")}</Label>
+                <Input id={fid("edit-sr")} className="h-8 text-sm" type="number" min="1" inputMode="numeric" enterKeyHint="next" value={ef.spend_requirement} onChange={(e) => updateEf("spend_requirement", e.target.value)} placeholder={t("e.g. 4000")} />
               </div>
               <div className="space-y-1.5" role="group" aria-labelledby={fid("edit-spend-deadline-label")}>
-                <Label className="text-xs" id={fid("edit-spend-deadline-label")}>Spend Deadline</Label>
-                <DatePicker value={ef.spend_deadline} onChange={(v) => updateEf("spend_deadline", v)} placeholder="Select date" />
+                <Label className="text-xs" id={fid("edit-spend-deadline-label")}>{t("Spend Deadline")}</Label>
+                <DatePicker value={ef.spend_deadline} onChange={(v) => updateEf("spend_deadline", v)} placeholder={t("Select date")} />
               </div>
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs" htmlFor={fid("edit-srn")}>Spend Reminder Notes</Label>
-              <Input id={fid("edit-srn")} className="h-8 text-sm" enterKeyHint="next" value={ef.spend_reminder_notes} onChange={(e) => updateEf("spend_reminder_notes", e.target.value)} placeholder="Optional notes" maxLength={1000} />
+              <Label className="text-xs" htmlFor={fid("edit-srn")}>{t("Spend Reminder Notes")}</Label>
+              <Input id={fid("edit-srn")} className="h-8 text-sm" enterKeyHint="next" value={ef.spend_reminder_notes} onChange={(e) => updateEf("spend_reminder_notes", e.target.value)} placeholder={t("Optional notes")} maxLength={1000} />
             </div>
           </div>
 
           {/* Tags — the backend takes at most 20 tags of 50 characters, so the
               field is capped a little above what that can spell. */}
           <div className="space-y-1.5">
-            <Label className="text-xs" htmlFor={fid("edit-tags")}>Tags (comma-separated)</Label>
-            <Input id={fid("edit-tags")} className="h-8 text-sm" enterKeyHint="done" value={ef.custom_tags} onChange={(e) => updateEf("custom_tags", e.target.value)} placeholder="e.g. travel, dining, keeper" maxLength={1040} />
+            <Label className="text-xs" htmlFor={fid("edit-tags")}>{t("Tags (comma-separated)")}</Label>
+            <Input id={fid("edit-tags")} className="h-8 text-sm" enterKeyHint="done" value={ef.custom_tags} onChange={(e) => updateEf("custom_tags", e.target.value)} placeholder={t("e.g. travel, dining, keeper")} maxLength={1040} />
           </div>
 
           {/* Card Art */}
           {(() => {
             if (!card.template_id) return null;
-            const tmpl = editTemplates.find((t) => t.id === card.template_id);
+            const tmpl = editTemplates.find((tpl) => tpl.id === card.template_id);
             if (!tmpl || tmpl.images.length <= 1) return null;
             return (
               <div className="space-y-1.5">
                 {/* role=group + aria-pressed, because selection was carried by a
                     border alone and each option announced its filename. */}
-                <Label className="text-xs" id={fid("edit-art-label")}>Card Art</Label>
+                <Label className="text-xs" id={fid("edit-art-label")}>{t("Card Art")}</Label>
                 <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-labelledby={fid("edit-art-label")}>
                   {tmpl.images.map((filename, i) => {
                     const selected = ef.card_image === filename || (ef.card_image === null && filename === tmpl.images[0]);
@@ -1702,7 +1716,7 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                         key={filename}
                         type="button"
                         aria-pressed={selected}
-                        aria-label={i === 0 ? "Default card art" : `Card art option ${i + 1}`}
+                        aria-label={i === 0 ? t("Default card art") : t("Card art option {n}", { n: i + 1 })}
                         onClick={() => updateEf("card_image", filename === tmpl.images[0] ? null : filename)}
                         className={`relative shrink-0 rounded-md overflow-hidden border-2 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                           selected
@@ -1735,30 +1749,30 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
               <div className="flex items-center gap-2 min-w-0">
                 <Lock className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
                 <div className="min-w-0">
-                  <p className="text-sm font-medium">Card details</p>
+                  <p className="text-sm font-medium">{t("Card details")}</p>
                   <p
                     className="text-xs text-muted-foreground truncate"
-                    title={secretEntry ? `${secretEntry.masked_pan} · expires ${secretEntry.exp_display}` : undefined}
+                    title={secretEntry ? t("{pan} · expires {exp}", { pan: secretEntry.masked_pan, exp: secretEntry.exp_display }) : undefined}
                   >
                     {secretStatus === "loading" || secretStatus === "idle" ? (
-                      "Checking for stored details\u2026"
+                      t("Checking for stored details…")
                     ) : secretStatus === "error" ? (
-                      "Couldn't load stored details."
+                      t("Couldn't load stored details.")
                     ) : secretEntry ? (
                       <>
                         <span className="font-mono tabular-nums">{secretEntry.masked_pan}</span>
-                        {" · expires "}
+                        {` · ${t("expires")} `}
                         {secretEntry.exp_display}
                       </>
                     ) : (
-                      "Optional. Number, expiry and security code, encrypted at rest."
+                      t("Optional. Number, expiry and security code, encrypted at rest.")
                     )}
                   </p>
                 </div>
               </div>
               {secretStatus === "error" ? (
                 <Button type="button" size="sm" variant="outline" className="h-8 shrink-0" onClick={() => { loadSecret(); }}>
-                  Retry
+                  {t("Retry")}
                 </Button>
               ) : (
                 /* Disabled until the lookup lands: offering "Add" over details
@@ -1771,7 +1785,7 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                   disabled={secretStatus !== "loaded"}
                   onClick={() => setShowSecretDialog(true)}
                 >
-                  {secretEntry ? "Edit" : "Add"}
+                  {secretEntry ? t("Edit") : t("Add")}
                 </Button>
               )}
             </div>
@@ -1779,9 +1793,9 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
 
           <div className="flex gap-2">
             <Button type="submit" size="sm" disabled={submittingAction !== null || !ef.card_name?.trim() || !ef.issuer?.trim()}>
-              {submittingAction === "edit" ? "Saving..." : "Save Changes"}
+              {submittingAction === "edit" ? t("Saving...") : t("Save Changes")}
             </Button>
-            <Button type="button" size="sm" variant="ghost" disabled={submittingAction !== null} onClick={() => { tryCloseEditForm(); }}>Cancel</Button>
+            <Button type="button" size="sm" variant="ghost" disabled={submittingAction !== null} onClick={() => { tryCloseEditForm(); }}>{t("Cancel")}</Button>
           </div>
         </form>
       )}
@@ -1799,9 +1813,9 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
       <ConfirmDialog
         open={showDiscardConfirm}
         onOpenChange={setShowDiscardConfirm}
-        title="Discard Changes"
-        description="You have unsaved changes. Discard them?"
-        confirmLabel="Discard"
+        title={t("Discard Changes")}
+        description={t("You have unsaved changes. Discard them?")}
+        confirmLabel={t("Discard")}
         variant="destructive"
         onConfirm={() => { setShowDiscardConfirm(false); setShowEditForm(false); }}
       />
@@ -1820,24 +1834,24 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Ban className="h-4 w-4 text-danger" />
-              <h4 className="font-medium text-sm">Close Card</h4>
+              <h4 className="font-medium text-sm">{t("Close Card")}</h4>
             </div>
-            <Button type="button" size="sm" variant="ghost" className="h-7 w-7 p-0 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0" aria-label="Dismiss close card form" onClick={() => { setShowCloseForm(false); setConfirmingClose(false); }}>
+            <Button type="button" size="sm" variant="ghost" className="h-7 w-7 p-0 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0" aria-label={t("Dismiss close card form")} onClick={() => { setShowCloseForm(false); setConfirmingClose(false); }}>
               <X className="h-3.5 w-3.5" />
             </Button>
           </div>
           <div className="space-y-2" role="group" aria-labelledby={fid("close-date-label")}>
-            <Label id={fid("close-date-label")}>Close Date</Label>
-            <DatePicker value={closeDate} onChange={setCloseDate} placeholder="Select close date" />
+            <Label id={fid("close-date-label")}>{t("Close Date")}</Label>
+            <DatePicker value={closeDate} onChange={setCloseDate} placeholder={t("Select close date")} />
           </div>
           {!confirmingClose ? (
-            <Button type="submit" size="sm" variant="destructive" disabled={!closeDate}>Close Card</Button>
+            <Button type="submit" size="sm" variant="destructive" disabled={!closeDate}>{t("Close Card")}</Button>
           ) : (
             <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 space-y-2">
-              <p className="text-sm text-danger">Are you sure? This card will be marked as closed.</p>
+              <p className="text-sm text-danger">{t("Are you sure? This card will be marked as closed.")}</p>
               <div className="flex gap-2">
-                <Button type="submit" size="sm" variant="destructive" disabled={submittingAction !== null}>{submittingAction === "close" ? "Closing..." : "Yes, Close"}</Button>
-                <Button type="button" size="sm" variant="outline" disabled={submittingAction !== null} onClick={() => setConfirmingClose(false)}>Cancel</Button>
+                <Button type="submit" size="sm" variant="destructive" disabled={submittingAction !== null}>{submittingAction === "close" ? t("Closing...") : t("Yes, Close")}</Button>
+                <Button type="button" size="sm" variant="outline" disabled={submittingAction !== null} onClick={() => setConfirmingClose(false)}>{t("Cancel")}</Button>
               </div>
             </div>
           )}
@@ -1858,9 +1872,9 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <ArrowLeftRight className="h-4 w-4 text-blue-500" />
-              <h4 className="font-medium text-sm">Product Change</h4>
+              <h4 className="font-medium text-sm">{t("Product Change")}</h4>
             </div>
-            <Button type="button" size="sm" variant="ghost" className="h-7 w-7 p-0 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0" aria-label="Close product change form" onClick={() => { setShowPCForm(false); resetPcForm(); }}>
+            <Button type="button" size="sm" variant="ghost" className="h-7 w-7 p-0 min-h-[44px] min-w-[44px] sm:min-h-0 sm:min-w-0" aria-label={t("Close product change form")} onClick={() => { setShowPCForm(false); resetPcForm(); }}>
               <X className="h-3.5 w-3.5" />
             </Button>
           </div>
@@ -1868,12 +1882,12 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
           {/* Issuer filter — switching it also clears the name, fee and network
               the previous template filled in. */}
           <div className="space-y-1.5">
-            <Label className="text-xs" htmlFor={fid("pc-issuer")}>Filter by Issuer</Label>
+            <Label className="text-xs" htmlFor={fid("pc-issuer")}>{t("Filter by Issuer")}</Label>
             <Select value={pcIssuerFilter} onValueChange={(v) => { setPcIssuerFilter(v); handlePcTemplateChange("custom"); }}>
               <SelectTrigger id={fid("pc-issuer")} className="h-8 text-sm"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="__current__">{card.issuer} (Current)</SelectItem>
-                <SelectItem value="__all__">All Issuers</SelectItem>
+                <SelectItem value="__current__">{t("{issuer} (Current)", { issuer: card.issuer })}</SelectItem>
+                <SelectItem value="__all__">{t("All Issuers")}</SelectItem>
                 {pcIssuers
                   .filter((iss) => iss.toLowerCase() !== card.issuer.toLowerCase())
                   .map((iss) => (
@@ -1885,14 +1899,14 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
 
           {/* Template selector */}
           <div className="space-y-1.5">
-            <Label className="text-xs" htmlFor={fid("pc-template")}>New Card Template</Label>
+            <Label className="text-xs" htmlFor={fid("pc-template")}>{t("New Card Template")}</Label>
             <Select value={pcSelectedTemplate} onValueChange={handlePcTemplateChange}>
-              <SelectTrigger id={fid("pc-template")} className="h-8 text-sm"><SelectValue placeholder="Select template" /></SelectTrigger>
+              <SelectTrigger id={fid("pc-template")} className="h-8 text-sm"><SelectValue placeholder={t("Select template")} /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="custom">Custom Card (No Template)</SelectItem>
-                {pcFilteredTemplates.map((t) => (
-                  <SelectItem key={t.id} value={t.id}>
-                    {t.name}{pcIssuerFilter !== "__all__" ? "" : ` (${t.issuer})`}
+                <SelectItem value="custom">{t("Custom Card (No Template)")}</SelectItem>
+                {pcFilteredTemplates.map((tpl) => (
+                  <SelectItem key={tpl.id} value={tpl.id}>
+                    {tpl.name}{pcIssuerFilter !== "__all__" ? "" : ` (${tpl.issuer})`}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -1902,11 +1916,11 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
           {/* Image picker */}
           {(() => {
             if (pcSelectedTemplate === "custom") return null;
-            const tmpl = pcTemplates.find((t) => t.id === pcSelectedTemplate);
+            const tmpl = pcTemplates.find((tpl) => tpl.id === pcSelectedTemplate);
             if (!tmpl || tmpl.images.length <= 1) return null;
             return (
               <div className="space-y-1.5">
-                <Label className="text-xs text-muted-foreground" id={fid("pc-art-label")}>Card Art</Label>
+                <Label className="text-xs text-muted-foreground" id={fid("pc-art-label")}>{t("Card Art")}</Label>
                 <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-labelledby={fid("pc-art-label")}>
                   {tmpl.images.map((filename, i) => {
                     const selected = pcSelectedImage === filename || (pcSelectedImage === null && filename === tmpl.images[0]);
@@ -1915,7 +1929,7 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                         key={filename}
                         type="button"
                         aria-pressed={selected}
-                        aria-label={i === 0 ? "Default card art" : `Card art option ${i + 1}`}
+                        aria-label={i === 0 ? t("Default card art") : t("Card art option {n}", { n: i + 1 })}
                         onClick={() => setPcSelectedImage(filename === tmpl.images[0] ? null : filename)}
                         className={`relative shrink-0 rounded-md overflow-hidden border-2 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                           selected
@@ -1944,7 +1958,7 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
           {/* Benefits preview */}
           {(() => {
             if (pcSelectedTemplate === "custom") return null;
-            const tmpl = pcTemplates.find((t) => t.id === pcSelectedTemplate);
+            const tmpl = pcTemplates.find((tpl) => tpl.id === pcSelectedTemplate);
             const credits = tmpl?.benefits?.credits;
             const thresholds = tmpl?.benefits?.spend_thresholds;
             const hasCredits = credits && credits.length > 0;
@@ -1954,12 +1968,12 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
               <div className="rounded-lg border bg-muted/20 p-3 space-y-1">
                 {hasCredits && (
                   <>
-                    <p className="text-xs font-medium text-muted-foreground">Credits:</p>
+                    <p className="text-xs font-medium text-muted-foreground">{t("Credits:")}</p>
                     {credits.map((c, i) => (
                       <div key={i} className="flex items-start justify-between gap-2 text-sm">
                         <span className="min-w-0 break-words">{c.name}</span>
                         <span className="text-muted-foreground text-xs shrink-0">
-                          {formatCurrency(c.amount)}{frequencyShort(c.frequency)} ({resetTypeLabel(c.reset_type)})
+                          {formatCurrency(c.amount)}{frequencyShort(c.frequency)} ({t(resetTypeLabel(c.reset_type))})
                         </span>
                       </div>
                     ))}
@@ -1967,12 +1981,12 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
                 )}
                 {hasThresholds && (
                   <>
-                    <p className="text-xs font-medium text-muted-foreground mt-2">Spend thresholds:</p>
-                    {thresholds.map((t, i) => (
+                    <p className="text-xs font-medium text-muted-foreground mt-2">{t("Spend thresholds:")}</p>
+                    {thresholds.map((th, i) => (
                       <div key={i} className="flex items-start justify-between gap-2 text-sm">
-                        <span className="min-w-0 break-words">{t.name}</span>
+                        <span className="min-w-0 break-words">{th.name}</span>
                         <span className="text-muted-foreground text-xs shrink-0">
-                          {formatCurrency(t.spend_required)}{frequencyShort(t.frequency)} ({resetTypeLabel(t.reset_type)})
+                          {formatCurrency(th.spend_required)}{frequencyShort(th.frequency)} ({t(resetTypeLabel(th.reset_type))})
                         </span>
                       </div>
                     ))}
@@ -1984,26 +1998,26 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
 
           {/* Card name */}
           <div className="space-y-1.5">
-            <Label className="text-xs" htmlFor={fid("pc-name")}>New Card Name</Label>
-            <Input id={fid("pc-name")} className="h-8 text-sm" enterKeyHint="next" value={pcName} onChange={(e) => setPcName(e.target.value)} placeholder="e.g. Freedom Unlimited" maxLength={100} />
+            <Label className="text-xs" htmlFor={fid("pc-name")}>{t("New Card Name")}</Label>
+            <Input id={fid("pc-name")} className="h-8 text-sm" enterKeyHint="next" value={pcName} onChange={(e) => setPcName(e.target.value)} placeholder={t("e.g. Freedom Unlimited")} maxLength={100} />
           </div>
 
           {/* Annual fee + Network */}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label className="text-xs" htmlFor={fid("pc-af")}>Annual Fee ($)</Label>
+              <Label className="text-xs" htmlFor={fid("pc-af")}>{t("Annual Fee ($)")}</Label>
               <Input id={fid("pc-af")} className="h-8 text-sm" type="number" min="0" inputMode="numeric" enterKeyHint="next" value={pcAnnualFee} onChange={(e) => setPcAnnualFee(e.target.value)} placeholder="0" />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs" htmlFor={fid("pc-network")}>Network</Label>
-              <Input id={fid("pc-network")} className="h-8 text-sm" enterKeyHint="next" value={pcNetwork} onChange={(e) => setPcNetwork(e.target.value)} placeholder="e.g. Visa" maxLength={50} />
+              <Label className="text-xs" htmlFor={fid("pc-network")}>{t("Network")}</Label>
+              <Input id={fid("pc-network")} className="h-8 text-sm" enterKeyHint="next" value={pcNetwork} onChange={(e) => setPcNetwork(e.target.value)} placeholder={t("e.g. Visa")} maxLength={50} />
             </div>
           </div>
 
           {/* Change date */}
           <div className="space-y-1.5" role="group" aria-labelledby={fid("pc-date-label")}>
-            <Label className="text-xs" id={fid("pc-date-label")}>Change Date</Label>
-            <DatePicker value={pcDate} onChange={setPcDate} placeholder="Select change date" />
+            <Label className="text-xs" id={fid("pc-date-label")}>{t("Change Date")}</Label>
+            <DatePicker value={pcDate} onChange={setPcDate} placeholder={t("Select change date")} />
           </div>
 
           {/* Sync benefits toggle */}
@@ -2014,7 +2028,7 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
               onCheckedChange={setPcSyncBenefits}
               disabled={pcSelectedTemplate === "custom"}
             />
-            <Label className="text-sm font-normal" htmlFor={fid("pc-sync")}>Update benefits from new template</Label>
+            <Label className="text-sm font-normal" htmlFor={fid("pc-sync")}>{t("Update benefits from new template")}</Label>
           </div>
 
           {/* Reset AF anniversary toggle */}
@@ -2024,7 +2038,7 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
               checked={pcResetAfAnniversary}
               onCheckedChange={setPcResetAfAnniversary}
             />
-            <Label className="text-sm font-normal" htmlFor={fid("pc-reset-af")}>Reset annual fee anniversary to change date</Label>
+            <Label className="text-sm font-normal" htmlFor={fid("pc-reset-af")}>{t("Reset annual fee anniversary to change date")}</Label>
           </div>
 
           {/* Upgrade bonus toggle */}
@@ -2034,40 +2048,40 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
               checked={pcUpgradeBonus}
               onCheckedChange={setPcUpgradeBonus}
             />
-            <Label className="text-sm font-normal" htmlFor={fid("pc-upgrade-bonus")}>Include upgrade bonus</Label>
+            <Label className="text-sm font-normal" htmlFor={fid("pc-upgrade-bonus")}>{t("Include upgrade bonus")}</Label>
           </div>
 
           {pcUpgradeBonus && (
             <div className="rounded-lg border bg-muted/20 p-3 space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label className="text-xs" htmlFor={fid("pc-bonus-amount")}>Bonus Amount</Label>
-                  <Input id={fid("pc-bonus-amount")} className="h-8 text-sm" type="number" min="1" inputMode="numeric" enterKeyHint="next" value={pcUpgradeBonusAmount} onChange={(e) => setPcUpgradeBonusAmount(e.target.value)} placeholder="e.g. 150000" />
+                  <Label className="text-xs" htmlFor={fid("pc-bonus-amount")}>{t("Bonus Amount")}</Label>
+                  <Input id={fid("pc-bonus-amount")} className="h-8 text-sm" type="number" min="1" inputMode="numeric" enterKeyHint="next" value={pcUpgradeBonusAmount} onChange={(e) => setPcUpgradeBonusAmount(e.target.value)} placeholder={t("e.g. 150000")} />
                 </div>
                 <div className="space-y-1.5">
-                  <Label className="text-xs" htmlFor={fid("pc-bonus-type")}>Bonus Type</Label>
-                  <Input id={fid("pc-bonus-type")} className="h-8 text-sm" enterKeyHint="next" value={pcUpgradeBonusType} onChange={(e) => setPcUpgradeBonusType(e.target.value)} placeholder="e.g. points, miles" maxLength={100} />
+                  <Label className="text-xs" htmlFor={fid("pc-bonus-type")}>{t("Bonus Type")}</Label>
+                  <Input id={fid("pc-bonus-type")} className="h-8 text-sm" enterKeyHint="next" value={pcUpgradeBonusType} onChange={(e) => setPcUpgradeBonusType(e.target.value)} placeholder={t("e.g. points, miles")} maxLength={100} />
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label className="text-xs" htmlFor={fid("pc-spend-req")}>Spend Requirement ($)</Label>
-                  <Input id={fid("pc-spend-req")} className="h-8 text-sm" type="number" min="1" inputMode="numeric" enterKeyHint="next" value={pcUpgradeSpendReq} onChange={(e) => setPcUpgradeSpendReq(e.target.value)} placeholder="e.g. 6000" />
+                  <Label className="text-xs" htmlFor={fid("pc-spend-req")}>{t("Spend Requirement ($)")}</Label>
+                  <Input id={fid("pc-spend-req")} className="h-8 text-sm" type="number" min="1" inputMode="numeric" enterKeyHint="next" value={pcUpgradeSpendReq} onChange={(e) => setPcUpgradeSpendReq(e.target.value)} placeholder={t("e.g. 6000")} />
                 </div>
                 <div className="space-y-1.5" role="group" aria-labelledby={fid("pc-spend-deadline-label")}>
-                  <Label className="text-xs" id={fid("pc-spend-deadline-label")}>Spend Deadline</Label>
-                  <DatePicker value={pcUpgradeSpendDeadline} onChange={setPcUpgradeSpendDeadline} placeholder="Select date" />
+                  <Label className="text-xs" id={fid("pc-spend-deadline-label")}>{t("Spend Deadline")}</Label>
+                  <DatePicker value={pcUpgradeSpendDeadline} onChange={setPcUpgradeSpendDeadline} placeholder={t("Select date")} />
                 </div>
               </div>
               <div className="space-y-1.5">
-                <Label className="text-xs" htmlFor={fid("pc-spend-notes")}>Spend Reminder Notes</Label>
-                <Input id={fid("pc-spend-notes")} className="h-8 text-sm" enterKeyHint="done" value={pcUpgradeSpendNotes} onChange={(e) => setPcUpgradeSpendNotes(e.target.value)} placeholder="Optional notes" maxLength={1000} />
+                <Label className="text-xs" htmlFor={fid("pc-spend-notes")}>{t("Spend Reminder Notes")}</Label>
+                <Input id={fid("pc-spend-notes")} className="h-8 text-sm" enterKeyHint="done" value={pcUpgradeSpendNotes} onChange={(e) => setPcUpgradeSpendNotes(e.target.value)} placeholder={t("Optional notes")} maxLength={1000} />
               </div>
             </div>
           )}
 
           <Button type="button" size="sm" onClick={handleProductChange} disabled={submittingAction !== null || !pcName?.trim() || !pcDate || (pcUpgradeBonus && !pcUpgradeBonusAmount)}>
-            {submittingAction === "productChange" ? "Saving..." : "Confirm Product Change"}
+            {submittingAction === "productChange" ? t("Saving...") : t("Confirm Product Change")}
           </Button>
         </form>
       )}

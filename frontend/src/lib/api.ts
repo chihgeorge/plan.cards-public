@@ -1,3 +1,4 @@
+import { msg, tNow } from "@/lib/i18n";
 import type {
   Profile,
   Card,
@@ -129,7 +130,8 @@ type ValidationErrorItem = { loc?: (string | number)[]; msg?: string };
  * Message shown when the server rejects the session. Exported so the store and
  * the shell can say the same thing rather than each inventing wording.
  */
-export const SESSION_EXPIRED_MESSAGE = "Your session has expired. Please sign in again.";
+// Stays English: translate where it is shown (tNow(SESSION_EXPIRED_MESSAGE)).
+export const SESSION_EXPIRED_MESSAGE = msg("Your session has expired. Please sign in again.");
 
 /**
  * Field names the generic snake_case → Sentence case rule gets wrong. Everything
@@ -137,21 +139,21 @@ export const SESSION_EXPIRED_MESSAGE = "Your session has expired. Please sign in
  * unlisted, so this stays short instead of drifting out of date.
  */
 const FIELD_LABELS: Record<string, string> = {
-  profile_id: "Profile",
-  card_id: "Card",
-  template_id: "Template",
-  new_template_id: "Template",
-  client_id: "Client ID",
-  client_secret: "Client secret",
-  issuer_url: "Issuer URL",
-  redirect_uri: "Redirect URI",
-  provider_name: "Provider",
-  target_mode: "Auth mode",
+  profile_id: msg("Profile"),
+  card_id: msg("Card"),
+  template_id: msg("Template"),
+  new_template_id: msg("Template"),
+  client_id: msg("Client ID"),
+  client_secret: msg("Client secret"),
+  issuer_url: msg("Issuer URL"),
+  redirect_uri: msg("Redirect URI"),
+  provider_name: msg("Provider"),
+  target_mode: msg("Auth mode"),
 };
 
 function humanizeField(name: string): string {
   const known = FIELD_LABELS[name];
-  if (known) return known;
+  if (known) return tNow(known);
   const spaced = name.replace(/_/g, " ").trim();
   return spaced.charAt(0).toUpperCase() + spaced.slice(1);
 }
@@ -172,7 +174,7 @@ function formatValidationItem(item: ValidationErrorItem): string {
   const msg = (item.msg ?? "is invalid").replace(/^Value error,\s*/i, "");
   if (!name) return msg;
   const label = humanizeField(name);
-  if (/^field required$/i.test(msg)) return `${label} is required`;
+  if (/^field required$/i.test(msg)) return tNow("{label} is required", { label });
   // Validators usually repeat the raw field name ("last_digits must be 4 or 5
   // digits") — print it once, and never in snake_case.
   if (msg.toLowerCase().startsWith(name.toLowerCase())) {
@@ -203,12 +205,12 @@ function errorMessage(body: unknown, fallback: string): string {
  * The status stays in the text — a self-hoster reporting a bug needs it.
  */
 function statusFallback(status: number): string {
-  if (status === 404) return "Not found — it may have been deleted already.";
-  if (status === 409) return "That conflicts with something already saved.";
-  if (status === 413) return "That was too large to upload.";
-  if (status === 429) return "Too many requests. Please wait a moment and try again.";
-  if (status >= 500) return `The server couldn't complete that request (${status}). Please try again.`;
-  return `That request couldn't be completed (${status}).`;
+  if (status === 404) return tNow("Not found — it may have been deleted already.");
+  if (status === 409) return tNow("That conflicts with something already saved.");
+  if (status === 413) return tNow("That was too large to upload.");
+  if (status === 429) return tNow("Too many requests. Please wait a moment and try again.");
+  if (status >= 500) return tNow("The server couldn't complete that request ({status}). Please try again.", { status });
+  return tNow("That request couldn't be completed ({status}).", { status });
 }
 
 /**
@@ -261,7 +263,7 @@ function unauthorized<T>(path: string): Promise<T> {
   if (announced && !SESSION_CHECK_PATHS.has(path)) {
     return new Promise<never>(() => {});
   }
-  return Promise.reject(new Error(SESSION_EXPIRED_MESSAGE));
+  return Promise.reject(new Error(tNow(SESSION_EXPIRED_MESSAGE)));
 }
 
 async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -284,7 +286,7 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
     // fetch only rejects for a transport failure — offline, DNS, TLS, CORS.
     // Its own message ("Failed to fetch" / "Load failed") is toasted verbatim
     // by call sites and means nothing to the person reading it.
-    throw new Error("Couldn't reach the server. Check your connection and try again.");
+    throw new Error(tNow("Couldn't reach the server. Check your connection and try again."));
   }
   if (res.status === 401) {
     // Sign-in rejections keep the server's reason and leave the session
@@ -293,13 +295,13 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
     // wrong sentence for a mistyped password.
     if (SIGN_IN_PATHS.has(path)) {
       const body = await res.json().catch(() => ({}));
-      throw new Error(errorMessage(body, "Sign-in failed. Check your details and try again."));
+      throw new Error(errorMessage(body, tNow("Sign-in failed. Check your details and try again.")));
     }
     return unauthorized<T>(path);
   }
   if (res.status === 403) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(errorMessage(body, "You don't have permission to do that."));
+    throw new Error(errorMessage(body, tNow("You don't have permission to do that.")));
   }
   if (res.status === 204) return undefined as T;
   if (!res.ok) {
@@ -603,7 +605,7 @@ export async function downloadDatabaseBackup(): Promise<void> {
       headers: token ? { Authorization: `Bearer ${token}` } : {},
     });
   } catch {
-    throw new Error("Couldn't reach the server. Check your connection and try again.");
+    throw new Error(tNow("Couldn't reach the server. Check your connection and try again."));
   }
   // Same 401 handling as apiFetch: without the dispatch an expired admin
   // session left the operator on a fully-rendered panel where everything
@@ -611,7 +613,7 @@ export async function downloadDatabaseBackup(): Promise<void> {
   if (res.status === 401) return unauthorized<void>("/api/admin/backup");
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(errorMessage(body, `Backup failed. ${statusFallback(res.status)}`));
+    throw new Error(errorMessage(body, tNow("Backup failed. {reason}", { reason: statusFallback(res.status) })));
   }
   const disposition = res.headers.get("content-disposition") || "";
   const match = disposition.match(/filename="?([^"';]+)"?/);
@@ -678,7 +680,7 @@ export const userUnlinkOAuth = (provider: string) =>
 export const getCardSecrets = () =>
   cardVaultEnabled
     ? apiFetch<CardSecretMasked[]>("/api/card-secrets")
-    : Promise.reject<CardSecretMasked[]>(new Error("Card details are turned off on this server"));
+    : Promise.reject<CardSecretMasked[]>(new Error(tNow("Card details are turned off on this server")));
 export const saveCardSecret = (cardId: number, data: CardSecretInput) =>
   apiFetch<CardSecretMasked>(`/api/card-secrets/${cardId}`, {
     method: "PUT",

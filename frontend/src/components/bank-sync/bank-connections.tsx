@@ -15,6 +15,7 @@ import {
 import { openPlaidLink } from "@/lib/plaid-link";
 import { useAppStore } from "@/hooks/use-app-store";
 import { formatDate } from "@/lib/utils";
+import { tNow, useT } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -24,6 +25,7 @@ const errorText = (e: unknown, fallback: string) => (e instanceof Error ? e.mess
 
 /** Admin panel "Banks" tab: connected banks, connect, link accounts, reconnect, disconnect. */
 export function BankConnections() {
+  const t = useT();
   const profiles = useAppStore((s) => s.profiles);
   const refresh = useAppStore((s) => s.refresh);
   const [items, setItems] = useState<PlaidItem[] | null>(null);
@@ -36,7 +38,7 @@ export function BankConnections() {
     try {
       setItems(await getPlaidItems());
     } catch (e) {
-      toast.error(errorText(e, "Couldn't load bank connections"));
+      toast.error(errorText(e, tNow("Couldn't load bank connections")));
       setItems([]);
     }
   }, []);
@@ -63,7 +65,7 @@ export function BankConnections() {
       await load();
       setImporting(data);
     } catch (e) {
-      toast.error(errorText(e, "Couldn't connect the bank"));
+      toast.error(errorText(e, t("Couldn't connect the bank")));
     } finally {
       setBusy(null);
     }
@@ -74,7 +76,7 @@ export function BankConnections() {
     try {
       setImporting(await getPlaidItemAccounts(item.id));
     } catch (e) {
-      toast.error(errorText(e, "Couldn't load the bank's accounts"));
+      toast.error(errorText(e, t("Couldn't load the bank's accounts")));
       await load(); // a sign-in error flips the status to Reconnect
     } finally {
       setBusy(null);
@@ -87,11 +89,11 @@ export function BankConnections() {
       const { link_token } = await createPlaidLinkToken(item.profile_id, item.id);
       if (await openPlaidLink(link_token)) {
         await markPlaidReconnected(item.id);
-        toast.success("Bank reconnected");
+        toast.success(t("Bank reconnected"));
         await load();
       }
     } catch (e) {
-      toast.error(errorText(e, "Couldn't reconnect the bank"));
+      toast.error(errorText(e, t("Couldn't reconnect the bank")));
     } finally {
       setBusy(null);
     }
@@ -101,25 +103,25 @@ export function BankConnections() {
     if (!disconnecting) return;
     try {
       await disconnectPlaidItem(disconnecting.id);
-      toast.success("Bank disconnected");
+      toast.success(t("Bank disconnected"));
       setDisconnecting(null);
       await Promise.all([load(), refresh()]);
     } catch (e) {
-      toast.error(errorText(e, "Couldn't disconnect the bank"));
+      toast.error(errorText(e, t("Couldn't disconnect the bank")));
     }
   };
 
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        Connected banks are checked once a day for annual fees and statement credits on linked cards.
+        {t("Connected banks are checked once a day for annual fees and statement credits on linked cards.")}
       </p>
 
       <div className="flex flex-wrap items-center gap-2">
         {profiles.length > 1 && (
           <Select value={selectedProfile} onValueChange={setProfileId}>
-            <SelectTrigger className="w-44" aria-label="Profile to connect a bank for">
-              <SelectValue placeholder="Choose a profile" />
+            <SelectTrigger className="w-44" aria-label={t("Profile to connect a bank for")}>
+              <SelectValue placeholder={t("Choose a profile")} />
             </SelectTrigger>
             <SelectContent>
               {profiles.map((p) => (
@@ -130,39 +132,41 @@ export function BankConnections() {
         )}
         <Button size="sm" onClick={connect} disabled={!selectedProfile || busy !== null}>
           {busy === "connect" ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-          Connect a bank
+          {t("Connect a bank")}
         </Button>
       </div>
 
       {items === null ? (
         <div className="flex justify-center py-6"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
       ) : items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">No banks connected yet.</p>
+        <p className="text-sm text-muted-foreground">{t("No banks connected yet.")}</p>
       ) : (
         <ul className="divide-y rounded-lg border">
           {items.map((item) => (
             <li key={item.id} className="flex flex-wrap items-center gap-2 p-3">
               <div className="min-w-0 flex-1">
                 <div className="text-sm font-medium">
-                  {item.institution_name ?? "Bank"}
+                  {item.institution_name ?? t("Bank")}
                   {profiles.length > 1 && <span className="text-muted-foreground"> · {profileName(item.profile_id)}</span>}
                 </div>
                 <div className="text-xs text-muted-foreground">
                   {item.status === "login_required"
-                    ? "The bank needs you to sign in again"
-                    : `Last synced: ${item.last_synced_at ? formatDate(item.last_synced_at.slice(0, 10)) : "never"}`}
+                    ? t("The bank needs you to sign in again")
+                    : t("Last synced: {date}", {
+                        date: item.last_synced_at ? formatDate(item.last_synced_at.slice(0, 10)) : t("never"),
+                      })}
                 </div>
               </div>
               {item.status === "login_required" ? (
-                <Button size="sm" onClick={() => reconnect(item)} disabled={busy !== null}>Reconnect</Button>
+                <Button size="sm" onClick={() => reconnect(item)} disabled={busy !== null}>{t("Reconnect")}</Button>
               ) : (
                 <Button size="sm" variant="outline" onClick={() => linkAccounts(item)} disabled={busy !== null}>
                   {busy === `link-${item.id}` && <Loader2 className="h-4 w-4 animate-spin" />}
-                  Link accounts
+                  {t("Link accounts")}
                 </Button>
               )}
               <Button size="sm" variant="ghost" onClick={() => setDisconnecting(item)} disabled={busy !== null}>
-                Disconnect
+                {t("Disconnect")}
               </Button>
             </li>
           ))}
@@ -182,10 +186,13 @@ export function BankConnections() {
       <ConfirmDialog
         open={disconnecting !== null}
         onOpenChange={(v) => !v && setDisconnecting(null)}
-        title="Disconnect bank"
-        description={`Stop syncing ${disconnecting?.institution_name ?? "this bank"}? Its cards, fees and credits already recorded stay; the cards are just no longer linked. If you connect it again later, its recent credits come to Review bank credits instead of being counted again.`}
-        confirmLabel="Disconnect"
-        pendingLabel="Disconnecting…"
+        title={t("Disconnect bank")}
+        description={t(
+          "Stop syncing {bank}? Its cards, fees and credits already recorded stay; the cards are just no longer linked. If you connect it again later, its recent credits come to Review bank credits instead of being counted again.",
+          { bank: disconnecting?.institution_name ?? t("this bank") },
+        )}
+        confirmLabel={t("Disconnect")}
+        pendingLabel={t("Disconnecting…")}
         variant="destructive"
         onConfirm={disconnect}
       />

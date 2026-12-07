@@ -1,4 +1,5 @@
 import { addMonthsClamped, parseDateStr } from "@/lib/utils";
+import { tNow } from "@/lib/i18n";
 
 export type Proximity = "far" | "soon" | "imminent" | "overdue";
 
@@ -62,24 +63,24 @@ export function getNextFeeInfo(
     // it rendered as a literal "Next fee ~-212 days", in orange.
     const overdueDays = Math.abs(daysUntil);
     proximity = "overdue";
-    if (overdueDays === 1) label = "was due yesterday";
-    else label = `was due ${overdueDays} days ago`;
+    if (overdueDays === 1) label = tNow("was due yesterday");
+    else label = tNow("was due {n} days ago", { n: overdueDays });
     return { nextDate: next, proximity, label, daysUntil, overdue: true };
   }
 
   if (daysUntil <= 14) {
     proximity = "imminent";
-    if (daysUntil === 0) label = "around now";
-    else if (daysUntil === 1) label = "~tomorrow";
-    else label = `~${daysUntil} days`;
+    if (daysUntil === 0) label = tNow("around now");
+    else if (daysUntil === 1) label = tNow("~tomorrow");
+    else label = tNow("~{n} days", { n: daysUntil });
   } else if (daysUntil <= 90) {
     proximity = "soon";
     const weeks = Math.round(daysUntil / 7);
-    label = `~${weeks} week${weeks !== 1 ? "s" : ""}`;
+    label = weeks === 1 ? tNow("~{n} week", { n: weeks }) : tNow("~{n} weeks", { n: weeks });
   } else {
     proximity = "far";
     const months = Math.round(daysUntil / 30);
-    label = `~${months} month${months !== 1 ? "s" : ""}`;
+    label = months === 1 ? tNow("~{n} month", { n: months }) : tNow("~{n} months", { n: months });
   }
 
   return { nextDate: next, proximity, label, daysUntil, overdue: false };

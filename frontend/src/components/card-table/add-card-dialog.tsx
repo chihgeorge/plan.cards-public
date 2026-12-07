@@ -22,6 +22,7 @@ import { formatCurrency, parseIntStrict, parseMoneyField } from "@/lib/utils";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import { Check } from "lucide-react";
+import { tNow, useT } from "@/lib/i18n";
 
 interface AddCardDialogProps {
   profiles: Profile[];
@@ -32,9 +33,9 @@ interface AddCardDialogProps {
 }
 
 /** "a profile", "a card name and an issuer", "a profile, a card name and an issuer" */
-function joinList(items: string[]): string {
+function joinList(items: string[], t: ReturnType<typeof useT>): string {
   if (items.length <= 1) return items[0] ?? "";
-  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+  return t("{list} and {last}", { list: items.slice(0, -1).join(t(", ")), last: items[items.length - 1] });
 }
 
 /** "Julie_Mehretu.png" -> "Julie Mehretu", so the art options don't announce
@@ -44,6 +45,7 @@ function prettyImageName(filename: string): string {
 }
 
 export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfileId }: AddCardDialogProps) {
+  const t = useT();
   const [templates, setTemplates] = useState<CardTemplate[]>([]);
   const [templatesLoading, setTemplatesLoading] = useState(false);
   const [templatesError, setTemplatesError] = useState(false);
@@ -90,14 +92,14 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
     setTemplatesLoading(true);
     setTemplatesError(false);
     getTemplates()
-      .then((t) => {
-        setTemplates(t);
+      .then((list) => {
+        setTemplates(list);
         setTemplatesLoading(false);
       })
       .catch(() => {
         setTemplatesError(true);
         setTemplatesLoading(false);
-        toast.error("Failed to load card templates");
+        toast.error(tNow("Failed to load card templates"));
       });
   }, []);
 
@@ -130,7 +132,7 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
     setVersions([]);
     setSelectedVersion("current");
     if (templateId === "custom") return;
-    const tmpl = templates.find((t) => t.id === templateId);
+    const tmpl = templates.find((tpl) => tpl.id === templateId);
     if (tmpl) {
       setCardName(tmpl.name);
       setIssuer(tmpl.issuer);
@@ -142,7 +144,7 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
       getTemplateVersions(issuer, cardName).then((v) => {
         setVersions(v);
       }).catch(() => {
-        toast.error("Failed to load template versions");
+        toast.error(t("Failed to load template versions"));
       });
     }
   };
@@ -150,7 +152,7 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
   const handleVersionChange = (versionId: string) => {
     setSelectedVersion(versionId);
     if (versionId === "current") {
-      const tmpl = templates.find((t) => t.id === selectedTemplate);
+      const tmpl = templates.find((tpl) => tpl.id === selectedTemplate);
       if (tmpl) {
         setAnnualFee(tmpl.annual_fee?.toString() || "0");
       }
@@ -163,41 +165,41 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
   };
 
   const issuers = useMemo(
-    () => [...new Set(templates.map((t) => t.issuer))].sort(),
+    () => [...new Set(templates.map((tpl) => tpl.issuer))].sort(),
     [templates],
   );
 
   const filteredTemplates = useMemo(
     () =>
-      templates.filter((t) => {
+      templates.filter((tpl) => {
         // Never filter out the current selection — otherwise picking a
         // discontinued card and then typing in the search box makes the chosen
         // template vanish from its own dropdown.
-        if (t.id === selectedTemplate) return true;
+        if (tpl.id === selectedTemplate) return true;
         // Cards whose program has ended stay available behind a toggle rather
         // than being removed: this app tracks closed cards too, so backfilling
         // a card you held years ago is a legitimate reason to reach for a
         // template that nobody can apply for today.
-        if (!showUnavailable && t.status !== "active") return false;
-        if (issuerFilter !== "all" && t.issuer !== issuerFilter) return false;
+        if (!showUnavailable && tpl.status !== "active") return false;
+        if (issuerFilter !== "all" && tpl.issuer !== issuerFilter) return false;
         if (!templateSearch) return true;
         const q = templateSearch.toLowerCase();
-        return t.name.toLowerCase().includes(q) || t.issuer.toLowerCase().includes(q);
+        return tpl.name.toLowerCase().includes(q) || tpl.issuer.toLowerCase().includes(q);
       }),
     [templates, templateSearch, issuerFilter, showUnavailable, selectedTemplate],
   );
 
   const unavailableCount = useMemo(
-    () => templates.filter((t) => t.status !== "active").length,
+    () => templates.filter((tpl) => tpl.status !== "active").length,
     [templates],
   );
 
   const formatDateStr = (d: Date | undefined) => d ? format(d, "yyyy-MM-dd") : null;
 
   const missingRequired = [
-    !profileId && "a profile",
-    !cardName.trim() && "a card name",
-    !issuer.trim() && "an issuer",
+    !profileId && t("a profile"),
+    !cardName.trim() && t("a card name"),
+    !issuer.trim() && t("an issuer"),
   ].filter(Boolean) as string[];
 
   const handleSubmit = async () => {
@@ -224,21 +226,21 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
         network: network || null,
         card_type: cardType,
         open_date: formatDateStr(openDate),
-        annual_fee: parseMoneyField(annualFee, "Annual fee"),
-        credit_limit: parseMoneyField(creditLimit, "Credit limit"),
+        annual_fee: parseMoneyField(annualFee, t("Annual fee")),
+        credit_limit: parseMoneyField(creditLimit, t("Credit limit")),
         spend_reminder_enabled: spendReminderEnabled,
-        spend_requirement: parseMoneyField(spendRequirement, "Spend requirement"),
+        spend_requirement: parseMoneyField(spendRequirement, t("Spend requirement")),
         spend_deadline: formatDateStr(spendDeadline),
         spend_reminder_notes: spendReminderNotes || null,
-        signup_bonus_amount: parseMoneyField(signupBonusAmount, "Signup bonus amount"),
+        signup_bonus_amount: parseMoneyField(signupBonusAmount, t("Signup bonus amount")),
         signup_bonus_type: signupBonusType || null,
       });
       resetForm();
       onCreated();
       onClose();
-      toast.success(`${cardName} added`);
+      toast.success(t("{name} added", { name: cardName }));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Failed to add card");
+      toast.error(e instanceof Error ? e.message : t("Failed to add card"));
     } finally {
       setSubmitting(false);
     }
@@ -327,8 +329,8 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
           onPointerDownOutside={guardDismiss}
         >
           <DialogHeader className="px-6 pt-6 pr-14 shrink-0">
-            <DialogTitle>Add Card</DialogTitle>
-            <DialogDescription>Add a new card from a template or create a custom entry.</DialogDescription>
+            <DialogTitle>{t("Add Card")}</DialogTitle>
+            <DialogDescription>{t("Add a new card from a template or create a custom entry.")}</DialogDescription>
           </DialogHeader>
 
           <form
@@ -337,10 +339,10 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
           >
             <div>
               <Label htmlFor={fid("profile")}>
-                Profile <span aria-hidden="true" className="text-danger">*</span>
+                {t("Profile")} <span aria-hidden="true" className="text-danger">*</span>
               </Label>
               <Select value={profileId} onValueChange={setProfileId}>
-                <SelectTrigger id={fid("profile")}><SelectValue placeholder="Select profile" /></SelectTrigger>
+                <SelectTrigger id={fid("profile")}><SelectValue placeholder={t("Select profile")} /></SelectTrigger>
                 <SelectContent>
                   {profiles.map((p) => (
                     <SelectItem key={p.id} value={p.id.toString()}>{p.name}</SelectItem>
@@ -350,13 +352,13 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
             </div>
 
             <div>
-              <Label htmlFor={fid("template")}>Template</Label>
+              <Label htmlFor={fid("template")}>{t("Template")}</Label>
               <div className="grid grid-cols-[1fr_auto] gap-1.5 mb-1.5">
                 <Input
                   id={fid("template-search")}
                   type="search"
-                  aria-label="Search card templates"
-                  placeholder="Search templates..."
+                  aria-label={t("Search card templates")}
+                  placeholder={t("Search templates...")}
                   value={templateSearch}
                   onChange={(e) => setTemplateSearch(e.target.value)}
                   autoComplete="off"
@@ -374,13 +376,13 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
                 <Select value={issuerFilter} onValueChange={setIssuerFilter}>
                   <SelectTrigger
                     className="w-[130px]"
-                    aria-label="Filter templates by issuer"
-                    title={issuerFilter === "all" ? "All Issuers" : issuerFilter}
+                    aria-label={t("Filter templates by issuer")}
+                    title={issuerFilter === "all" ? t("All Issuers") : issuerFilter}
                   >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All Issuers</SelectItem>
+                    <SelectItem value="all">{t("All Issuers")}</SelectItem>
                     {issuers.map((iss) => (
                       <SelectItem key={iss} value={iss} title={iss}>{iss}</SelectItem>
                     ))}
@@ -388,15 +390,15 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
                 </Select>
               </div>
               <Select value={selectedTemplate} onValueChange={handleTemplateChange}>
-                <SelectTrigger id={fid("template")}><SelectValue placeholder="Select template" /></SelectTrigger>
+                <SelectTrigger id={fid("template")}><SelectValue placeholder={t("Select template")} /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="custom">Custom Card</SelectItem>
-                  {filteredTemplates.map((t) => (
-                    <SelectItem key={t.id} value={t.id}>
-                      {t.name} ({t.issuer})
-                      {t.status !== "active" && (
+                  <SelectItem value="custom">{t("Custom Card")}</SelectItem>
+                  {filteredTemplates.map((tpl) => (
+                    <SelectItem key={tpl.id} value={tpl.id}>
+                      {tpl.name} ({tpl.issuer})
+                      {tpl.status !== "active" && (
                         <span className="ml-1.5 text-xs text-muted-foreground">
-                          {t.status === "discontinued" ? "· discontinued" : "· closed to new"}
+                          · {tpl.status === "discontinued" ? t("discontinued") : t("closed to new")}
                         </span>
                       )}
                     </SelectItem>
@@ -404,24 +406,24 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
                   {/* Otherwise the list silently collapses to "Custom Card" and
                       nothing points at the toggle that would bring cards back. */}
                   {templatesLoading && filteredTemplates.length === 0 && (
-                    <div className="px-2 py-3 text-xs text-muted-foreground">Loading templates…</div>
+                    <div className="px-2 py-3 text-xs text-muted-foreground">{t("Loading templates…")}</div>
                   )}
                   {!templatesLoading && filteredTemplates.length === 0 && (
                     <div className="px-2 py-3 text-xs text-muted-foreground">
                       {templatesError
-                        ? "Templates couldn't be loaded — retry below."
+                        ? t("Templates couldn't be loaded — retry below.")
                         : templates.length === 0
-                        ? "No templates available."
+                        ? t("No templates available.")
                         : !showUnavailable && unavailableCount > 0
-                        ? "No matching templates. Discontinued and closed cards are hidden — use the toggle below."
-                        : "No matching templates."}
+                        ? t("No matching templates. Discontinued and closed cards are hidden — use the toggle below.")
+                        : t("No matching templates.")}
                     </div>
                   )}
                 </SelectContent>
               </Select>
               {templatesError && (
                 <div className="mt-1.5 flex flex-wrap items-center gap-2">
-                  <p className="text-xs text-danger">Couldn&apos;t load card templates.</p>
+                  <p className="text-xs text-danger">{t("Couldn't load card templates.")}</p>
                   <Button
                     type="button"
                     size="sm"
@@ -430,7 +432,7 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
                     onClick={loadTemplates}
                     disabled={templatesLoading}
                   >
-                    {templatesLoading ? "Retrying…" : "Retry"}
+                    {templatesLoading ? t("Retrying…") : t("Retry")}
                   </Button>
                 </div>
               )}
@@ -441,8 +443,10 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
                   className="mt-1.5 inline-flex items-center min-h-[44px] sm:min-h-0 rounded px-1 -mx-1 text-xs text-muted-foreground hover:text-foreground underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {showUnavailable
-                    ? "Hide discontinued cards"
-                    : `Show ${unavailableCount} discontinued or closed card${unavailableCount === 1 ? "" : "s"}`}
+                    ? t("Hide discontinued cards")
+                    : unavailableCount === 1
+                    ? t("Show {n} discontinued or closed card", { n: unavailableCount })
+                    : t("Show {n} discontinued or closed cards", { n: unavailableCount })}
                 </button>
               )}
             </div>
@@ -450,13 +454,13 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
             {/* Version picker */}
             {selectedTemplate !== "custom" && versions.length > 1 && (
               <div>
-                <Label htmlFor={fid("version")}>Version</Label>
+                <Label htmlFor={fid("version")}>{t("Version")}</Label>
                 <Select value={selectedVersion} onValueChange={handleVersionChange}>
                   <SelectTrigger id={fid("version")}><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {versions.map((v) => (
                       <SelectItem key={v.version_id} value={v.is_current ? "current" : v.version_id}>
-                        {v.is_current ? "Current" : v.name} — {formatCurrency(v.annual_fee ?? 0)}/yr
+                        {v.is_current ? t("Current") : v.name} — {t("{amount}/yr", { amount: formatCurrency(v.annual_fee ?? 0) })}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -477,7 +481,7 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
                 <div className="rounded-lg border bg-muted/20 p-3 space-y-1 max-h-40 overflow-y-auto scrollbar-thin">
                   {hasCredits && (
                     <>
-                      <p className="text-xs font-medium text-muted-foreground">Credits that will be auto-created:</p>
+                      <p className="text-xs font-medium text-muted-foreground">{t("Credits that will be auto-created:")}</p>
                       {credits.map((c, i) => (
                         <div key={i} className="flex items-start justify-between gap-2 text-sm">
                           <span className="min-w-0 break-words">{c.name}</span>
@@ -490,12 +494,12 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
                   )}
                   {hasThresholds && (
                     <>
-                      <p className="text-xs font-medium text-muted-foreground mt-2">Spend thresholds that will be tracked:</p>
-                      {thresholds.map((t, i) => (
+                      <p className="text-xs font-medium text-muted-foreground mt-2">{t("Spend thresholds that will be tracked:")}</p>
+                      {thresholds.map((th, i) => (
                         <div key={i} className="flex items-start justify-between gap-2 text-sm">
-                          <span className="min-w-0 break-words">{t.name}</span>
+                          <span className="min-w-0 break-words">{th.name}</span>
                           <span className="text-muted-foreground text-xs shrink-0">
-                            {formatCurrency(t.spend_required)}{frequencyShort(t.frequency)} ({resetTypeLabel(t.reset_type)})
+                            {formatCurrency(th.spend_required)}{frequencyShort(th.frequency)} ({resetTypeLabel(th.reset_type)})
                           </span>
                         </div>
                       ))}
@@ -510,7 +514,7 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
               <div className="space-y-1.5">
                 {/* role=group + aria-pressed, because selection was carried by a
                     border alone and each option announced its filename. */}
-                <Label className="text-xs text-muted-foreground" id={fid("art-label")}>Card Art</Label>
+                <Label className="text-xs text-muted-foreground" id={fid("art-label")}>{t("Card Art")}</Label>
                 <div className="flex gap-2 overflow-x-auto pb-1" role="group" aria-labelledby={fid("art-label")}>
                   {selectedTmpl.images.map((filename, i) => {
                     const selected = selectedImage === filename || (selectedImage === null && i === 0);
@@ -519,7 +523,7 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
                         key={filename}
                         type="button"
                         aria-pressed={selected}
-                        aria-label={i === 0 ? "Default card art" : `Card art: ${prettyImageName(filename)}`}
+                        aria-label={i === 0 ? t("Default card art") : t("Card art: {name}", { name: prettyImageName(filename) })}
                         onClick={() => setSelectedImage(i === 0 ? null : filename)}
                         className={`relative shrink-0 rounded-md overflow-hidden border-2 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${
                           selected
@@ -547,7 +551,7 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
             <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto_1fr] gap-3">
               <div>
                 <Label htmlFor={fid("card-name")}>
-                  Card Name <span aria-hidden="true" className="text-danger">*</span>
+                  {t("Card Name")} <span aria-hidden="true" className="text-danger">*</span>
                 </Label>
                 <Input
                   id={fid("card-name")}
@@ -559,7 +563,7 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
                 />
               </div>
               <div>
-                <Label htmlFor={fid("last-digits")}>Last 4/5</Label>
+                <Label htmlFor={fid("last-digits")}>{t("Last 4/5")}</Label>
                 {/* Digits-only field: without inputMode the QWERTY keyboard came
                     up and every typed letter silently disappeared. */}
                 <Input
@@ -575,7 +579,7 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
               </div>
               <div>
                 <Label htmlFor={fid("issuer")}>
-                  Issuer <span aria-hidden="true" className="text-danger">*</span>
+                  {t("Issuer")} <span aria-hidden="true" className="text-danger">*</span>
                 </Label>
                 <Input
                   id={fid("issuer")}
@@ -590,7 +594,7 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
-                <Label htmlFor={fid("network")}>Network</Label>
+                <Label htmlFor={fid("network")}>{t("Network")}</Label>
                 <Input
                   id={fid("network")}
                   enterKeyHint="next"
@@ -601,12 +605,12 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
                 />
               </div>
               <div>
-                <Label htmlFor={fid("type")}>Type</Label>
+                <Label htmlFor={fid("type")}>{t("Type")}</Label>
                 <Select value={cardType} onValueChange={setCardType}>
                   <SelectTrigger id={fid("type")}><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="personal">Personal</SelectItem>
-                    <SelectItem value="business">Business</SelectItem>
+                    <SelectItem value="personal">{t("Personal")}</SelectItem>
+                    <SelectItem value="business">{t("Business")}</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
@@ -615,14 +619,14 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
                     group instead of the trigger — the same shape the Edit Card
                     form uses (card-detail-content.tsx:1606). An id alone would
                     have left the trigger announcing "Select date, button". */}
-                <Label id={fid("open-date-label")}>Open Date</Label>
-                <DatePicker value={openDate} onChange={setOpenDate} placeholder="Select date" />
+                <Label id={fid("open-date-label")}>{t("Open Date")}</Label>
+                <DatePicker value={openDate} onChange={setOpenDate} placeholder={t("Select date")} />
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label htmlFor={fid("annual-fee")}>Annual Fee</Label>
+                <Label htmlFor={fid("annual-fee")}>{t("Annual Fee")}</Label>
                 <Input
                   id={fid("annual-fee")}
                   type="number"
@@ -635,7 +639,7 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
                 />
               </div>
               <div>
-                <Label htmlFor={fid("credit-limit")}>Credit Limit</Label>
+                <Label htmlFor={fid("credit-limit")}>{t("Credit Limit")}</Label>
                 <Input
                   id={fid("credit-limit")}
                   type="number"
@@ -650,7 +654,7 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
 
             <div className="border rounded-xl p-3 space-y-3">
               <div className="flex items-center justify-between">
-                <h4 id={fid("spend-reminder-label")} className="font-medium text-sm">Spend Reminder</h4>
+                <h4 id={fid("spend-reminder-label")} className="font-medium text-sm">{t("Spend Reminder")}</h4>
                 <Switch
                   id={fid("spend-reminder")}
                   aria-labelledby={fid("spend-reminder-label")}
@@ -662,7 +666,7 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
                 <div className="space-y-3">
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <Label htmlFor={fid("spend-req")}>Spend Requirement ($)</Label>
+                      <Label htmlFor={fid("spend-req")}>{t("Spend Requirement ($)")}</Label>
                       <Input
                         id={fid("spend-req")}
                         type="number"
@@ -674,13 +678,13 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
                       />
                     </div>
                     <div role="group" aria-labelledby={fid("spend-deadline-label")}>
-                      <Label id={fid("spend-deadline-label")}>Deadline</Label>
-                      <DatePicker value={spendDeadline} onChange={setSpendDeadline} placeholder="Select date" />
+                      <Label id={fid("spend-deadline-label")}>{t("Deadline")}</Label>
+                      <DatePicker value={spendDeadline} onChange={setSpendDeadline} placeholder={t("Select date")} />
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div>
-                      <Label htmlFor={fid("sba")}>Signup Bonus Amount</Label>
+                      <Label htmlFor={fid("sba")}>{t("Signup Bonus Amount")}</Label>
                       <Input
                         id={fid("sba")}
                         type="number"
@@ -692,25 +696,25 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
                       />
                     </div>
                     <div>
-                      <Label htmlFor={fid("sbt")}>Bonus Type</Label>
+                      <Label htmlFor={fid("sbt")}>{t("Bonus Type")}</Label>
                       <Input
                         id={fid("sbt")}
                         enterKeyHint="next"
                         value={signupBonusType}
                         onChange={(e) => setSignupBonusType(e.target.value)}
-                        placeholder="e.g. Ultimate Rewards"
+                        placeholder={t("e.g. Ultimate Rewards")}
                         maxLength={100}
                       />
                     </div>
                   </div>
                   <div>
-                    <Label htmlFor={fid("notes")}>Notes</Label>
+                    <Label htmlFor={fid("notes")}>{t("Notes")}</Label>
                     <Input
                       id={fid("notes")}
                       enterKeyHint="done"
                       value={spendReminderNotes}
                       onChange={(e) => setSpendReminderNotes(e.target.value)}
-                      placeholder="e.g. Need to hit $4k in 3 months"
+                      placeholder={t("e.g. Need to hit $4k in 3 months")}
                       maxLength={1000}
                     />
                   </div>
@@ -725,14 +729,14 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
                 disabled={submitting || missingRequired.length > 0}
                 aria-describedby={fid("submit-hint")}
               >
-                {submitting ? "Adding..." : "Add Card"}
+                {submitting ? t("Adding...") : t("Add Card")}
               </Button>
               {/* The button used to sit dead from the moment the dialog opened
                   with nothing naming the blocker. Always mounted, because a live
                   region that appears at the same moment as its text doesn't
                   reliably announce. */}
               <p id={fid("submit-hint")} aria-live="polite" className="text-xs text-muted-foreground text-center">
-                {missingRequired.length > 0 ? `Add ${joinList(missingRequired)} to continue.` : ""}
+                {missingRequired.length > 0 ? t("Add {items} to continue.", { items: joinList(missingRequired, t) }) : ""}
               </p>
             </div>
           </form>
@@ -742,9 +746,9 @@ export function AddCardDialog({ profiles, open, onClose, onCreated, defaultProfi
       <ConfirmDialog
         open={showDiscardConfirm}
         onOpenChange={setShowDiscardConfirm}
-        title="Discard Card?"
-        description="This form has details you haven't saved. Discard them?"
-        confirmLabel="Discard"
+        title={t("Discard Card?")}
+        description={t("This form has details you haven't saved. Discard them?")}
+        confirmLabel={t("Discard")}
         variant="destructive"
         onConfirm={() => { setShowDiscardConfirm(false); resetForm(); onClose(); }}
       />

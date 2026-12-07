@@ -10,6 +10,7 @@ import { getNextFeeInfo } from "@/lib/fee-utils";
 import { getTemplateImageUrl, getTemplateImageVariantUrl, PLACEHOLDER_IMAGE_URL } from "@/lib/api";
 import { useColorExtraction } from "@/hooks/use-color-extraction";
 import { Clock, CalendarClock, Lock } from "lucide-react";
+import { useT } from "@/lib/i18n";
 
 interface CardShowcaseTileProps {
   card: Card;
@@ -44,8 +45,8 @@ const MONEY_BONUS_TYPES = new Set([
   "usd",
 ]);
 
-function formatBonusValue(amount: number | null | undefined, type: string | null | undefined): string {
-  const label = (type || "points").trim();
+function formatBonusValue(amount: number | null | undefined, type: string | null | undefined, t: ReturnType<typeof useT>): string {
+  const label = (type || t("points")).trim();
   if (amount == null) return label;
   return MONEY_BONUS_TYPES.has(label.toLowerCase())
     ? `${formatCurrency(amount)} ${label}`
@@ -62,6 +63,7 @@ export function CardShowcaseTile({ card, onClick, profileName, hasDetails }: Car
   const [usePlaceholder, setUsePlaceholder] = useState(false);
   const [imgError, setImgError] = useState(false);
   const today = useToday();
+  const t = useT();
 
   useEffect(() => {
     setUsePlaceholder(false);
@@ -134,7 +136,7 @@ export function CardShowcaseTile({ card, onClick, profileName, hasDetails }: Car
           variant={card.status === "active" ? "success" : "secondary"}
           className="absolute top-2 right-2 text-[10px]"
         >
-          {titleCase(card.status)}
+          {t(titleCase(card.status))}
         </Badge>
       </div>
 
@@ -166,7 +168,7 @@ export function CardShowcaseTile({ card, onClick, profileName, hasDetails }: Car
             <Badge variant="outline" className="text-[10px]">{card.network}</Badge>
           )}
           <Badge variant="outline" className="text-[10px]">
-            {card.card_type === "personal" ? "Personal" : "Business"}
+            {card.card_type === "personal" ? t("Personal") : t("Business")}
           </Badge>
           {/* A fixed slot with two states rather than an icon that only appears
               when set — absence alone would be ambiguous between "nothing
@@ -174,11 +176,11 @@ export function CardShowcaseTile({ card, onClick, profileName, hasDetails }: Car
           {hasDetails !== undefined && (
             <span
               className={`ml-auto self-center ${hasDetails ? "text-muted-foreground" : "text-muted-foreground/25"}`}
-              title={hasDetails ? "Card details stored" : "No card details stored"}
+              title={hasDetails ? t("Card details stored") : t("No card details stored")}
             >
               <Lock className="h-3 w-3" aria-hidden="true" />
               <span className="sr-only">
-                {hasDetails ? "Card details stored" : "No card details stored"}
+                {hasDetails ? t("Card details stored") : t("No card details stored")}
               </span>
             </span>
           )}
@@ -186,11 +188,11 @@ export function CardShowcaseTile({ card, onClick, profileName, hasDetails }: Car
 
         <div className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs">
           <div>
-            <span className="text-muted-foreground">Opened</span>
+            <span className="text-muted-foreground">{t("Opened")}</span>
             <p className="font-medium">{formatDate(card.open_date)}</p>
           </div>
           <div>
-            <span className="text-muted-foreground">Annual Fee</span>
+            <span className="text-muted-foreground">{t("Annual Fee")}</span>
             <p className="font-medium">{formatCurrency(card.annual_fee)}</p>
           </div>
         </div>
@@ -210,7 +212,7 @@ export function CardShowcaseTile({ card, onClick, profileName, hasDetails }: Car
           return (
             <div className={`flex items-center gap-1.5 text-xs ${colorClass}`}>
               <CalendarClock className="h-3 w-3 shrink-0" />
-              <span>{nextFeeInfo.overdue ? `Fee ${nextFeeInfo.label}` : `Next fee ${nextFeeInfo.label}`}</span>
+              <span>{nextFeeInfo.overdue ? t("Fee {label}", { label: nextFeeInfo.label }) : t("Next fee {label}", { label: nextFeeInfo.label })}</span>
             </div>
           );
         })()}
@@ -221,14 +223,13 @@ export function CardShowcaseTile({ card, onClick, profileName, hasDetails }: Car
           // The countdown is the whole point of the chip, so it never truncates:
           // the description shrinks and the days stay pinned to the right.
           const countdown =
-            days === null ? null : days < 0 ? `(${Math.abs(days)}d overdue)` : `(${days}d left)`;
-          const description = `${
-            card.signup_bonus_amount
-              ? `Earn ${formatBonusValue(card.signup_bonus_amount, card.signup_bonus_type)} — `
-              : ""
-          }${
-            card.spend_requirement ? formatCurrency(card.spend_requirement) : "Spend"
-          } by ${formatDate(card.spend_deadline)}`;
+            days === null ? null : days < 0 ? t("({n}d overdue)", { n: Math.abs(days) }) : t("({n}d left)", { n: days });
+          const spendBy = card.spend_requirement
+            ? t("{amount} by {date}", { amount: formatCurrency(card.spend_requirement), date: formatDate(card.spend_deadline) })
+            : t("Spend by {date}", { date: formatDate(card.spend_deadline) });
+          const description = card.signup_bonus_amount
+            ? `${t("Earn {bonus}", { bonus: formatBonusValue(card.signup_bonus_amount, card.signup_bonus_type, t) })} — ${spendBy}`
+            : spendBy;
           return (
             <div className={`flex items-center gap-1.5 text-xs rounded-lg px-2 py-1.5 ${
               isDeadlinePassed()
@@ -252,19 +253,21 @@ export function CardShowcaseTile({ card, onClick, profileName, hasDetails }: Car
           const days = Math.ceil((dl.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
           const past = days < 0;
           const approaching = days <= 30 && days >= 0;
-          const label = bonus.bonus_source === "retention" ? "Retention" : "Upgrade";
-          const countdown = past ? `(${Math.abs(days)}d overdue)` : `(${days}d left)`;
-          const description = `${
-            bonus.bonus_amount
-              ? `${label}: ${formatBonusValue(bonus.bonus_amount, bonus.bonus_type)}${
-                  bonus.bonus_credit_amount != null
-                    ? ` + ${formatCurrency(bonus.bonus_credit_amount)} credit`
-                    : ""
-                } — `
-              : `${label} — `
-          }${
-            bonus.spend_requirement ? formatCurrency(bonus.spend_requirement) : "Spend"
-          } by ${formatDate(bonus.spend_deadline)}`;
+          const label = bonus.bonus_source === "retention" ? t("Retention") : t("Upgrade");
+          const countdown = past ? t("({n}d overdue)", { n: Math.abs(days) }) : t("({n}d left)", { n: days });
+          const value = bonus.bonus_amount ? formatBonusValue(bonus.bonus_amount, bonus.bonus_type, t) : "";
+          const head = !bonus.bonus_amount
+            ? label
+            : t("{label}: {value}", {
+                label,
+                value: bonus.bonus_credit_amount != null
+                  ? t("{bonus} + {amount} credit", { bonus: value, amount: formatCurrency(bonus.bonus_credit_amount) })
+                  : value,
+              });
+          const spendBy = bonus.spend_requirement
+            ? t("{amount} by {date}", { amount: formatCurrency(bonus.spend_requirement), date: formatDate(bonus.spend_deadline) })
+            : t("Spend by {date}", { date: formatDate(bonus.spend_deadline) });
+          const description = `${head} — ${spendBy}`;
           return (
             <div key={bonus.id} className={`flex items-center gap-1.5 text-xs rounded-lg px-2 py-1.5 ${
               past

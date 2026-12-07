@@ -7,6 +7,7 @@ import { cn, formatCurrency, parseDateStr } from "@/lib/utils";
 import { getNextFeeInfo } from "@/lib/fee-utils";
 import { useToday } from "@/hooks/use-timezone";
 import { PastFeesDialog } from "./past-fees-dialog";
+import { useT } from "@/lib/i18n";
 
 export function PortfolioWidget({
   className,
@@ -15,6 +16,7 @@ export function PortfolioWidget({
   className?: string;
   onCardClick?: (cardId: number) => void;
 }) {
+  const t = useT();
   const { cards, profiles, selectedProfileId } = useAppStore();
   const today = useToday();
   const [showPastFees, setShowPastFees] = useState(false);
@@ -85,17 +87,17 @@ export function PortfolioWidget({
   // an opened card is a green CreditCard, a closed one a red XCircle. "Closed"
   // was drawing a rising TrendingUp, which reads as growth.
   const statCards = [
-    { key: "active", label: "Active Cards", value: stats.active, icon: CreditCard, color: "text-green-500" },
-    { key: "closed", label: "Closed Cards", value: stats.closed, icon: XCircle, color: "text-red-500" },
-    { key: "thisYear", label: `${today.getFullYear()} Estimated Fees`, value: formatCurrency(stats.thisYearFees), icon: CalendarDays, color: "text-blue-500" },
-    { key: "lifetime", label: "Lifetime Annual Fees", value: formatCurrency(stats.lifetimeFees), icon: DollarSign, color: "text-orange-500" },
+    { key: "active", label: t("Active Cards"), value: stats.active, icon: CreditCard, color: "text-green-500" },
+    { key: "closed", label: t("Closed Cards"), value: stats.closed, icon: XCircle, color: "text-red-500" },
+    { key: "thisYear", label: t("{year} Estimated Fees", { year: today.getFullYear() }), value: formatCurrency(stats.thisYearFees), icon: CalendarDays, color: "text-blue-500" },
+    { key: "lifetime", label: t("Lifetime Annual Fees"), value: formatCurrency(stats.lifetimeFees), icon: DollarSign, color: "text-orange-500" },
   ] as const;
 
   return (
     <div className={cn("bg-card rounded-xl border p-5 space-y-4", className)}>
       <div className="flex items-center gap-2">
         <Building2 className="h-5 w-5 text-purple-500" />
-        <h2 className="font-semibold">Portfolio Overview</h2>
+        <h2 className="font-semibold">{t("Portfolio Overview")}</h2>
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
@@ -108,7 +110,7 @@ export function PortfolioWidget({
               <p className="text-xs text-muted-foreground">{s.label}</p>
               {isLifetime && (
                 <p className="text-[11px] text-primary font-medium inline-flex items-center gap-0.5">
-                  View by year
+                  {t("View by year")}
                   <ChevronRight className="h-3 w-3" />
                 </p>
               )}
@@ -147,7 +149,7 @@ export function PortfolioWidget({
 
       {stats.issuerBreakdown.length > 0 && (
         <div className="space-y-2 pt-2 border-t">
-          <p className="text-xs font-medium text-muted-foreground">Active Cards by Issuer</p>
+          <p className="text-xs font-medium text-muted-foreground">{t("Active Cards by Issuer")}</p>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-x-4 gap-y-1 text-sm">
             {stats.issuerBreakdown.map(([issuer, count]) => (
               <div key={issuer} className="flex items-center justify-between gap-2">

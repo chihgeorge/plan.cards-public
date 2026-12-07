@@ -212,6 +212,7 @@ Disconnecting a bank, or deleting the profile it belongs to, also removes the co
 - **Product change history** — full chain of product changes with event tracking
 - **Import / export** — back up and restore your data as JSON
 - **Flexible auth** — open access, single password, multi-user, or OAuth (Google, GitHub, etc.)
+- **English or Traditional Chinese (繁體中文)** — a language button in the top bar, the mobile menu and the sign-in page; the choice is saved in the browser. Card, benefit and issuer names and server messages stay in English
 - **446 community card templates** — pre-built YAML templates across 37 issuer directories
 
 ## Card Templates

@@ -16,11 +16,15 @@ import {
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { toast } from "sonner";
 import { Download, Upload } from "lucide-react";
+import { useT } from "@/lib/i18n";
+
+type T = ReturnType<typeof useT>;
 
 /** "1 card" / "2 cards" — every other count in the app pluralizes conditionally. */
-function plural(count: number, noun: string, pluralNoun = `${noun}s`) {
-  return `${count} ${count === 1 ? noun : pluralNoun}`;
-}
+const cardCount = (t: T, n: number) => (n === 1 ? t("{n} card", { n }) : t("{n} cards", { n }));
+const profileCount = (t: T, n: number) => (n === 1 ? t("{n} profile", { n }) : t("{n} profiles", { n }));
+const eventCount = (t: T, n: number) => (n === 1 ? t("{n} event", { n }) : t("{n} events", { n }));
+const duplicateCount = (t: T, n: number) => (n === 1 ? t("{n} duplicate", { n }) : t("{n} duplicates", { n }));
 
 interface ImportExportDialogProps {
   profiles: Profile[];
@@ -37,6 +41,7 @@ export function ImportExportDialog({
   onClose,
   onImported,
 }: ImportExportDialogProps) {
+  const t = useT();
   const [exportProfileId, setExportProfileId] = useState<string>(selectedProfileId);
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -99,9 +104,9 @@ export function ImportExportDialog({
       a.download = `cct_export_${profileName}_${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      toast.success("Export downloaded");
+      toast.success(t("Export downloaded"));
     } catch (e) {
-      setExportError(e instanceof Error ? e.message : "Export failed");
+      setExportError(e instanceof Error ? e.message : t("Export failed"));
     } finally {
       setExporting(false);
     }
@@ -118,13 +123,13 @@ export function ImportExportDialog({
       try {
         const data = JSON.parse(ev.target?.result as string) as ExportData;
         if (!data.version || !data.profiles) {
-          setImportError("Invalid export file format");
+          setImportError(t("Invalid export file format"));
           setImportFile(null);
           return;
         }
         setImportFile(data);
       } catch {
-        setImportError("Failed to parse JSON file");
+        setImportError(t("Failed to parse JSON file"));
         setImportFile(null);
       }
     };
@@ -133,7 +138,7 @@ export function ImportExportDialog({
     // screen and the Import button stayed gated on importFile, so the dialog
     // simply looked like it had ignored the file.
     reader.onerror = () => {
-      setImportError(`Couldn't read ${file.name}. Check the file and try again.`);
+      setImportError(t("Couldn't read {file}. Check the file and try again.", { file: file.name }));
       setImportFile(null);
     };
     reader.readAsText(file);
@@ -147,10 +152,10 @@ export function ImportExportDialog({
   // string has to stay recoverable from a title, same as the two nav bars do.
   const exportProfileName =
     exportProfileId === "all"
-      ? "All Profiles"
+      ? t("All Profiles")
       : profiles.find((p) => p.id.toString() === exportProfileId)?.name;
   const targetProfile = profiles.find((p) => p.id.toString() === targetProfileId);
-  const targetProfileName = targetProfile?.name ?? "the selected profile";
+  const targetProfileName = targetProfile?.name ?? t("the selected profile");
 
   const handleImport = async () => {
     if (!importFile || importing) return;
@@ -162,18 +167,23 @@ export function ImportExportDialog({
       const result = await importProfiles(importFile, importMode, target);
       const skippedMsg =
         result.cards_skipped > 0
-          ? `, ${plural(result.cards_skipped, "duplicate")} skipped`
+          ? t(", {duplicates} skipped", { duplicates: duplicateCount(t, result.cards_skipped) })
           : "";
       setImportResult(
-        `Imported ${plural(result.profiles_imported, "profile")}, ${plural(result.cards_imported, "card")}, ${plural(result.events_imported, "event")}${skippedMsg}`
+        t("Imported {profiles}, {cards}, {events}{skipped}", {
+          profiles: profileCount(t, result.profiles_imported),
+          cards: cardCount(t, result.cards_imported),
+          events: eventCount(t, result.events_imported),
+          skipped: skippedMsg,
+        })
       );
       setImportFile(null);
       setImportFileName("");
       if (fileInputRef.current) fileInputRef.current.value = "";
       onImported();
-      toast.success(`Imported ${plural(result.cards_imported, "card")}${skippedMsg}`);
+      toast.success(t("Imported {cards}{skipped}", { cards: cardCount(t, result.cards_imported), skipped: skippedMsg }));
     } catch (e) {
-      setImportError(e instanceof Error ? e.message : "Import failed");
+      setImportError(e instanceof Error ? e.message : t("Import failed"));
     } finally {
       setImporting(false);
     }
@@ -210,21 +220,21 @@ export function ImportExportDialog({
             the absolutely-positioned X away with the content. */}
         <DialogContent className="max-w-md max-h-[85vh] flex flex-col p-0 gap-0">
           <DialogHeader className="p-6 pb-4 border-b space-y-1.5">
-            <DialogTitle>Import / Export</DialogTitle>
-            <DialogDescription>Export profiles as JSON or import from a file.</DialogDescription>
+            <DialogTitle>{t("Import / Export")}</DialogTitle>
+            <DialogDescription>{t("Export profiles as JSON or import from a file.")}</DialogDescription>
           </DialogHeader>
 
           <div className="flex-1 overflow-y-auto p-6 space-y-6">
             {/* Export Section */}
             <div className="space-y-3">
-              <h3 className="text-sm font-medium">Export</h3>
+              <h3 className="text-sm font-medium">{t("Export")}</h3>
               <div className="flex gap-2">
                 <Select value={exportProfileId} onValueChange={setExportProfileId}>
-                  <SelectTrigger className="flex-1 min-w-0" aria-label="Profile to export" title={exportProfileName}>
-                    <SelectValue placeholder="Select profile" />
+                  <SelectTrigger className="flex-1 min-w-0" aria-label={t("Profile to export")} title={exportProfileName}>
+                    <SelectValue placeholder={t("Select profile")} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All Profiles</SelectItem>
+                    <SelectItem value="all">{t("All Profiles")}</SelectItem>
                     {profiles.map((p) => (
                       <SelectItem key={p.id} value={p.id.toString()}>
                         {p.name}
@@ -234,7 +244,7 @@ export function ImportExportDialog({
                 </Select>
                 <Button onClick={handleExport} disabled={exporting} className="shrink-0">
                   <Download className="h-4 w-4 mr-1" aria-hidden="true" />
-                  {exporting ? "Exporting..." : "Download"}
+                  {exporting ? t("Exporting...") : t("Download")}
                 </Button>
               </div>
               {/* Next to the control that failed. This used to share one `error`
@@ -251,9 +261,9 @@ export function ImportExportDialog({
 
             {/* Import Section */}
             <div className="space-y-3">
-              <h3 className="text-sm font-medium">Import</h3>
+              <h3 className="text-sm font-medium">{t("Import")}</h3>
               <Label htmlFor={fileInputId} className="sr-only">
-                Export file to import
+                {t("Export file to import")}
               </Label>
               <input
                 id={fileInputId}
@@ -267,26 +277,28 @@ export function ImportExportDialog({
               {importFile && (
                 <div className="space-y-3">
                   <p className="text-sm text-muted-foreground break-words" title={importFileName}>
-                    File: {importFileName} &mdash;{" "}
-                    {plural(importFile.profiles.length, "profile")},{" "}
-                    {plural(importedCardCount, "card")}
+                    {t("File: {file} — {profiles}, {cards}", {
+                      file: importFileName,
+                      profiles: profileCount(t, importFile.profiles.length),
+                      cards: cardCount(t, importedCardCount),
+                    })}
                   </p>
 
                   <Select value={importMode} onValueChange={setImportMode}>
-                    <SelectTrigger aria-label="Import mode">
+                    <SelectTrigger aria-label={t("Import mode")}>
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="new">New Profiles</SelectItem>
-                      <SelectItem value="override">Override Existing</SelectItem>
-                      <SelectItem value="merge">Merge Into Existing</SelectItem>
+                      <SelectItem value="new">{t("New Profiles")}</SelectItem>
+                      <SelectItem value="override">{t("Override Existing")}</SelectItem>
+                      <SelectItem value="merge">{t("Merge Into Existing")}</SelectItem>
                     </SelectContent>
                   </Select>
 
                   {importMode !== "new" && (
                     <Select value={targetProfileId} onValueChange={setTargetProfileId}>
-                      <SelectTrigger aria-label="Target profile" title={targetProfile?.name}>
-                        <SelectValue placeholder="Select target profile" />
+                      <SelectTrigger aria-label={t("Target profile")} title={targetProfile?.name}>
+                        <SelectValue placeholder={t("Select target profile")} />
                       </SelectTrigger>
                       <SelectContent>
                         {profiles.map((p) => (
@@ -300,8 +312,9 @@ export function ImportExportDialog({
 
                   {importMode === "override" && (
                     <p className="text-sm text-danger">
-                      Warning: this will delete every card and event in{" "}
-                      <span className="font-medium">{targetProfileName}</span> before importing.
+                      {t("Warning: this will delete every card and event in")}{" "}
+                      <span className="font-medium">{targetProfileName}</span>{" "}
+                      {t("before importing.")}
                     </p>
                   )}
 
@@ -311,7 +324,7 @@ export function ImportExportDialog({
                     className="w-full"
                   >
                     <Upload className="h-4 w-4 mr-1" aria-hidden="true" />
-                    {importing ? "Importing..." : "Import"}
+                    {importing ? t("Importing...") : t("Import")}
                   </Button>
                 </div>
               )}
@@ -338,11 +351,15 @@ export function ImportExportDialog({
       <ConfirmDialog
         open={confirmOverride}
         onOpenChange={setConfirmOverride}
-        title="Replace this profile's data?"
-        description={`Every card and event in "${targetProfileName}" will be permanently deleted and replaced with the ${plural(importedCardCount, "card")} in ${importFileName || "this file"}. This cannot be undone.`}
-        confirmLabel="Replace"
-        pendingLabel="Replacing…"
-        cancelLabel="Cancel"
+        title={t("Replace this profile's data?")}
+        description={t("Every card and event in \"{profile}\" will be permanently deleted and replaced with the {cards} in {file}. This cannot be undone.", {
+          profile: targetProfileName,
+          cards: cardCount(t, importedCardCount),
+          file: importFileName || t("this file"),
+        })}
+        confirmLabel={t("Replace")}
+        pendingLabel={t("Replacing…")}
+        cancelLabel={t("Cancel")}
         variant="destructive"
         onConfirm={async () => {
           await handleImport();

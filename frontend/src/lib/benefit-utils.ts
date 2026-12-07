@@ -1,27 +1,29 @@
+import { tNow } from "@/lib/i18n";
+
 export function frequencyLabel(frequency: string): string {
   switch (frequency) {
-    case "monthly": return "Monthly";
-    case "quarterly": return "Quarterly";
-    case "semi_annual": return "Semi-Annual";
-    case "annual": return "Annual";
+    case "monthly": return tNow("Monthly");
+    case "quarterly": return tNow("Quarterly");
+    case "semi_annual": return tNow("Semi-Annual");
+    case "annual": return tNow("Annual");
     default: return frequency;
   }
 }
 
 export function frequencyShort(frequency: string): string {
   switch (frequency) {
-    case "monthly": return "/mo";
-    case "quarterly": return "/qtr";
-    case "semi_annual": return "/6mo";
-    case "annual": return "/yr";
+    case "monthly": return tNow("/mo");
+    case "quarterly": return tNow("/qtr");
+    case "semi_annual": return tNow("/6mo");
+    case "annual": return tNow("/yr");
     default: return "";
   }
 }
 
 export function resetTypeLabel(resetType: string): string {
   switch (resetType) {
-    case "calendar": return "Calendar";
-    case "cardiversary": return "Cardiversary";
+    case "calendar": return tNow("Calendar");
+    case "cardiversary": return tNow("Cardiversary");
     default: return resetType;
   }
 }
