@@ -16,6 +16,19 @@ heading.
 - If you saved Chinese, a page shows English for a moment while it loads.
 - The "Next fee" countdown on a card's page and an error message already on screen keep the old language after you switch, until the page changes. The tooltip date on the "Next fee" tile is always English.
 
+## [1.9.0.0] - 2026-12-04
+
+### Added
+- Fix a card that was saved as the wrong card. The card's page has a "Wrong card?" button that opens a searchable list of card templates. Picking one changes the card's name, annual fee and credits to the new card's, without adding a product change to its history. Fees the bank already posted are kept, and approximate fee dates are rebuilt from the open date. Credit you already used, and your bank sync credit rules, move to the same credit on the new card when it has one.
+
+### Changed
+- Card search finds cards from partial words, abbreviations and small typos. "sapp pref" finds Chase Sapphire Preferred, and "American Express" finds Amex cards. This works in the bank import dialog and in the new "Wrong card?" list.
+- When you import from a bank, the suggested card no longer needs the bank's account name to match a template word for word. When two cards are about equally likely, no card is suggested and you pick one.
+
+### Known limits
+- "Wrong card?" is not offered for a card that has a product change in its history. Delete the card and add it again instead.
+- Changing the card replaces a nickname you gave it, and its personal or business setting, with the new template's.
+
 ## [1.8.0.0] - 2026-12-04
 
 ### Added

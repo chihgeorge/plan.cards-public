@@ -7,6 +7,7 @@ import { getTemplates, importPlaidAccounts } from "@/lib/api";
 import { useAppStore } from "@/hooks/use-app-store";
 import { toDateStr } from "@/lib/utils";
 import { tNow, useT } from "@/lib/i18n";
+import { rankTemplates } from "@/lib/fuzzy";
 import { Button } from "@/components/ui/button";
 import { DatePicker } from "@/components/ui/date-picker";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -24,17 +25,24 @@ function initialChoice(acc: PlaidAccount): Choice {
 // "none" = no template: the card takes the bank's account name.
 const NO_TEMPLATE = "none";
 
-/** Templates matching the search; with no search, the bank's own issuer first. */
-export function filterTemplates(templates: CardTemplate[], search: string, institution: string | null, keep: string) {
-  const q = search.trim().toLowerCase();
-  if (q) {
-    return templates.filter(
-      (t) => t.id === keep || t.name.toLowerCase().includes(q) || t.issuer.toLowerCase().includes(q),
-    );
-  }
-  const bank = (institution ?? "").toLowerCase();
-  const own = templates.filter((t) => t.id === keep || (bank && t.issuer && bank.includes(t.issuer.toLowerCase())));
-  return own.length > (keep ? 1 : 0) ? own : templates;
+/**
+ * Templates for the picker, best match first. A search is fuzzy (abbreviations,
+ * word order, typos). With no search: the bank's own issuer, ranked by how close
+ * each is to the bank's account name. The chosen template always stays listed.
+ */
+export function filterTemplates(
+  templates: CardTemplate[], search: string, institution: string | null, keep: string, accountName = "",
+) {
+  const kept = templates.filter((t) => t.id === keep);
+  const rest = templates.filter((t) => t.id !== keep);
+  if (search.trim()) return [...kept, ...rankTemplates(rest, search)];
+  // Whole words, dots dropped ("U.S. Bank"), and the backend's alias ("American Express" = Amex).
+  const norm = (s: string) => ` ${s.toLowerCase().replace(/\./g, "").replace(/[^a-z0-9]+/g, " ").trim()} `;
+  const bank = norm(institution ?? "").replace(" american express ", " amex ");
+  const own = rest.filter((t) => t.issuer && bank.trim() && bank.includes(norm(t.issuer)));
+  if (!own.length) return [...kept, ...rest];
+  const close = accountName ? rankTemplates(own, accountName) : [];
+  return [...kept, ...close, ...own.filter((t) => !close.includes(t))];
 }
 
 /**
@@ -156,14 +164,14 @@ export function ImportAccountsDialog({
                   const tid = templateIds[acc.account_id];
                   const shown = filterTemplates(
                     templates, searches[acc.account_id] ?? "", data.item.institution_name,
-                    tid === NO_TEMPLATE ? "" : tid,
+                    tid === NO_TEMPLATE ? "" : tid, acc.name,
                   );
                   return (
                     <>
                       <Input
                         value={searches[acc.account_id] ?? ""}
                         onChange={(e) => setSearches((prev) => ({ ...prev, [acc.account_id]: e.target.value }))}
-                        placeholder={t("Search cards")}
+                        placeholder={t("Search cards (e.g. sapphire pref)")}
                         aria-label={t("Search cards for {label}", { label })}
                         autoComplete="off"
                       />

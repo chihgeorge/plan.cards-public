@@ -38,6 +38,7 @@ import {
   FileText,
   Ban,
   ArrowLeftRight,
+  Replace,
   PlusCircle,
   ArrowRight,
   X,
@@ -48,6 +49,7 @@ import {
   Trash2,
   Lock,
 } from "lucide-react";
+import { ChangeTemplateDialog } from "./change-template-dialog";
 
 /** Status and card type are stored lowercase ("active", "personal") and were
  *  printed raw here while every other surface capitalises them. */
@@ -159,6 +161,7 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
   const [eventDesc, setEventDesc] = useState("");
   const [eventFee, setEventFee] = useState("");
   const [showPCForm, setShowPCForm] = useState(false);
+  const [showChangeTemplate, setShowChangeTemplate] = useState(false);
   const [pcName, setPcName] = useState("");
   const [pcTemplates, setPcTemplates] = useState<CardTemplate[]>([]);
   const [pcSelectedTemplate, setPcSelectedTemplate] = useState("custom");
@@ -1510,6 +1513,20 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
               <ArrowLeftRight className="h-3.5 w-3.5" />
               {t("Product Change")}
             </Button>
+          )}
+          {/* The backend refuses a product-changed card: the fix would re-price the years before the change. */}
+          {!card.events?.some((e) => e.event_type === "product_change") && (
+            <Button type="button" size="sm" variant="outline" className="gap-1.5" onClick={() => setShowChangeTemplate(true)}>
+              <Replace className="h-3.5 w-3.5" />
+              {t("Wrong card?")}
+            </Button>
+          )}
+          {showChangeTemplate && (
+            <ChangeTemplateDialog
+              card={card}
+              onClose={() => setShowChangeTemplate(false)}
+              onChanged={() => { setShowChangeTemplate(false); onUpdated(); }}
+            />
           )}
           <Button type="button" size="sm" variant="outline" className="gap-1.5" aria-expanded={showEventForm} onClick={() => setShowEventForm(!showEventForm)}>
             <PlusCircle className="h-3.5 w-3.5" />

@@ -202,4 +202,13 @@ export const cardDetail: Record<string, string> = {
   "Product change completed": "產品轉換完成",
   "Failed to process product change": "產品轉換失敗",
   "Failed to load templates": "無法載入卡片範本",
+
+  // "Wrong card?" dialog
+  "Wrong card?": "卡片選錯了？",
+  "Pick the card this really is. Its name, annual fee and benefits are replaced with the right card's. Fees the bank posted are kept. This is a fix, not a product change.": "選出這張卡實際是哪一張。卡名、年費和福利會換成正確那張卡的資料，銀行已入帳的年費會保留。這是更正，不是產品轉換。",
+  "Search cards (e.g. sapphire pref)": "搜尋卡片（例如 sapphire pref）",
+  "Could not load cards. Close and try again.": "無法載入卡片，請關閉後再試一次。",
+  "No cards match.": "沒有符合的卡片。",
+  "Change card": "更換卡片",
+  "Failed to change card": "更換卡片失敗",
 };
