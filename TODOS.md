@@ -7,18 +7,6 @@ Items marked "Idea from perks-reminder" come from a review of https://github.com
 
 ## Dashboard
 
-### Year-end rescue banner
-
-**What:** From Nov 1 to Dec 31, show a dashboard banner that lists the unused credits whose period ends on Dec 31, grouped as December, Oct–Dec quarter, Jul–Dec half and calendar year, with the total left to use.
-
-**Why:** Calendar-reset credits from every frequency expire together on Dec 31. One list makes the year-end push visible instead of spread across cards.
-
-**Context:** Idea from perks-reminder (`packages/core/src/ics/year-end-rescue.ts`). Frontend only: filter what `/api/benefits` already returns (`reset_type = calendar`, `period_end` on Dec 31, usage below `benefit_amount`) and group by `frequency`. New component under `frontend/src/components/dashboard/`, zh-TW strings in `frontend/src/lib/locales/zh-TW/`. Use the safe-by date when that item lands.
-
-**Effort:** S
-**Priority:** P1
-**Depends on:** None (better with "Safe-by date for statement credits")
-
 ### Unused credits ending soon in the alerts widget
 
 **What:** Add a `credit` alert type to `alerts-widget.tsx` for credits whose current period ends within 10 days with usage below the amount.
@@ -156,6 +144,12 @@ Items marked "Idea from perks-reminder" come from a review of https://github.com
 **Depends on:** None
 
 ## Completed
+
+### Year-end rescue banner
+
+From Nov 1, the Credits widget lists every unused credit whose period ends on Dec 31, grouped by monthly, quarterly, half-year and annual, with the total left and the days remaining. Each credit opens its card. It does not use a safe-by date yet; that item is still open.
+
+**Completed:** v1.11.0.0 (2026-12-07)
 
 ### Test bank sync against Plaid's sandbox
 
