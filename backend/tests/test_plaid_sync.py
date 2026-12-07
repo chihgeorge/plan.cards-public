@@ -633,3 +633,14 @@ def test_confirming_an_estimate_builds_the_fee_schedule(client, auth_headers, pl
     fees = sorted(e["event_date"] for e in card["events"] if e["event_type"] == "annual_fee_posted")
     assert fees[0] == "2024-01-15" and all(d.endswith("-15") for d in fees)
     assert card["annual_fee_date"].startswith("2027-") and card["annual_fee_date"].endswith("-15")
+
+
+def test_sync_logs_history_status_until_history_is_complete(client, plaid, linked, caplog):
+    # Diagnoses connections stuck in history mode; warning so the hosted log keeps it.
+    with caplog.at_level(logging.WARNING, logger="app.services.plaid_sync"):
+        _sync(client, plaid, {"transactions_update_status": "INITIAL_UPDATE_COMPLETE"})
+        assert f"Plaid history for item {linked['item_id']}: status=INITIAL_UPDATE_COMPLETE" in caplog.text
+        _sync(client, plaid, {"transactions_update_status": "HISTORICAL_UPDATE_COMPLETE"})
+        caplog.clear()
+        _sync(client, plaid, {"transactions_update_status": "HISTORICAL_UPDATE_COMPLETE"})
+    assert "Plaid history" not in caplog.text  # quiet once complete

@@ -189,7 +189,7 @@ def _add(db: Session, item: PlaidItem, card: Card, txn: dict, today: date, auto:
     return row
 
 
-def _pull(item: PlaidItem) -> tuple[list, list, list, str | None, bool]:
+def _pull(item: PlaidItem) -> tuple[list, list, list, str | None, str | None]:
     added, modified, removed = [], [], []
     cursor = item.transactions_cursor
     while True:
@@ -199,8 +199,7 @@ def _pull(item: PlaidItem) -> tuple[list, list, list, str | None, bool]:
         removed += page.get("removed", [])
         cursor = page.get("next_cursor") or cursor
         if not page.get("has_more"):
-            complete = page.get("transactions_update_status") == "HISTORICAL_UPDATE_COMPLETE"
-            return added, modified, removed, cursor, complete
+            return added, modified, removed, cursor, page.get("transactions_update_status")
 
 
 def estimate_open_dates(item: PlaidItem, cards: list[Card], today: date) -> None:
@@ -235,7 +234,11 @@ def sync_item(db: Session, item: PlaidItem) -> None:
     """Pull every page first, then apply and save the cursor in one commit,
     so a failure part way leaves the item where it was."""
     first = item.history_complete_at is None  # history still arriving: recent credits go to review
-    added, modified, removed, cursor, complete = _pull(item)
+    added, modified, removed, cursor, status = _pull(item)
+    complete = status == "HISTORICAL_UPDATE_COMPLETE"
+    if first:
+        # Warning, not info: with no logging config Python drops info lines.
+        logger.warning("Plaid history for item %s: status=%s, %d new transactions", item.id, status, len(added))
     today = get_today(db, item.user_id)
     cards = {
         c.plaid_account_id: c
@@ -282,7 +285,7 @@ def sync_item(db: Session, item: PlaidItem) -> None:
         except plaid_service.PlaidError as err:
             # Stay in history mode so tomorrow's sync estimates again.
             db.rollback()
-            logger.info("Open date estimate failed for item %s: %s", item.id, err.error_code)
+            logger.warning("Open date estimate failed for item %s: %s", item.id, err.error_code)
             return
         item.history_complete_at = item.last_synced_at
         db.commit()

@@ -5,6 +5,17 @@ All notable changes to this fork are recorded here. Versions use four parts,
 `/ship` bumps the version and moves the `## [Unreleased]` notes under the new
 heading.
 
+## [1.11.0.0] - 2026-12-07
+
+### Added
+- From November 1, the Credits widget on the dashboard shows a banner listing every credit you haven't used up that resets on Dec 31. Credits are grouped by monthly, quarterly, half-year and annual, with the total left and how many days remain. Click a credit to open its card.
+
+### Changed
+- While a bank connection is still loading its history, each daily sync writes one log line with the status Plaid reports. If the open date estimate fails, that is logged too. This helps find why a connection stays in history mode, where credits wait in the review list and are not applied on their own.
+
+### Known limits
+- The banner counts only what is recorded in the app. Credits the bank sync can't see, such as Uber Cash, must be marked as used by hand, or they show as unused.
+
 ## [1.10.0.1] - 2026-12-07
 
 ### Changed
