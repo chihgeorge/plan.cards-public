@@ -13,7 +13,7 @@ import {
 } from "@/lib/api";
 import { toast } from "sonner";
 import { frequencyLabel, usagePercentage, usageColor } from "@/lib/benefit-utils";
-import { centsToDollarInput, formatCents, parseDollarsToCents } from "@/lib/utils";
+import { centsToDollarInput, formatCents, getToday, parseDollarsToCents } from "@/lib/utils";
 import { maskLastDigits } from "@/lib/card-number";
 import { CardThumbnail } from "@/components/shared/card-thumbnail";
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +23,7 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CardSecretDialog } from "@/components/card-details/card-secret-dialog";
 import { VaultPanel, VaultTrigger, type PanelState } from "./benefit-card-vault";
+import { YearEndRescue } from "./year-end-rescue";
 import { Gift, ChevronDown, ChevronRight, Target, Pencil, Trash2, X, Check, Lock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { tNow, useT } from "@/lib/i18n";
@@ -641,6 +642,13 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
           </div>
         )}
       </div>
+
+      <YearEndRescue
+        benefits={benefits}
+        today={getToday()}
+        showProfile={selectedProfileId === "all"}
+        onCardClick={onCardClick}
+      />
 
       {loadError && benefits.length === 0 ? (
         <div className="space-y-2 rounded-lg border border-dashed p-3">
