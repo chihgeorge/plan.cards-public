@@ -1,9 +1,10 @@
 from datetime import date
 
-from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, selectinload
 
 from app.models.card import Card
-from app.models.card_benefit import CardBenefit
+from app.models.card_benefit import BenefitUsagePeriod, CardBenefit
 from app.models.profile import Profile
 from app.schemas.card_benefit import (
     CardBenefitCreate,
@@ -11,9 +12,49 @@ from app.schemas.card_benefit import (
     BenefitUsageUpdate,
     CardBenefitOut,
     BenefitSummaryItem,
+    BenefitHistoryUpdate,
 )
 from app.utils.period_utils import get_current_period, period_end_for_start
 from app.utils.timezone import get_today
+
+
+def _save_period(benefit: CardBenefit) -> None:
+    """Keep the usage of the period being left, before it is reset. Adds to a
+    row already there: a frequency change can leave one on the same start day."""
+    if benefit.period_start is None or not benefit.amount_used:
+        return
+    _set_history(benefit, benefit.period_start, benefit.amount_used, add=True)
+
+
+def _set_history(benefit: CardBenefit, period_start: date, amount_used: int, add: bool = False) -> None:
+    for row in benefit.usage_periods:
+        if row.period_start == period_start:
+            row.amount_used = row.amount_used + amount_used if add else amount_used
+            return
+    benefit.usage_periods.append(BenefitUsagePeriod(period_start=period_start, amount_used=amount_used))
+
+
+def _retry_rollover_race(db: Session, fn):
+    """Two requests can roll the same period over at once (the dashboard loads
+    benefits several times, a usage edit can land beside it); the second one's
+    history insert hits the unique key. The first already saved the rollover,
+    so roll back and run again on the fresh rows."""
+    try:
+        return fn()
+    except IntegrityError:
+        db.rollback()
+        return fn()
+
+
+def _used_this_year(benefit: CardBenefit, today: date) -> int:
+    """Ended periods that started this year, plus the current one.
+    shortcut: a period counts toward the year it starts in, so a cardiversary
+    credit that opened last year counts there; split by days if that matters."""
+    total = sum(r.amount_used for r in benefit.usage_periods if r.period_start.year == today.year)
+    # The stored start, not today's period: a retired benefit never rolls over.
+    if benefit.period_start and benefit.period_start.year == today.year:
+        total += benefit.amount_used
+    return total
 
 
 def _refresh_period(benefit: CardBenefit, card_open_date: date | None, today: date) -> None:
@@ -48,6 +89,7 @@ def _refresh_period(benefit: CardBenefit, card_open_date: date | None, today: da
             benefit.period_start = period_start
             return
 
+    _save_period(benefit)
     benefit.amount_used = 0
     benefit.period_start = period_start
 
@@ -84,6 +126,7 @@ def _benefit_to_out(benefit: CardBenefit, card_open_date: date | None, today: da
         days_until_reset=days_until_reset,
         reset_label=reset_label,
         created_at=benefit.created_at,
+        used_this_year=_used_this_year(benefit, today),
     )
 
 
@@ -95,7 +138,14 @@ def _make_reset_label(period_end: date, reset_type: str) -> str:
 
 
 def list_benefits(db: Session, card: Card, user_id: int | None = None) -> list[CardBenefitOut]:
-    benefits = db.query(CardBenefit).filter(CardBenefit.card_id == card.id).all()
+    return _retry_rollover_race(db, lambda: _list_benefits(db, card, user_id))
+
+
+def _list_benefits(db: Session, card: Card, user_id: int | None) -> list[CardBenefitOut]:
+    benefits = (
+        db.query(CardBenefit).options(selectinload(CardBenefit.usage_periods))
+        .filter(CardBenefit.card_id == card.id).all()
+    )
     today = get_today(db, user_id)
     for b in benefits:
         _refresh_period(b, card.open_date, today)
@@ -128,6 +178,12 @@ def create_benefit(db: Session, card: Card, data: CardBenefitCreate, user_id: in
 def update_benefit(
     db: Session, benefit: CardBenefit, card: Card, data: CardBenefitUpdate, user_id: int | None = None
 ) -> CardBenefitOut:
+    return _retry_rollover_race(db, lambda: _update_benefit(db, benefit, card, data, user_id))
+
+
+def _update_benefit(
+    db: Session, benefit: CardBenefit, card: Card, data: CardBenefitUpdate, user_id: int | None
+) -> CardBenefitOut:
     today = get_today(db, user_id)
     update_data = data.model_dump(exclude_unset=True)
     old_frequency = benefit.frequency
@@ -146,6 +202,7 @@ def update_benefit(
         period_start, _ = get_current_period(
             benefit.frequency, benefit.reset_type, card.open_date, today
         )
+        _save_period(benefit)
         benefit.period_start = period_start
         benefit.amount_used = 0
 
@@ -159,8 +216,36 @@ def delete_benefit(db: Session, benefit: CardBenefit) -> None:
     db.commit()
 
 
+def set_usage_history(
+    db: Session, benefit: CardBenefit, card: Card, data: BenefitHistoryUpdate, user_id: int | None = None
+) -> CardBenefitOut:
+    """Record what an earlier period used (for years tracked before history
+    existed). The current period is edited through update_usage instead."""
+    return _retry_rollover_race(db, lambda: _set_usage_history(db, benefit, card, data, user_id))
+
+
+def _set_usage_history(
+    db: Session, benefit: CardBenefit, card: Card, data: BenefitHistoryUpdate, user_id: int | None
+) -> CardBenefitOut:
+    today = get_today(db, user_id)
+    _refresh_period(benefit, card.open_date, today)
+    current_start, _ = get_current_period(benefit.frequency, benefit.reset_type, card.open_date, today)
+    if data.period_start >= current_start:
+        raise ValueError("period_start must be before the current period")
+    _set_history(benefit, data.period_start, data.amount_used)
+    db.commit()
+    db.refresh(benefit)
+    return _benefit_to_out(benefit, card.open_date, today)
+
+
 def update_usage(
     db: Session, benefit: CardBenefit, card: Card, data: BenefitUsageUpdate, user_id: int | None = None
+) -> CardBenefitOut:
+    return _retry_rollover_race(db, lambda: _update_usage(db, benefit, card, data, user_id))
+
+
+def _update_usage(
+    db: Session, benefit: CardBenefit, card: Card, data: BenefitUsageUpdate, user_id: int | None
 ) -> CardBenefitOut:
     today = get_today(db, user_id)
     _refresh_period(benefit, card.open_date, today)
@@ -210,17 +295,25 @@ def populate_from_template(
 
 
 def list_all_benefits(
-    db: Session, profile_id: int | None = None, user_id: int | None = None
+    db: Session, profile_id: int | None = None, user_id: int | None = None, include_inactive: bool = False
 ) -> list[BenefitSummaryItem]:
-    """Return all non-retired benefits from active cards, with card/profile context."""
+    """Return all non-retired benefits from active cards, with card/profile context.
+    include_inactive adds closed cards and retired benefits, for year totals."""
+    return _retry_rollover_race(db, lambda: _list_all_benefits(db, profile_id, user_id, include_inactive))
+
+
+def _list_all_benefits(
+    db: Session, profile_id: int | None, user_id: int | None, include_inactive: bool
+) -> list[BenefitSummaryItem]:
     query = (
         db.query(CardBenefit, Card, Profile)
+        .options(selectinload(CardBenefit.usage_periods))
         .join(Card, CardBenefit.card_id == Card.id)
         .join(Profile, Card.profile_id == Profile.id)
-        .filter(Card.status == "active")
         .filter(Card.deleted_at == None)  # noqa: E711
-        .filter(CardBenefit.retired == False)  # noqa: E712
     )
+    if not include_inactive:
+        query = query.filter(Card.status == "active").filter(CardBenefit.retired == False)  # noqa: E712
     if user_id is not None:
         query = query.filter(Profile.user_id == user_id)
     if profile_id is not None:

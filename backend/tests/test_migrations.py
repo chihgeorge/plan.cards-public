@@ -618,3 +618,26 @@ def test_migrations_do_not_silence_application_logging(db_path):
     assert "disabled_after_migrate=False" in out, (
         "application loggers were disabled by the migration run:\n" + out
     )
+
+
+# Value: protects=a8f3c1d6e925 creates benefit_usage_periods with its benefit_id index and downgrade drops both; fails_when=the index is skipped or downgrade leaves the table behind; why_new=new migration; seam=none; no_claim=Postgres run of this revision
+def test_benefit_usage_periods_migration_round_trip(db_path):
+    out = _run(
+        """
+        from alembic import command
+        from sqlalchemy import inspect
+        from app.main import _get_alembic_config
+        from app.database import engine
+        cfg = _get_alembic_config()
+        command.upgrade(cfg, "a8f3c1d6e925")
+        insp = inspect(engine)
+        print("up_table=%s" % ("benefit_usage_periods" in insp.get_table_names()))
+        print("up_index=%s" % [i["name"] for i in insp.get_indexes("benefit_usage_periods")])
+        command.downgrade(cfg, "e4b7d2a9c610")
+        print("down_table=%s" % ("benefit_usage_periods" in inspect(engine).get_table_names()))
+        """,
+        db_path=db_path,
+    )
+    assert "up_table=True" in out, out
+    assert "ix_benefit_usage_periods_benefit_id" in out, out
+    assert "down_table=False" in out, out

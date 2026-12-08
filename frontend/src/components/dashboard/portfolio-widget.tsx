@@ -1,9 +1,10 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAppStore } from "@/hooks/use-app-store";
-import { CreditCard, DollarSign, CalendarDays, Building2, XCircle, ChevronRight } from "lucide-react";
-import { cn, formatCurrency, parseDateStr } from "@/lib/utils";
+import { CreditCard, DollarSign, CalendarDays, Building2, XCircle, ChevronRight, Gift } from "lucide-react";
+import { cn, formatCents, formatCurrency, parseDateStr } from "@/lib/utils";
+import { getAllBenefits } from "@/lib/api";
 import { getNextFeeInfo } from "@/lib/fee-utils";
 import { useToday } from "@/hooks/use-timezone";
 import { PastFeesDialog } from "./past-fees-dialog";
@@ -20,6 +21,22 @@ export function PortfolioWidget({
   const { cards, profiles, selectedProfileId } = useAppStore();
   const today = useToday();
   const [showPastFees, setShowPastFees] = useState(false);
+  // null until loaded, so the tile shows "—" rather than a false $0.
+  const [creditsUsedCents, setCreditsUsedCents] = useState<number | null>(null);
+
+  // Refetch when cards change: the store refreshes them after a usage edit.
+  useEffect(() => {
+    let live = true;
+    const profileId = selectedProfileId === "all" ? undefined : parseInt(selectedProfileId);
+    // Closed cards and retired credits count too: the fee total includes closed cards.
+    getAllBenefits(profileId, true)
+      // Spend thresholds track spend toward a reward, not credit used (as in the Credits widget).
+      .then((items) => { if (live) setCreditsUsedCents(items
+        .filter((b) => b.benefit_type !== "spend_threshold")
+        .reduce((s, b) => s + (b.used_this_year ?? 0), 0)); })
+      .catch(() => { if (live) setCreditsUsedCents(null); });
+    return () => { live = false; };
+  }, [cards, selectedProfileId]);
 
   const stats = useMemo(() => {
     const filtered = selectedProfileId === "all"
@@ -90,6 +107,7 @@ export function PortfolioWidget({
     { key: "active", label: t("Active Cards"), value: stats.active, icon: CreditCard, color: "text-green-500" },
     { key: "closed", label: t("Closed Cards"), value: stats.closed, icon: XCircle, color: "text-red-500" },
     { key: "thisYear", label: t("{year} Estimated Fees", { year: today.getFullYear() }), value: formatCurrency(stats.thisYearFees), icon: CalendarDays, color: "text-blue-500" },
+    { key: "credits", label: t("{year} Credits Used", { year: today.getFullYear() }), value: formatCents(creditsUsedCents), icon: Gift, color: "text-emerald-500" },
     { key: "lifetime", label: t("Lifetime Annual Fees"), value: formatCurrency(stats.lifetimeFees), icon: DollarSign, color: "text-orange-500" },
   ] as const;
 
@@ -100,7 +118,7 @@ export function PortfolioWidget({
         <h2 className="font-semibold">{t("Portfolio Overview")}</h2>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
         {statCards.map((s) => {
           const isLifetime = s.key === "lifetime";
           const content = (
@@ -108,6 +126,11 @@ export function PortfolioWidget({
               <s.icon className={`h-5 w-5 mx-auto ${s.color}`} />
               <p className="text-2xl font-bold">{s.value}</p>
               <p className="text-xs text-muted-foreground">{s.label}</p>
+              {s.key === "credits" && creditsUsedCents !== null && (
+                <p className="text-[11px] text-muted-foreground">
+                  {t("Net vs fees: {amount}", { amount: formatCents(creditsUsedCents - stats.thisYearFees * 100) })}
+                </p>
+              )}
               {isLifetime && (
                 <p className="text-[11px] text-primary font-medium inline-flex items-center gap-0.5">
                   {t("View by year")}

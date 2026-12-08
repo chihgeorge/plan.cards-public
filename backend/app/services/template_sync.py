@@ -6,6 +6,7 @@ from app.models.card import Card
 from app.models.card_benefit import CardBenefit
 from app.models.card_bonus_category import CardBonusCategory
 from app.models.profile import Profile
+from app.services.benefit_service import _save_period
 from app.services.template_loader import get_template
 
 logger = logging.getLogger(__name__)
@@ -151,6 +152,7 @@ def _apply_template_entry(benefit, *, name, amount, frequency, reset_type, key) 
         # that produced it, so re-anchor rather than carrying a stale monthly
         # period into an annual bucket. update_benefit() does the same thing
         # for the identical edit made through the API.
+        _save_period(benefit)
         benefit.period_start = None
         benefit.amount_used = 0
         changed = True

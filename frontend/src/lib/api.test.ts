@@ -4,7 +4,7 @@
 //   one is never asked; why_new=api.ts had no tests; seam=none;
 //   no_claim=the real server's response shape (fetch is stubbed)
 import { afterEach, expect, test, vi } from "vitest";
-import { changeCardTemplate, getAuthMode, getCardSecrets } from "./api";
+import { changeCardTemplate, getAllBenefits, getAuthMode, getCardSecrets } from "./api";
 
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -50,4 +50,16 @@ test("changeCardTemplate posts the template id to the card's change-template rou
   expect(String(url)).toMatch(/\/api\/cards\/7\/change-template$/);
   expect(init?.method).toBe("POST");
   expect(JSON.parse(String(init?.body))).toEqual({ template_id: "amex/gold" });
+});
+
+// Value: protects=getAllBenefits sends profile_id and include_inactive=true as the backend's query names, and neither when unset; fails_when=a key is renamed or dropped, so the year total silently skips closed cards or other profiles leak in; why_new=portfolio-widget.test mocks getAllBenefits; seam=none; no_claim=the live backend (fetch is stubbed)
+test("getAllBenefits builds the profile and include_inactive query", async () => {
+  const fetchMock = vi.fn(async (_url: RequestInfo | URL) => json([]));
+  vi.stubGlobal("fetch", fetchMock);
+  await getAllBenefits(3, true);
+  await getAllBenefits();
+  const [withBoth, bare] = fetchMock.mock.calls.map(([url]) => new URL(String(url), "http://x"));
+  expect(withBoth.pathname).toBe("/api/benefits");
+  expect(Object.fromEntries(withBoth.searchParams)).toEqual({ profile_id: "3", include_inactive: "true" });
+  expect(bare.search).toBe("");
 });

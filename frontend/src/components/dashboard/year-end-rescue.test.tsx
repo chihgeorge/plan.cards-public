@@ -9,7 +9,7 @@ const item = (over: Partial<BenefitSummaryItem>): BenefitSummaryItem => ({
   id: 1, card_id: 7, benefit_name: "Uber Cash", benefit_amount: 1500, frequency: "monthly",
   reset_type: "calendar", benefit_type: "credit", from_template: true, retired: false,
   notes: null, amount_used: 0, period_start: "2026-12-01", period_end: "2026-12-31",
-  days_until_reset: 25, reset_label: null, created_at: "2026-01-15T00:00:00",
+  days_until_reset: 25, reset_label: null, created_at: "2026-01-15T00:00:00", used_this_year: 0,
   card_name: "Platinum", issuer: "Amex", last_digits: "1007", template_id: null,
   card_image: null, profile_id: 1, profile_name: "Primary",
   ...over,

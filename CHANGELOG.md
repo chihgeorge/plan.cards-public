@@ -5,6 +5,18 @@ All notable changes to this fork are recorded here. Versions use four parts,
 `/ship` bumps the version and moves the `## [Unreleased]` notes under the new
 heading.
 
+## [1.12.0.0] - 2026-12-08
+
+### Added
+- See how much credit you used this year. The Portfolio Overview on the dashboard has a "2026 Credits Used" tile that adds up every credit used this calendar year, on open and closed cards. Under it, "Net vs fees" subtracts this year's estimated annual fees. Spend-toward-a-reward items are left out.
+- Usage from a credit's earlier periods is now kept when the period resets, so a monthly credit used in March still counts in December.
+- Fill in earlier periods by hand through the API (`PUT /api/cards/{card_id}/benefits/{benefit_id}/history`), for the months before this version kept history.
+
+### Known limits
+- A credit period counts toward the year it starts in. A cardiversary credit whose year began last year counts there, even for usage recorded this year.
+- The per-profile JSON export does not include earlier periods. The full database backup does.
+- History starts with this version. The tile shows only the current period until earlier periods are filled in.
+
 ## [1.11.0.0] - 2026-12-07
 
 ### Added

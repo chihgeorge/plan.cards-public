@@ -32,6 +32,13 @@ class BenefitUsageUpdate(BaseModel):
     amount_used: int = Field(ge=0, le=99_999_999)
 
 
+class BenefitHistoryUpdate(BaseModel):
+    """What an earlier period used. Replaces that period's row; for periods that
+    ended before history was kept, one row may hold their combined total."""
+    period_start: date
+    amount_used: int = Field(ge=0, le=99_999_999)
+
+
 class CardBenefitOut(BaseModel):
     id: int
     card_id: int
@@ -49,6 +56,8 @@ class CardBenefitOut(BaseModel):
     days_until_reset: int | None = None
     reset_label: str | None = None
     created_at: datetime
+    # cents: ended periods that started this calendar year plus the current one
+    used_this_year: int = 0
 
     model_config = {"from_attributes": True}
 

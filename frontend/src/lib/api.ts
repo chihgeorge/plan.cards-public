@@ -509,8 +509,13 @@ export const updateBenefitUsage = (cardId: number, benefitId: number, data: Bene
   });
 export const populateBenefits = (cardId: number) =>
   apiFetch<CardBenefit[]>(`/api/cards/${cardId}/benefits/populate`, { method: "POST" });
-export const getAllBenefits = (profileId?: number) =>
-  apiFetch<BenefitSummaryItem[]>(`/api/benefits${profileId ? `?profile_id=${profileId}` : ""}`);
+export const getAllBenefits = (profileId?: number, includeInactive = false) => {
+  const q = new URLSearchParams();
+  if (profileId) q.set("profile_id", String(profileId));
+  if (includeInactive) q.set("include_inactive", "true");
+  const qs = q.toString();
+  return apiFetch<BenefitSummaryItem[]>(`/api/benefits${qs ? `?${qs}` : ""}`);
+};
 
 // Bonus Categories
 export const getCardBonusCategories = (cardId: number) =>

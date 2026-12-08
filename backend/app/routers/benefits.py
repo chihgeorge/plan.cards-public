@@ -13,6 +13,7 @@ from app.schemas.card_benefit import (
     BenefitUsageUpdate,
     CardBenefitOut,
     BenefitSummaryItem,
+    BenefitHistoryUpdate,
 )
 from app.services.benefit_service import (
     list_benefits,
@@ -20,6 +21,7 @@ from app.services.benefit_service import (
     update_benefit,
     delete_benefit,
     update_usage,
+    set_usage_history,
     populate_from_template,
     list_all_benefits,
 )
@@ -95,6 +97,18 @@ def update_usage_endpoint(
     return update_usage(db, benefit, card, data, user_id=user.id)
 
 
+@router.put("/{benefit_id}/history", response_model=CardBenefitOut)
+def set_usage_history_endpoint(
+    card_id: int, benefit_id: int, data: BenefitHistoryUpdate, user: User = Depends(require_auth), db: Session = Depends(get_db)
+):
+    card = _get_card(card_id, user, db)
+    benefit = _get_benefit(benefit_id, card_id, db)
+    try:
+        return set_usage_history(db, benefit, card, data, user_id=user.id)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 @router.post("/populate", response_model=list[CardBenefitOut])
 def populate_benefits_endpoint(card_id: int, user: User = Depends(require_auth), db: Session = Depends(get_db)):
     card = _get_card(card_id, user, db)
@@ -144,7 +158,8 @@ summary_router = APIRouter(
 @summary_router.get("", response_model=list[BenefitSummaryItem])
 def list_all_benefits_endpoint(
     profile_id: int | None = None,
+    include_inactive: bool = False,
     user: User = Depends(require_auth),
     db: Session = Depends(get_db),
 ):
-    return list_all_benefits(db, profile_id, user_id=user.id)
+    return list_all_benefits(db, profile_id, user_id=user.id, include_inactive=include_inactive)

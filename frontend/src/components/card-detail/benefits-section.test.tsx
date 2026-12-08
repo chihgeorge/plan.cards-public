@@ -7,7 +7,7 @@ const benefit = (over: Partial<CardBenefit>): CardBenefit => ({
   id: 1, card_id: 7, benefit_name: "Uber Cash", benefit_amount: 1500, frequency: "monthly",
   reset_type: "calendar", benefit_type: "credit", from_template: false, retired: false,
   notes: null, amount_used: 1000, period_start: "2026-12-01", period_end: "2026-12-31",
-  days_until_reset: 29, reset_label: null, created_at: "2026-01-15T00:00:00",
+  days_until_reset: 29, reset_label: null, created_at: "2026-01-15T00:00:00", used_this_year: 0,
   ...over,
 });
 

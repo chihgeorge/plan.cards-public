@@ -117,6 +117,54 @@ Items marked "Idea from perks-reminder" come from a review of https://github.com
 **Priority:** P3
 **Depends on:** None
 
+### Take a reversed Plaid credit out of an earlier period's history
+
+**What:** When `plaid_sync.reverse` reverses a credit whose period already rolled over, lower the matching `benefit_usage_periods` row (`period_start == applied_period_start`) by `applied_amount`, not below 0.
+
+**Why:** Since 1.12.0.0 a period's usage is kept in history at rollover. Reversal only touches the current period, so a credit the bank took back stays in "Credits Used" and "Net vs fees".
+
+**Context:** `backend/app/services/plaid_sync.py` around line 151 (the `benefit.period_start == row.applied_period_start` branch). Found in the 1.12.0.0 pre-landing review. Add a test beside the existing reversal tests in `backend/tests/`.
+
+**Effort:** S
+**Priority:** P2
+**Depends on:** None
+
+### Put benefit history in the per-profile JSON export
+
+**What:** Add each benefit's `usage_periods` to `ExportBenefit` and recreate the rows on import, or document in CLAUDE.md that history is only in the full database backup.
+
+**Why:** An override import deletes and recreates the profile's cards, which cascade-deletes `benefit_usage_periods`. "Credits Used" then drops to the current period. Moving a profile between instances loses it the same way.
+
+**Context:** `backend/app/services/export_import.py` (`ExportBenefit`, `_create_cards_and_events`). The export writes dollars, history is stored in cents. Found in the 1.12.0.0 review (deferred, outside that diff).
+
+**Effort:** S
+**Priority:** P2
+**Depends on:** None
+
+### Harden the benefit rollover against concurrent requests
+
+**What:** Make rollover safe for every caller: retry (or upsert) in Plaid review assign, the daily sync's apply/reverse and template sync, retry more than once, and stop two rollovers from adding the same usage twice to an existing history row (conditional update on `card_benefits.period_start`).
+
+**Why:** A rollover can insert a `benefit_usage_periods` row under `UNIQUE(benefit_id, period_start)`. Only the `benefit_service` entry points retry once. Plaid assign can return 500, the daily sync can skip a bank for the day, and the rare double add silently inflates the year total.
+
+**Context:** `_retry_rollover_race` and `_save_period` in `backend/app/services/benefit_service.py`; callers `routers/plaid.py` (assign), `services/plaid_sync.py` (`apply_credit`, `reverse`, `sync_all`), `services/template_sync.py`. The owner skipped these in the 1.12.0.0 review as rare.
+
+**Effort:** M
+**Priority:** P3
+**Depends on:** None
+
+### Split cardiversary credits across calendar years
+
+**What:** Count a cardiversary period's usage toward the calendar year it was recorded in (or split by days), instead of the year the period starts in.
+
+**Why:** "Credits Used" counts a period toward the year it starts in, so a cardiversary credit that began last year adds nothing to this year's tile, even for usage recorded this year.
+
+**Context:** `_used_this_year` in `backend/app/services/benefit_service.py` (comment marks it as a shortcut). The owner accepted this as a known rule for 1.12.0.0. Usage is stored per period, not per date, so an exact split needs a date on each usage change.
+
+**Effort:** M
+**Priority:** P3
+**Depends on:** None
+
 ## Card templates
 
 ### Source and verification fields, plus a freshness check

@@ -48,6 +48,8 @@ export const dashboard: Record<string, string> = {
   "Closed Cards": "已停卡的卡片",
   "{year} Estimated Fees": "{year} 年預估年費",
   "Lifetime Annual Fees": "累計年費",
+  "{year} Credits Used": "{year} 年已用抵用",
+  "Net vs fees: {amount}": "扣掉年費：{amount}",
   "View by year": "依年份查看",
   "Active Cards by Issuer": "各發卡銀行的使用中卡片",
 

@@ -1,6 +1,6 @@
 from datetime import date, datetime, timezone
 
-from sqlalchemy import String, Text, Integer, Date, DateTime, ForeignKey, Boolean
+from sqlalchemy import String, Text, Integer, Date, DateTime, ForeignKey, Boolean, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -34,3 +34,20 @@ class CardBenefit(Base):
     )
 
     card: Mapped["Card"] = relationship(back_populates="benefits")  # noqa: F821
+    usage_periods: Mapped[list["BenefitUsagePeriod"]] = relationship(
+        back_populates="benefit", cascade="all, delete-orphan", passive_deletes=True
+    )
+
+
+class BenefitUsagePeriod(Base):
+    """What a benefit had used when one of its periods ended (or a year-to-date
+    figure entered for earlier periods), so the year's total survives the reset."""
+    __tablename__ = "benefit_usage_periods"
+    __table_args__ = (UniqueConstraint("benefit_id", "period_start"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    benefit_id: Mapped[int] = mapped_column(ForeignKey("card_benefits.id", ondelete="CASCADE"), index=True)
+    period_start: Mapped[date] = mapped_column(Date)
+    amount_used: Mapped[int] = mapped_column(Integer)  # cents
+
+    benefit: Mapped[CardBenefit] = relationship(back_populates="usage_periods")

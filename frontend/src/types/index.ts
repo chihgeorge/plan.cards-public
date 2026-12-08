@@ -85,6 +85,8 @@ export interface CardBenefit {
   days_until_reset: number | null;
   reset_label: string | null;
   created_at: string;
+  /** cents: ended periods that started this calendar year plus the current one */
+  used_this_year: number;
 }
 
 export interface BenefitSummaryItem extends CardBenefit {

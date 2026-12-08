@@ -186,7 +186,7 @@ docker compose start
 
 Note that `docker compose down -v` destroys the volume, which includes the database, the signing key, and the OAuth encryption key.
 
-The JSON import/export in the profile menu is a separate, portable per-profile format — useful for moving cards between profiles or instances, but it is not a full backup. It covers cards only: bank accounts are not in the JSON export, so use the database backup for those.
+The JSON import/export in the profile menu is a separate, portable per-profile format — useful for moving cards between profiles or instances, but it is not a full backup. It covers cards only: bank accounts and credit usage from earlier periods are not in the JSON export, so use the database backup for those.
 
 ## Bank sync (optional)
 
@@ -204,7 +204,7 @@ Disconnecting a bank, or deleting the profile it belongs to, also removes the co
 
 - **Card lifecycle tracking** — open dates, close dates, product changes, annual fee dates
 - **5/24 counter** — per-profile tracking with projected drop-off dates
-- **Benefits & credits tracking** — statement credits, spend thresholds, and usage per reset period. From November 1 the dashboard's Credits widget lists the unused credits that reset on Dec 31
+- **Benefits & credits tracking** — statement credits, spend thresholds, and usage per reset period. From November 1 the dashboard's Credits widget lists the unused credits that reset on Dec 31, and the Portfolio Overview totals the credits used this calendar year against the year's estimated annual fees
 - **Multiple profiles** — track cards for household members separately
 - **Bank sync (optional)** — annual fees and statement credits from your bank through Plaid
 - **Bank accounts & opening bonuses** — per-profile accounts with bonus requirement, deadline countdown, and safe-to-close date
