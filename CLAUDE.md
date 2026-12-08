@@ -26,6 +26,8 @@ Docker self-hosted credit card lifecycle tracker. Tracks openings, closings, pro
 - `frontend/src/` — Next.js application (App Router, components, lib, hooks)
 - `card_templates/<issuer>/<card>.yaml` — community YAML card templates
 - `deploy/` — backend-only Compose stack and Caddyfile for the cloud VM (README "Deploy to the cloud")
+- `changelog.d/` — one release-note fragment per PR, folded into `CHANGELOG.md` by the stamp on the PR branch before the merge (`changelog.d/README.md`)
+- `scripts/` — `check_fragment.py` (CI `changelog` job) and its tests `test_fragments.py`
 
 ## Architecture Notes
 - Card templates are YAML files loaded at backend startup, served via API
@@ -46,6 +48,7 @@ Docker self-hosted credit card lifecycle tracker. Tracks openings, closings, pro
 - Hosted-deployment switches, all environment variables: `ENCRYPTION_KEY` (Fernet key in place of `/data/.encryption_key`), `PROXY_SECRET` (the app itself returns 404 without the `X-Proxy-Secret` header, as Caddy does on the VM), `OWNER_EMAIL` (OAuth mode: the first account, the admin, must be this provider-verified email), `SETUP_TOKEN` (`POST /api/setup/complete` returns 403 unless the body's `setup_token` matches; `setup_token_required` on `GET /api/setup/status` makes the wizard ask for it), `CARD_VAULT_ENABLED=false` (card-secrets routes 404, Card details UI hidden; exposed as `card_vault_enabled` on `GET /api/auth/mode`).
 - Invite list: `system_config` key `invited_emails`, edited in the admin panel (`PUT /api/admin/config`). With registration off, an OAuth sign-in whose provider-verified email is on the list may still create its account.
 - UI language (frontend only): `frontend/src/lib/i18n.ts`, English or `zh-TW`, saved in `localStorage` key `locale`. The English text is the key: components use `t("...")` from `useT()`, code outside React uses `tNow("...")`, and constants are marked with `msg("...")` and translated at render. Translations live in `frontend/src/lib/locales/zh-TW/<area>.ts`; `frontend/src/lib/i18n.test.ts` fails when a string passed to `t`/`tNow`/`msg` has no zh-TW entry or a translation changes its `{placeholders}`. `formatDate` follows the chosen language. Card, benefit and issuer names and server messages are not translated.
+- Versioning (`.gstack/ship-policy.json`, `queue_mode: stamp-at-merge`): a PR never edits `VERSION` or the `## ` sections of `CHANGELOG.md` by hand; it adds `changelog.d/<branch-slug>.md`, with `bump: minor|major` front matter only when it raises more than PATCH (no line means patch; `micro` is refused because the policy floor is patch; table in `changelog.d/README.md`). Flow: fragment, then `/gstack-ship` restamps the branch (`gstack-restamp --next` folds the fragments into `VERSION` and a new CHANGELOG section), then CI, then `/land-and-deploy`. CI job `changelog` (`scripts/check_fragment.py`, tests `python3 -m unittest scripts/test_fragments.py`) accepts an unstamped fragment PR or an exact stamp, judging the PR head from `HEAD_SHA` because pull_request runs check out the merge ref.
 - Runtime API URL injection via `/__env.js` for non-localhost Docker deployments. The Docker entrypoint overwrites `frontend/public/__env.js` at container start; Vercel and `next dev` serve the committed empty default.
 
 ## Skill routing

@@ -7,7 +7,8 @@ Card templates live in `card_templates/<issuer>/<card_name>.yaml`. To contribute
 1. Fork the repository
 2. Create or edit a YAML file in the appropriate issuer directory
 3. Follow the template schema below
-4. Submit a pull request
+4. Add a changelog fragment, `changelog.d/<branch-slug>.md`, as in step 5 of Code Contributions below (CI's `changelog` job refuses a pull request without one)
+5. Submit a pull request
 
 ### Template Schema
 
@@ -58,7 +59,8 @@ tags:
 2. Create a feature branch
 3. Make your changes
 4. Run tests: `cd backend && pytest` and `cd frontend && bun run test && bun run build`. New UI text goes through `t()`/`tNow()`/`msg()` from `frontend/src/lib/i18n.ts` and needs a Traditional Chinese entry in `frontend/src/lib/locales/zh-TW/`; the frontend tests list any string that is missing one.
-5. Submit a pull request
+5. Add a changelog fragment, `changelog.d/<branch-slug>.md`, with `bump: minor` or `bump: major` front matter only when the change raises more than PATCH (format and bump table in `changelog.d/README.md`). Do not edit `VERSION` or the sections of `CHANGELOG.md`: just before the merge, the maintainer restamps the branch, which folds the fragments and bumps the version. CI's `changelog` job checks this; run it locally with `BASE_REF=main python3 scripts/check_fragment.py`.
+6. Submit a pull request
 
 ### Development Setup
 

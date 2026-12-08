@@ -2,8 +2,15 @@
 
 All notable changes to this fork are recorded here. Versions use four parts,
 `MAJOR.MINOR.PATCH.MICRO`, read from the `VERSION` file at the repository root.
-`/ship` bumps the version and moves the `## [Unreleased]` notes under the new
-heading.
+Each pull request adds a `changelog.d/` fragment instead of editing this file;
+just before the merge, `/gstack-ship` restamps the branch, folding the fragments
+into a new section and bumping the version (`changelog.d/README.md`).
+
+## [1.12.1.0] - 2026-12-08
+
+### Changed
+- Versioning moved to changelog fragments. A pull request no longer edits `VERSION` or the CHANGELOG sections by hand; it adds a `changelog.d/<branch-slug>.md` file, with a `bump:` line only when the change raises more than PATCH (minor or major). Just before the merge, `/gstack-ship` restamps the branch. It folds the fragments into one CHANGELOG section and raises the version, and CI checks that stamp commit. Parallel pull requests no longer collide on `VERSION` and the top of the CHANGELOG.
+- CI has a new `changelog` job that checks each pull request's fragment, or its stamp.
 
 ## [1.12.0.0] - 2026-12-08
 

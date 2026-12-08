@@ -10,6 +10,28 @@ on:
   workflow_dispatch:
 
 jobs:
+  # A PR adds a changelog.d/ fragment and leaves VERSION and the released CHANGELOG.md sections alone, or is a gstack
+  # stamp that folds its fragments into VERSION and CHANGELOG.md on the branch before the merge (changelog.d/README.md).
+  changelog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history: check_fragment diffs against the merge base with origin/<base>.
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m unittest scripts/test_fragments.py
+      - if: github.event_name == 'pull_request'
+        run: python scripts/check_fragment.py
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          HEAD_REF: ${{ github.head_ref }}
+          # The PR head itself: a pull_request run checks out the merge ref, whose first parent is the base.
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+
   backend:
     runs-on: ubuntu-latest
     defaults:

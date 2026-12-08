@@ -279,6 +279,11 @@ cd frontend
 bun run test
 ```
 
+```bash
+# Release-flow scripts (changelog.d/README.md), from the repository root
+python3 -m unittest scripts/test_fragments.py
+```
+
 ## License
 
 MIT
