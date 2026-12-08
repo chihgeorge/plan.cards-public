@@ -164,4 +164,10 @@ export const dashboard: Record<string, string> = {
   "Add to amount spent towards {name}": "增加 {name} 的已消費金額",
   "Mark as fully met": "標記為已達成",
   "Mark {name} as fully met": "將 {name} 標記為已達成",
+
+  // Year-end rescue banner
+  "Credits that reset on Dec 31": "12/31 歸零的福利",
+  "{amount} in credits reset on Dec 31": "有 {amount} 的福利會在 12/31 歸零",
+  "Last day to use them.": "今天是最後一天。",
+  "{n} days left to use them.": "還有 {n} 天可以用。",
 };
