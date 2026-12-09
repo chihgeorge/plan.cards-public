@@ -60,6 +60,6 @@ Key routing rules:
 - Product ideas/brainstorming → invoke /office-hours
 - QA/testing site behavior → invoke /qa
 - Code review/diff check → invoke /review
-- Ship/deploy/PR → invoke /ship
+- Ship/deploy/PR → invoke /gstack-ship
 
 Do not suggest or auto-invoke other gstack skills: they run when the user types them, or when a running skill hands off to them (`gstack-config set proactive all` routes every skill).

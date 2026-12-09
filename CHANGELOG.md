@@ -6,6 +6,11 @@ Each pull request adds a `changelog.d/` fragment instead of editing this file;
 just before the merge, `/gstack-ship` restamps the branch, folding the fragments
 into a new section and bumping the version (`changelog.d/README.md`).
 
+## [1.15.1.0] - 2026-12-09
+
+### Changed
+- CLAUDE.md skill routing sends ship, deploy and PR requests to `/gstack-ship`, the name gstack uses since 1.106; `/ship` now starts the Claude Code built-in.
+
 ## [1.15.0.0] - 2026-12-09
 
 ### Added
