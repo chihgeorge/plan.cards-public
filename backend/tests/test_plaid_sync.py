@@ -10,7 +10,7 @@ import pytest
 
 from app.config import settings
 from app.models.card import Card
-from app.models.card_benefit import CardBenefit
+from app.models.card_benefit import BenefitUsagePeriod, CardBenefit
 from app.models.card_event import CardEvent
 from app.models.plaid import PlaidCreditRule, PlaidItem, PlaidTransaction
 from app.routers import plaid as plaid_router
@@ -201,6 +201,109 @@ def test_rollover_reversal_leaves_the_new_period_alone(client, auth_headers, pla
                headers=auth_headers, json={"amount_used": 700})
     _sync(client, plaid, {"removed": [{"transaction_id": "t1"}]})
     assert _used(db_session, linked["benefit_id"]) == 700  # December untouched (D12)
+
+
+def _history(db, benefit_id, start):
+    db.expire_all()
+    row = db.query(BenefitUsagePeriod).filter_by(benefit_id=benefit_id, period_start=start).one()
+    return row.amount_used
+
+
+# Value: protects=a credit the bank takes back after rollover leaves "Credits Used" too; fails_when=reverse only adjusts the current period; why_new=the rollover test checks only December; seam=none; no_claim=none beyond protects
+def test_rollover_reversal_takes_the_credit_out_of_history(client, auth_headers, plaid, linked, db_session):
+    _assigned_credit(client, auth_headers, plaid, linked)
+    client.put(f"/api/cards/{linked['card_id']}/benefits/{linked['benefit_id']}/usage",
+               headers=auth_headers, json={"amount_used": 1200})  # $10 credit plus $2 by hand
+    plaid["today"] = date(2026, 12, 5)
+    client.put(f"/api/cards/{linked['card_id']}/benefits/{linked['benefit_id']}/usage",
+               headers=auth_headers, json={"amount_used": 700})
+    assert _history(db_session, linked["benefit_id"], date(2026, 11, 1)) == 1200
+    _sync(client, plaid, {"removed": [{"transaction_id": "t1"}]})
+    assert _history(db_session, linked["benefit_id"], date(2026, 11, 1)) == 200
+    assert _used(db_session, linked["benefit_id"]) == 700
+
+
+def test_rollover_reversal_never_takes_history_below_zero(client, auth_headers, plaid, linked, db_session):
+    _assigned_credit(client, auth_headers, plaid, linked)
+    plaid["today"] = date(2026, 12, 5)
+    r = client.put(f"/api/cards/{linked['card_id']}/benefits/{linked['benefit_id']}/history",
+                   headers=auth_headers, json={"period_start": "2026-11-01", "amount_used": 300})
+    assert r.status_code == 200, r.text
+    _sync(client, plaid, {"removed": [{"transaction_id": "t1"}]})
+    assert _history(db_session, linked["benefit_id"], date(2026, 11, 1)) == 0
+
+
+# Value: protects=a credit the bank only modifies after rollover stays in that period's "Credits Used", at its new amount; fails_when=the re-add after reverse puts nothing back into history; why_new=the modified test never crosses a rollover; seam=none; no_claim=real Plaid modified payloads (mocked sync pages)
+def test_modified_credit_after_rollover_stays_in_history(client, auth_headers, plaid, linked, db_session):
+    _assigned_credit(client, auth_headers, plaid, linked)
+    client.put(f"/api/cards/{linked['card_id']}/benefits/{linked['benefit_id']}/usage",
+               headers=auth_headers, json={"amount_used": 1200})  # $10 credit plus $2 by hand
+    plaid["today"] = date(2026, 12, 5)
+    client.put(f"/api/cards/{linked['card_id']}/benefits/{linked['benefit_id']}/usage",
+               headers=auth_headers, json={"amount_used": 700})
+    _sync(client, plaid, {"modified": [_txn("t1", -10.0, "GRUBHUB CREDIT")]})
+    assert _history(db_session, linked["benefit_id"], date(2026, 11, 1)) == 1200
+    _sync(client, plaid, {"modified": [_txn("t1", -4.0, "GRUBHUB CREDIT")]})
+    assert _history(db_session, linked["benefit_id"], date(2026, 11, 1)) == 600
+    assert _used(db_session, linked["benefit_id"]) == 700
+    _sync(client, plaid, {"modified": [_txn("t1", -20.0, "GRUBHUB CREDIT")]})
+    assert _history(db_session, linked["benefit_id"], date(2026, 11, 1)) == 1500  # capped at the $15 benefit
+    _sync(client, plaid, {"removed": [{"transaction_id": "t1"}]})
+    assert _history(db_session, linked["benefit_id"], date(2026, 11, 1)) == 200
+
+
+# Value: protects=a modified credit that now matches another benefit is not put back on the old benefit's history; fails_when=the re-add restores history without checking which benefit the credit went to; why_new=no test moves a credit between benefits; seam=none; no_claim=how an owner repoints a rule in the UI (the rule row is edited directly here)
+def test_modified_credit_that_moved_to_another_benefit_leaves_the_old_history(
+        client, auth_headers, plaid, linked, db_session):
+    _assigned_credit(client, auth_headers, plaid, linked)
+    other = client.post(f"/api/cards/{linked['card_id']}/benefits", headers=auth_headers, json={
+        "benefit_name": "Travel credit", "benefit_amount": 1500, "frequency": "monthly"}).json()["id"]
+    plaid["today"] = date(2026, 12, 5)
+    client.put(f"/api/cards/{linked['card_id']}/benefits/{linked['benefit_id']}/usage",
+               headers=auth_headers, json={"amount_used": 0})
+    db_session.query(PlaidCreditRule).update({"benefit_id": other})
+    db_session.commit()
+    _sync(client, plaid, {"modified": [_txn("t1", -10.0, "GRUBHUB CREDIT")]})
+    assert _history(db_session, linked["benefit_id"], date(2026, 11, 1)) == 0
+    assert db_session.query(PlaidTransaction).one().applied_benefit_id == other
+
+
+# Value: protects=a credit whose date the bank moves into the current, already full period is not counted in the old period; fails_when=the re-add restores history without checking the credit's new date; why_new=no modified test changes the posted date; seam=none; no_claim=whether Plaid ever moves a posted date across months (mocked sync pages)
+def test_modified_credit_moved_into_a_full_current_period_leaves_the_old_history(
+        client, auth_headers, plaid, linked, db_session):
+    _assigned_credit(client, auth_headers, plaid, linked)
+    plaid["today"] = date(2026, 12, 5)
+    client.put(f"/api/cards/{linked['card_id']}/benefits/{linked['benefit_id']}/usage",
+               headers=auth_headers, json={"amount_used": 1500})
+    _sync(client, plaid, {"modified": [_txn("t1", -10.0, "GRUBHUB CREDIT", day="2026-12-02")]})
+    assert _history(db_session, linked["benefit_id"], date(2026, 11, 1)) == 0
+    assert _used(db_session, linked["benefit_id"]) == 1500
+
+
+# Value: protects=a modified credit returns to its own period after the benefit's frequency changed; fails_when=the re-add picks a history row by date range, which overlaps once the frequency is longer; why_new=no modified test changes the frequency; seam=none; no_claim=the frequency-change API path (the frequency and the older history row are written directly)
+def test_modified_credit_after_a_frequency_change_returns_to_its_own_period(
+        client, auth_headers, plaid, linked, db_session):
+    _assigned_credit(client, auth_headers, plaid, linked)
+    db_session.add(BenefitUsagePeriod(benefit_id=linked["benefit_id"], period_start=date(2026, 10, 1), amount_used=300))
+    db_session.commit()
+    plaid["today"] = date(2027, 1, 5)
+    client.put(f"/api/cards/{linked['card_id']}/benefits/{linked['benefit_id']}/usage",
+               headers=auth_headers, json={"amount_used": 0})
+    db_session.get(CardBenefit, linked["benefit_id"]).frequency = "quarterly"
+    db_session.commit()
+    _sync(client, plaid, {"modified": [_txn("t1", -10.0, "GRUBHUB CREDIT")]})
+    assert _history(db_session, linked["benefit_id"], date(2026, 11, 1)) == 1000
+    assert _history(db_session, linked["benefit_id"], date(2026, 10, 1)) == 300
+
+
+# Value: protects=a removed credit leaves history when the daily sync is the first thing to roll the period; fails_when=the row the rollover saves inside reverse is not the one lowered; why_new=the other rollover tests roll over through the usage API first; seam=none; no_claim=Postgres flush order (SQLite here, CI runs Postgres)
+def test_reversal_that_rolls_the_period_itself_takes_the_credit_out_of_history(
+        client, auth_headers, plaid, linked, db_session):
+    _assigned_credit(client, auth_headers, plaid, linked)
+    plaid["today"] = date(2026, 12, 5)
+    _sync(client, plaid, {"removed": [{"transaction_id": "t1"}]})
+    assert _history(db_session, linked["benefit_id"], date(2026, 11, 1)) == 0
+    assert _used(db_session, linked["benefit_id"]) == 0
 
 
 def test_modified_credit_is_reapplied_with_the_new_amount(client, auth_headers, plaid, linked, db_session):

@@ -117,18 +117,6 @@ Items marked "Idea from perks-reminder" come from a review of https://github.com
 **Priority:** P3
 **Depends on:** None
 
-### Take a reversed Plaid credit out of an earlier period's history
-
-**What:** When `plaid_sync.reverse` reverses a credit whose period already rolled over, lower the matching `benefit_usage_periods` row (`period_start == applied_period_start`) by `applied_amount`, not below 0.
-
-**Why:** Since 1.12.0.0 a period's usage is kept in history at rollover. Reversal only touches the current period, so a credit the bank took back stays in "Credits Used" and "Net vs fees".
-
-**Context:** `backend/app/services/plaid_sync.py` around line 151 (the `benefit.period_start == row.applied_period_start` branch). Found in the 1.12.0.0 pre-landing review. Add a test beside the existing reversal tests in `backend/tests/`.
-
-**Effort:** S
-**Priority:** P2
-**Depends on:** None
-
 ### Harden the benefit rollover against concurrent requests
 
 **What:** Make rollover safe for every caller: retry (or upsert) in Plaid review assign, the daily sync's apply/reverse and template sync, retry more than once, and stop two rollovers from adding the same usage twice to an existing history row (conditional update on `card_benefits.period_start`).
@@ -180,6 +168,19 @@ Items marked "Idea from perks-reminder" come from a review of https://github.com
 **Depends on:** None
 
 ## Completed
+
+### Take a reversed Plaid credit out of an earlier period's history
+
+**What:** When `plaid_sync.reverse` reverses a credit whose period already rolled over, lower the matching `benefit_usage_periods` row (`period_start == applied_period_start`) by `applied_amount`, not below 0.
+
+**Why:** Since 1.12.0.0 a period's usage is kept in history at rollover. Reversal only touches the current period, so a credit the bank took back stays in "Credits Used" and "Net vs fees".
+
+**Context:** `backend/app/services/plaid_sync.py` around line 151 (the `benefit.period_start == row.applied_period_start` branch). Found in the 1.12.0.0 pre-landing review. Add a test beside the existing reversal tests in `backend/tests/`.
+
+**Effort:** S
+**Priority:** P2
+**Depends on:** None
+**Completed:** 2026-12-08 (version stamped at merge)
 
 ### Put benefit history in the per-profile JSON export
 

@@ -146,11 +146,29 @@ def reverse(db: Session, row: PlaidTransaction, card: Card | None, user_id: int,
         benefit = db.get(CardBenefit, row.applied_benefit_id)
         if benefit is not None and card is not None:
             _refresh_period(benefit, card.open_date, today)
-            # A credit from a period that already rolled over is history: the
-            # new period's usage is not the old credit's to take back.
+            # A credit from a period that already rolled over comes out of that
+            # period's history; the new period's usage is not its to take back.
             if benefit.period_start == row.applied_period_start:
                 benefit.amount_used = max(0, benefit.amount_used - row.applied_amount)
+            else:
+                for past in benefit.usage_periods:
+                    if past.period_start == row.applied_period_start:
+                        past.amount_used = max(0, past.amount_used - row.applied_amount)
     row.reversed_at = datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _restore_history(db: Session, row: PlaidTransaction, benefit_id: int, start: date | None) -> None:
+    """A modified credit from a period that already rolled over goes back into
+    the history row reverse() took it out of, at its new amount, while its date
+    is still inside that period."""
+    if row.applied_benefit_id != benefit_id:  # the credit now matches another benefit
+        return
+    benefit = db.get(CardBenefit, benefit_id)
+    for past in benefit.usage_periods:
+        if past.period_start == start and start <= row.posted_date <= period_end_for_start(benefit.frequency, start):
+            row.applied_amount = max(0, min(row.amount, benefit.benefit_amount - past.amount_used))
+            past.amount_used += row.applied_amount
+            row.applied_period_start = start
 
 
 def _add(db: Session, item: PlaidItem, card: Card, txn: dict, today: date, auto: bool = True) -> PlaidTransaction | None:
@@ -251,6 +269,7 @@ def sync_item(db: Session, item: PlaidItem) -> None:
         if row is not None:
             reverse(db, row, db.get(Card, row.card_id), item.user_id, today)
     dismissed, assigned = set(), {}  # the owner's earlier answers carry over
+    restore = {}  # credits reverse() takes out below: transaction id -> (benefit id, period start)
     for txn in modified:  # modified = remove, then add again below
         row = ledger(txn["transaction_id"])
         if row is not None:
@@ -258,6 +277,8 @@ def sync_item(db: Session, item: PlaidItem) -> None:
                 dismissed.add(row.transaction_id)
             elif row.kind == "credit" and row.applied_benefit_id:
                 assigned[row.transaction_id] = row.applied_benefit_id
+                if row.applied_amount:
+                    restore[row.transaction_id] = (row.applied_benefit_id, row.applied_period_start)
             reverse(db, row, db.get(Card, row.card_id), item.user_id, today)
             db.delete(row)
             db.flush()
@@ -274,6 +295,8 @@ def sync_item(db: Session, item: PlaidItem) -> None:
                 row.kind = "ignored"
             elif benefit is not None and not benefit.retired and benefit.card_id == card.id:
                 apply_credit(row, benefit, card, today)
+        if row is not None and row.kind == "credit" and not row.applied_amount and row.transaction_id in restore:
+            _restore_history(db, row, *restore[row.transaction_id])
         db.flush()
 
     item.transactions_cursor = cursor

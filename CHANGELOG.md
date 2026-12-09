@@ -6,6 +6,11 @@ Each pull request adds a `changelog.d/` fragment instead of editing this file;
 just before the merge, `/gstack-ship` restamps the branch, folding the fragments
 into a new section and bumping the version (`changelog.d/README.md`).
 
+## [1.14.1.0] - 2026-12-09
+
+### Fixed
+- When the bank takes back a statement credit after its period has reset, the credit now comes out of that earlier period's usage too, so "Credits Used" and "Net vs fees" no longer count it.
+
 ## [1.14.0.0] - 2026-12-09
 
 ### Added
