@@ -2,9 +2,10 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useAppStore } from "@/hooks/use-app-store";
-import { CreditCard, DollarSign, CalendarDays, Building2, XCircle, ChevronRight, Gift } from "lucide-react";
+import { CreditCard, DollarSign, CalendarDays, Building2, XCircle, ChevronRight, Gift, Scale } from "lucide-react";
 import { cn, formatCents, formatCurrency, parseDateStr } from "@/lib/utils";
-import { getAllBenefits } from "@/lib/api";
+import { getAllBenefits, getPortfolioValues } from "@/lib/api";
+import type { CardValue } from "@/types";
 import { getNextFeeInfo } from "@/lib/fee-utils";
 import { useToday } from "@/hooks/use-timezone";
 import { PastFeesDialog } from "./past-fees-dialog";
@@ -23,6 +24,9 @@ export function PortfolioWidget({
   const [showPastFees, setShowPastFees] = useState(false);
   // null until loaded, so the tile shows "—" rather than a false $0.
   const [creditsUsedCents, setCreditsUsedCents] = useState<number | null>(null);
+  // Each active card's current fee year (backend value_service); null until loaded.
+  const [values, setValues] = useState<CardValue[] | null>(null);
+  const [showValues, setShowValues] = useState(false);
 
   // Refetch when cards change: the store refreshes them after a usage edit.
   useEffect(() => {
@@ -35,6 +39,9 @@ export function PortfolioWidget({
         .filter((b) => b.benefit_type !== "spend_threshold")
         .reduce((s, b) => s + (b.used_this_year ?? 0), 0)); })
       .catch(() => { if (live) setCreditsUsedCents(null); });
+    getPortfolioValues(profileId)
+      .then((v) => { if (live) setValues(v); })
+      .catch(() => { if (live) setValues(null); });
     return () => { live = false; };
   }, [cards, selectedProfileId]);
 
@@ -108,6 +115,13 @@ export function PortfolioWidget({
     { key: "closed", label: t("Closed Cards"), value: stats.closed, icon: XCircle, color: "text-red-500" },
     { key: "thisYear", label: t("{year} Estimated Fees", { year: today.getFullYear() }), value: formatCurrency(stats.thisYearFees), icon: CalendarDays, color: "text-blue-500" },
     { key: "credits", label: t("{year} Credits Used", { year: today.getFullYear() }), value: formatCents(creditsUsedCents), icon: Gift, color: "text-emerald-500" },
+    {
+      key: "earnBack",
+      label: t("Cards earning back their fee"),
+      value: values ? `${values.filter((v) => v.verdict !== "short").length} / ${values.length}` : "—",
+      icon: Scale,
+      color: "text-amber-500",
+    },
     { key: "lifetime", label: t("Lifetime Annual Fees"), value: formatCurrency(stats.lifetimeFees), icon: DollarSign, color: "text-orange-500" },
   ] as const;
 
@@ -118,9 +132,10 @@ export function PortfolioWidget({
         <h2 className="font-semibold">{t("Portfolio Overview")}</h2>
       </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
         {statCards.map((s) => {
           const isLifetime = s.key === "lifetime";
+          const isEarnBack = s.key === "earnBack";
           const content = (
             <>
               <s.icon className={`h-5 w-5 mx-auto ${s.color}`} />
@@ -129,6 +144,12 @@ export function PortfolioWidget({
               {s.key === "credits" && creditsUsedCents !== null && (
                 <p className="text-[11px] text-muted-foreground">
                   {t("Net vs fees: {amount}", { amount: formatCents(creditsUsedCents - stats.thisYearFees * 100) })}
+                </p>
+              )}
+              {isEarnBack && values && values.length > 0 && (
+                <p className="text-[11px] text-primary font-medium inline-flex items-center gap-0.5">
+                  {showValues ? t("Hide cards") : t("Show cards")}
+                  <ChevronRight className={`h-3 w-3 transition-transform ${showValues ? "rotate-90" : ""}`} />
                 </p>
               )}
               {isLifetime && (
@@ -141,12 +162,13 @@ export function PortfolioWidget({
           );
           // Every tile carries the same py-1 so the clickable one does not sit
           // 4px lower than its three neighbours.
-          if (isLifetime) {
+          if (isLifetime || (isEarnBack && values && values.length > 0)) {
             return (
               <button
                 key={s.key}
                 type="button"
-                onClick={() => setShowPastFees(true)}
+                aria-expanded={isEarnBack ? showValues : undefined}
+                onClick={() => (isEarnBack ? setShowValues((v) => !v) : setShowPastFees(true))}
                 className="text-center space-y-1 rounded-lg -mx-2 px-2 py-1 hover:bg-accent/60 transition-colors cursor-pointer"
               >
                 {content}
@@ -160,6 +182,33 @@ export function PortfolioWidget({
           );
         })}
       </div>
+
+      {showValues && values && values.length > 0 && (
+        <ul className="space-y-1 border-t pt-3 text-sm">
+          {values.map((v) => (
+            <li key={v.card_id}>
+              <button
+                type="button"
+                onClick={() => onCardClick?.(v.card_id)}
+                className="w-full flex items-center justify-between gap-3 rounded-md px-2 py-1.5 hover:bg-accent/60 text-left"
+              >
+                <span className="truncate">{v.card_name}</span>
+                <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
+                  {formatCents(v.realized_cents)} / {formatCents(v.fee_cents)} ·{" "}
+                  <span className={v.verdict === "earned" ? "text-emerald-600" : v.verdict === "earned_with_points" ? "text-amber-600" : ""}>
+                    {v.verdict === "earned"
+                      ? t("Earned back")
+                      : v.verdict === "earned_with_points"
+                        ? t("Earned back with points")
+                        : t("{amount} short", { amount: formatCents(v.short_by_cents) })}
+                  </span>
+                </span>
+              </button>
+            </li>
+          ))}
+          <li className="px-2 pt-1 text-[11px] text-muted-foreground">{t("Each card's current fee year. Points count at the low estimate.")}</li>
+        </ul>
+      )}
 
       <PastFeesDialog
         open={showPastFees}

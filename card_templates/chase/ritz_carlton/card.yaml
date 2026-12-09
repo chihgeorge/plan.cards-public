@@ -7,10 +7,18 @@ issuer: Chase
 network: Visa
 annual_fee: 450
 currency: USD
+program: marriott
 version_id: chase_ritz_carlton_2026_1
 status: closed_to_new_applicants
 
 benefits:
+  anniversary_awards:
+    - key: anniversary_free_night
+      kind: free_night
+      name: Anniversary Free Night (up to 85,000 points)
+      value: 465
+      value_source: "Frequent Miler RRV, 2026-12"
+      expires_months: 12
   bonus_categories:
     - category: Hotels participating in Marriott Bonvoy
       multiplier: 6x

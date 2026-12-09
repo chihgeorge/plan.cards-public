@@ -1,5 +1,8 @@
 import { msg, tNow } from "@/lib/i18n";
 import type {
+  CardCertificate,
+  CardValue,
+  CertificateUpdate,
   Profile,
   Card,
   CardCreate,
@@ -521,6 +524,19 @@ export const getAllBenefits = (profileId?: number, includeInactive = false) => {
   const qs = q.toString();
   return apiFetch<BenefitSummaryItem[]>(`/api/benefits${qs ? `?${qs}` : ""}`);
 };
+
+// Annual-fee earn-back
+export const getCardValue = (cardId: number, back = 0) =>
+  apiFetch<CardValue | null>(`/api/cards/${cardId}/value${back ? `?back=${back}` : ""}`);
+export const getPortfolioValues = (profileId?: number) =>
+  apiFetch<CardValue[]>(`/api/value${profileId ? `?profile_id=${profileId}` : ""}`);
+export const getCardCertificates = (cardId: number) =>
+  apiFetch<CardCertificate[]>(`/api/cards/${cardId}/certificates`);
+export const updateCardCertificate = (cardId: number, certId: number, data: CertificateUpdate) =>
+  apiFetch<CardCertificate>(`/api/cards/${cardId}/certificates/${certId}`, {
+    method: "PUT",
+    body: JSON.stringify(data),
+  });
 
 // Bonus Categories
 export const getCardBonusCategories = (cardId: number) =>

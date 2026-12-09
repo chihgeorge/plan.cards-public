@@ -3,15 +3,28 @@ issuer: Bank of America
 network: Visa
 annual_fee: 395
 currency: USD
+program: atmos
 version_id: boa_atmos_summit_2025_1
 
 benefits:
+  anniversary_awards:
+    - key: anniversary_companion_25k
+      kind: companion
+      name: 25K Global Companion Award
+      value: 350
+      value_source: "The Points Guy, low end of $350-400, 2026-12"
   spend_thresholds:
     - name: Global Companion Award
       spend_required: 60000
       frequency: annual
       reset_type: cardiversary
       description: "100,000-point Global Companion Award after $60,000 spend in a cardmember year."
+      awards:
+        key: spend_companion_100k
+        kind: companion
+        name: 100K Global Companion Award
+        value: 750
+        value_source: "Derived: One Mile at a Time values it at about half its face (50,000 points) x 1.5 cents, 2026-12"
   bonus_categories:
     - category: Dining / Foreign Purchases
       multiplier: 3x

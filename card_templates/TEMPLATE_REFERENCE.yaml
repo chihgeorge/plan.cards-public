@@ -29,6 +29,10 @@ issuer: Example Bank                # Issuing bank (Chase, Amex, Citi, Capital O
 network: Visa                       # Payment network: Visa | Mastercard | Amex | Discover
 annual_fee: 550                     # Annual fee in whole dollars (0 for no-AF cards)
 currency: USD                       # Currency code (default: USD)
+program: chase_ur                   # Optional. Points program the card earns, a key in
+                                    # card_templates/_programs.yaml (cents-per-point
+                                    # range). Values the signup bonus in the
+                                    # annual-fee earn-back view.
 version_id: example_premium_2025_1  # Unique version identifier for template versioning
                                     # Convention: <issuer_short>_<card_short>_<year>_<seq>
                                     # Bump this when AF or benefits change to trigger auto-sync
@@ -53,11 +57,34 @@ status_date: 2026-03-24             # optional; when the status took effect.
                                     # absent means "we know it changed, not when".
 
 # --- Benefits ---------------------------------------------------------------
-# Three sub-sections: credits (trackable statement credits), bonus_categories
-# (earn-rate multipliers), and spend_thresholds (spend-to-unlock perks).
+# Four sub-sections: credits (trackable statement credits), bonus_categories
+# (earn-rate multipliers), spend_thresholds (spend-to-unlock perks), and
+# anniversary_awards (certificates or points given each fee year).
 # All are optional.
 
 benefits:
+
+  # anniversary_awards: A certificate or points deposit the card gives on each
+  # renewal (not in the first fee year). Each one becomes a certificate on the
+  # card and counts toward the annual-fee earn-back view.
+  anniversary_awards:
+    - key: anniversary_free_night     # RECOMMENDED. Stable identifier; the card's
+                                      # certificates are matched on it.
+      kind: free_night                # free_night | companion | points
+      name: Anniversary Free Night    # Human-readable name
+      value: 240                      # Whole dollars, the lowest published valuation.
+                                      # Omit when nothing is published: the award then
+                                      # counts only once the owner enters a price.
+                                      # Ignored for kind: points.
+      value_source: "Frequent Miler RRV, 2026-12"   # Optional. Where `value` came from
+      expires_months: 12              # Optional. Months from issue to expiry (not for points)
+      issue_delay_days: 0             # Optional. Days after the fee posts that it arrives (default 0)
+
+    - key: anniversary_miles
+      kind: points
+      name: Anniversary Miles
+      points: 10000                   # Points deposited (kind: points only)
+      program: capital_one            # Key in card_templates/_programs.yaml
 
   # credits: Recurring statement credits that reset on a schedule.
   # These are auto-populated as trackable CardBenefits when a user
@@ -122,6 +149,14 @@ benefits:
       description: >                   # Optional description shown in the UI
         Earn a Free Night Award (up to 35K points) after spending $15,000
         on purchases in a cardmember year.
+      awards:                          # Optional. The certificate earned when the
+                                       # threshold is met; same fields as an
+                                       # anniversary_awards entry (one award, not a list).
+        key: spend_free_night
+        kind: free_night
+        name: Free Night Award ($15k spend)
+        value: 240
+        expires_months: 12
 
     - name: Bonus Elite Night
       spend_required: 75000

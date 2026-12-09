@@ -3,9 +3,16 @@ issuer: Capital One
 network: Visa
 annual_fee: 395
 currency: USD
+program: capital_one
 version_id: capitalone_venture_x_2021_1
 
 benefits:
+  anniversary_awards:
+    - key: anniversary_miles
+      kind: points
+      name: Anniversary Miles
+      points: 10000
+      program: capital_one
   credits:
     - name: Capital One Travel Credit
       amount: 300

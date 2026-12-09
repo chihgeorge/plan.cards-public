@@ -46,6 +46,24 @@ class ExportBenefit(BaseModel):
         return v
 
 
+class ExportCertificate(BaseModel):
+    # Dollars in the file, like benefits.
+    template_key: str | None = Field(default=None, max_length=100)
+    period_start: date | None = None
+    kind: Literal["free_night", "companion", "points"]
+    name: str = Field(max_length=200)
+    issued_on: date
+    issued_estimated: bool = True
+    expires_on: date | None = None
+    value: float | None = Field(default=None, ge=0, le=999_999.99, allow_inf_nan=False)
+    value_source: str | None = Field(default=None, max_length=200)
+    points: int | None = Field(default=None, ge=0, le=100_000_000)
+    program: str | None = Field(default=None, max_length=40)
+    redeemed_on: date | None = None
+    redeemed_value: float | None = Field(default=None, ge=0, le=999_999.99, allow_inf_nan=False)
+    notes: str | None = None
+
+
 class ExportBonus(BaseModel):
     bonus_source: Literal["signup", "upgrade", "retention"] = "upgrade"
     event_id: int | None = None
@@ -102,6 +120,7 @@ class ExportCard(BaseModel):
     benefits: list[ExportBenefit] = Field(default=[], max_length=200)
     bonuses: list[ExportBonus] = Field(default=[], max_length=200)
     bonus_categories: list[ExportBonusCategory] = Field(default=[], max_length=200)
+    certificates: list[ExportCertificate] = Field(default=[], max_length=500)
 
 
 class ExportProfile(BaseModel):

@@ -3,15 +3,30 @@ issuer: Chase
 network: Visa
 annual_fee: 95
 currency: USD
+program: hyatt
 version_id: chase_hyatt_2020_1
 
 benefits:
+  anniversary_awards:
+    - key: anniversary_free_night
+      kind: free_night
+      name: Anniversary Free Night (Category 1-4)
+      value: 240
+      value_source: "Frequent Miler RRV, 2026-12"
+      expires_months: 12
   spend_thresholds:
     - name: Free Night Award (Category 1-4)
       spend_required: 15000
       frequency: annual
       reset_type: cardiversary
       description: "Free Night Award at Category 1-4 Hyatt property after $15,000 spend in a cardmember year."
+      awards:
+        key: spend_free_night
+        kind: free_night
+        name: Free Night Award (Category 1-4)
+        value: 240
+        value_source: "Frequent Miler RRV, 2026-12"
+        expires_months: 12
   bonus_categories:
     - category: Hyatt Purchases
       multiplier: 4x

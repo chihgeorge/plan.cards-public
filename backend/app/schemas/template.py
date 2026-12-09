@@ -48,6 +48,22 @@ class TemplateBonusCategoryOut(BaseModel):
     cap: int | None = None
 
 
+class TemplateAwardOut(BaseModel):
+    """A certificate or points deposit the card gives: on each fee year
+    (`anniversary_awards`) or when a spend threshold is met (`awards`).
+    `value` is whole dollars, the lowest published valuation; leave it out when
+    nothing is published, and the award counts only once the owner enters a price."""
+    key: str | None = None
+    kind: Literal["free_night", "companion", "points"]
+    name: str
+    value: int | None = None
+    value_source: str | None = None
+    points: int | None = None
+    program: str | None = None
+    expires_months: int | None = None
+    issue_delay_days: int = 0
+
+
 class TemplateSpendThresholdOut(BaseModel):
     key: str | None = None
     name: str
@@ -55,12 +71,14 @@ class TemplateSpendThresholdOut(BaseModel):
     frequency: TemplateFrequency
     reset_type: TemplateResetType = "cardiversary"
     description: str | None = None
+    awards: TemplateAwardOut | None = None
 
 
 class TemplateBenefitsOut(BaseModel):
     credits: list[TemplateCreditOut] = []
     bonus_categories: list[TemplateBonusCategoryOut] = []
     spend_thresholds: list[TemplateSpendThresholdOut] = []
+    anniversary_awards: list[TemplateAwardOut] = []
 
 
 class CardTemplateOut(BaseModel):
@@ -70,6 +88,8 @@ class CardTemplateOut(BaseModel):
     network: str | None = None
     annual_fee: int | None = None
     currency: str | None = None
+    # Key into card_templates/_programs.yaml for the points this card earns.
+    program: str | None = None
     benefits: TemplateBenefitsOut | None = None
     notes: str | None = None
     tags: list[str] | None = None

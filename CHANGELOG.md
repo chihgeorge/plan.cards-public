@@ -6,6 +6,14 @@ Each pull request adds a `changelog.d/` fragment instead of editing this file;
 just before the merge, `/gstack-ship` restamps the branch, folding the fragments
 into a new section and bumping the version (`changelog.d/README.md`).
 
+## [1.15.0.0] - 2026-12-09
+
+### Added
+- Annual fee earn-back: each card with a fee shows whether its current fee year (fee posting to the next fee) has earned the fee back, counting statement credits, free-night certificates and companion awards you have used, anniversary points and, in the first fee year only, the signup bonus. Credits are exact; certificates count at the lowest published value or the cash price you enter; points show as a low–high range from `card_templates/_programs.yaml`, and the verdict uses the low end. Lounges, insurance and points earned on spend are not counted.
+- Certificates (`card_certificates`, migration `b9d4f2e6a1c3`): anniversary awards and spend-threshold awards are created from the card template, each with its own issue and expiry date. API: `GET/POST /api/cards/{id}/certificates`, `PUT/DELETE /api/cards/{id}/certificates/{cert_id}`, `GET /api/cards/{id}/value?back=N`, `GET /api/value`. Certificates are in the per-profile JSON export and import.
+- Card templates: `program:` on a card, `anniversary_awards:` and spend-threshold `awards:`, filled in for World of Hyatt, Ritz-Carlton, Hilton Aspire, Atmos Summit and Venture X. The Atmos Summit 100K companion value is derived, not published.
+- Dashboard: a "Cards earning back their fee" tile with the list of cards and their verdicts.
+
 ## [1.14.1.0] - 2026-12-09
 
 ### Fixed

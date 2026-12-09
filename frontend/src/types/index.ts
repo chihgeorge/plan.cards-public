@@ -506,3 +506,62 @@ export interface BankAccount {
 }
 
 export type BankAccountInput = Partial<Omit<BankAccount, "id" | "created_at">>;
+
+// Annual-fee earn-back (backend value_service). Cents throughout.
+export interface CardCertificate {
+  id: number;
+  card_id: number;
+  template_key: string | null;
+  period_start: string | null;
+  kind: "free_night" | "companion" | "points";
+  name: string;
+  issued_on: string;
+  issued_estimated: boolean;
+  expires_on: string | null;
+  value_cents: number | null;
+  value_source: string | null;
+  points: number | null;
+  program: string | null;
+  redeemed_on: string | null;
+  redeemed_value_cents: number | null;
+  notes: string | null;
+  created_at: string;
+}
+
+export interface CertificateUpdate {
+  redeemed_on?: string | null;
+  redeemed_value_cents?: number | null;
+}
+
+export interface PointsItem {
+  name: string;
+  points: number;
+  program: string | null;
+  program_name: string | null;
+  cpp_low: number | null;
+  cpp_high: number | null;
+  low_cents: number | null;
+  high_cents: number | null;
+}
+
+export interface CardValue {
+  card_id: number;
+  card_name: string;
+  window_start: string;
+  window_end: string;
+  is_current: boolean;
+  days_left: number;
+  fee_cents: number;
+  credits_cents: number;
+  certificates_cents: number;
+  signup_cash_cents: number;
+  points_low_cents: number;
+  points_high_cents: number;
+  realized_cents: number;
+  verdict: "earned" | "earned_with_points" | "short";
+  short_by_cents: number;
+  redeemed: CardCertificate[];
+  points_items: PointsItem[];
+  in_hand: CardCertificate[];
+  programs_reviewed: string | null;
+}

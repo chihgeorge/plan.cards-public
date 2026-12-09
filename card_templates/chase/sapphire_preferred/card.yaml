@@ -6,6 +6,7 @@ issuer: Chase
 network: Visa
 annual_fee: 95
 currency: USD
+program: chase_ur
 version_id: chase_csp_2026_2
 
 benefits:

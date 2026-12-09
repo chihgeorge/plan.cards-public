@@ -1,5 +1,6 @@
 import hashlib
 import logging
+import math
 import os
 import re
 from pathlib import Path
@@ -18,6 +19,8 @@ _image_file_paths: dict[str, dict[str, Path]] = {}
 _old_versions: dict[str, dict[str, TemplateVersionDetail]] = {}
 _old_image_paths: dict[str, dict[str, Path]] = {}
 _load_errors: list[str] = []
+# card_templates/_programs.yaml: points program -> {name, cpp_low, cpp_high}, plus "reviewed".
+_programs: dict = {}
 
 _last_fingerprint: str = ""
 
@@ -193,7 +196,7 @@ def load_templates() -> None:
     Builds new dicts locally and swaps globals atomically for thread safety.
     """
     global _templates, _image_paths, _image_file_paths
-    global _old_versions, _old_image_paths, _last_fingerprint, _load_errors
+    global _old_versions, _old_image_paths, _last_fingerprint, _load_errors, _programs
 
     new_templates: dict[str, CardTemplateOut] = {}
     new_image_paths: dict[str, Path] = {}
@@ -265,6 +268,7 @@ def load_templates() -> None:
                     network=data.get("network"),
                     annual_fee=data.get("annual_fee"),
                     currency=data.get("currency"),
+                    program=data.get("program"),
                     benefits=data.get("benefits"),
                     notes=data.get("notes"),
                     tags=data.get("tags"),
@@ -283,7 +287,10 @@ def load_templates() -> None:
                 card_dir, template_id, new_old_versions, new_old_image_paths, new_errors
             )
 
+    new_programs = _load_programs(templates_dir / "_programs.yaml", new_errors)
+
     # Atomic swap
+    _programs = new_programs
     _templates = new_templates
     _image_paths = new_image_paths
     _image_file_paths = new_image_file_paths
@@ -324,6 +331,34 @@ def reload_if_changed() -> bool:
     logger.info("Template directory changed, reloading...")
     load_templates()
     return True
+
+
+def _cpp(value) -> float:
+    cpp = float(value)
+    if not math.isfinite(cpp) or cpp < 0:
+        raise ValueError(f"cpp must be a finite number >= 0, got {value!r}")
+    return cpp
+
+
+def _load_programs(path: Path, errors: list[str]) -> dict:
+    """Read the points valuation file. A missing or broken file leaves points unvalued, never fails the load."""
+    if not path.exists():
+        return {}
+    try:
+        with open(path) as f:
+            data = yaml.safe_load(f) or {}
+        programs = {
+            key: {"name": str(p.get("name") or key), "cpp_low": _cpp(p["cpp_low"]), "cpp_high": _cpp(p["cpp_high"])}
+            for key, p in (data.get("programs") or {}).items()
+        }
+        return {"reviewed": str(data.get("reviewed") or ""), "programs": programs}
+    except Exception as exc:
+        errors.append(f"_programs.yaml: {exc}")
+        return {}
+
+
+def get_programs() -> dict:
+    return _programs
 
 
 def get_all_templates() -> list[CardTemplateOut]:

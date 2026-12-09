@@ -1,10 +1,11 @@
 // Value: protects=the Portfolio tile sums each benefit's used_this_year (cents) and shows it next to the year's fees; fails_when=cents are shown as dollars, a benefit is dropped, a spend threshold is counted, or the net line ignores fees; why_new=new tile; seam=none; no_claim=how the server computes used_this_year (api module mocked)
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 
 const getAllBenefits = vi.hoisted(() => vi.fn());
+const getPortfolioValues = vi.hoisted(() => vi.fn(async () => [] as unknown[]));
 vi.mock("@/lib/api", async (original) => ({
-  ...(await original<typeof import("@/lib/api")>()), getAllBenefits,
+  ...(await original<typeof import("@/lib/api")>()), getAllBenefits, getPortfolioValues,
 }));
 vi.mock("@/hooks/use-timezone", () => ({ useToday: () => new Date(2026, 11, 8) }));
 const state = vi.hoisted(() => ({ current: null as unknown as Record<string, unknown> }));
@@ -65,4 +66,20 @@ test("a cards refresh refetches the credits total", async () => {
   rerender(<PortfolioWidget />);
   expect(await screen.findByText("$3.50")).toBeInTheDocument();
   expect(getAllBenefits.mock.calls.length).toBe(calls + 1);
+});
+
+// Value: protects=the earn-back tile counts cards whose verdict is not "short" and lists each with its verdict; fails_when=a points-only card is miscounted or the list shows the wrong figures; why_new=new tile; seam=none; no_claim=how the server computes verdicts (api mocked)
+test("earn-back tile counts earned and earned-with-points cards", async () => {
+  getAllBenefits.mockResolvedValue([]);
+  getPortfolioValues.mockResolvedValue([
+    { card_id: 7, card_name: "Card A", verdict: "earned", realized_cents: 90000, fee_cents: 89500, short_by_cents: 0 },
+    { card_id: 8, card_name: "Card B", verdict: "earned_with_points", realized_cents: 30000, fee_cents: 39500, short_by_cents: 0 },
+    { card_id: 9, card_name: "Card C", verdict: "short", realized_cents: 0, fee_cents: 9500, short_by_cents: 9500 },
+  ]);
+  render(<PortfolioWidget />);
+  expect(await screen.findByText("2 / 3")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: /Cards earning back their fee/ }));
+  expect(screen.getByText("Card C")).toBeInTheDocument();
+  expect(screen.getByText("$95 short")).toBeInTheDocument();
+  expect(screen.getByText("Earned back with points")).toBeInTheDocument();
 });

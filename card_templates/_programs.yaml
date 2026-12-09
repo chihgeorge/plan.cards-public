@@ -1,0 +1,22 @@
+# Cents per point for each points program, low and high, used by the annual-fee
+# earn-back view. The verdict uses cpp_low; the page shows the low-high range.
+# Review every December with the card templates and update `reviewed`.
+# Card templates point here with `program:` (the card) and `program:` on a
+# points award.
+reviewed: "2026-12"
+sources:
+  - The Points Guy monthly valuations
+  - Frequent Miler Reasonable Redemption Values
+  - Upgraded Points
+  - One Mile at a Time
+programs:
+  amex_mr:     { name: Amex Membership Rewards, cpp_low: 1.5,  cpp_high: 2.2 }
+  chase_ur:    { name: Chase Ultimate Rewards,  cpp_low: 1.5,  cpp_high: 2.1 }
+  capital_one: { name: Capital One Miles,       cpp_low: 1.45, cpp_high: 1.85 }
+  citi_ty:     { name: Citi ThankYou Points,    cpp_low: 1.5,  cpp_high: 1.95 }
+  bilt:        { name: Bilt Rewards,            cpp_low: 1.55, cpp_high: 2.2 }
+  hyatt:       { name: World of Hyatt,          cpp_low: 1.4,  cpp_high: 1.65 }
+  hilton:      { name: Hilton Honors,           cpp_low: 0.35, cpp_high: 0.5 }
+  ihg:         { name: IHG One Rewards,         cpp_low: 0.5,  cpp_high: 0.59 }
+  marriott:    { name: Marriott Bonvoy,         cpp_low: 0.7,  cpp_high: 0.73 }
+  atmos:       { name: Atmos Rewards,           cpp_low: 1.5,  cpp_high: 1.6 }

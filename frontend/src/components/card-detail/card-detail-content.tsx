@@ -16,6 +16,7 @@ import { useToday } from "@/hooks/use-timezone";
 import { getNextFeeInfo } from "@/lib/fee-utils";
 import { AnnualFeeHistorySection } from "@/components/card-detail/annual-fee-history-section";
 import { BenefitsSection } from "@/components/card-detail/benefits-section";
+import { FeeValueSection } from "@/components/card-detail/fee-value-section";
 import { BonusCategoriesSection } from "@/components/card-detail/bonus-categories-section";
 import { RetentionHistorySection } from "@/components/card-detail/retention-history-section";
 import { useCardSections } from "@/hooks/use-card-sections";
@@ -795,6 +796,9 @@ export function CardDetailContent({ card, onUpdated, onDeleted, profileName, onD
 
       {/* Section 2.5b — Benefits & Credits */}
       <BenefitsSection card={card} accentTint={accentTint} onUpdated={onUpdated} expanded={isExpanded("benefits")} onToggleExpand={() => toggle("benefits")} onExpand={() => expand("benefits")} />
+
+      {/* Section 2.5b1 — Annual fee earn-back */}
+      {!!card.annual_fee && <FeeValueSection card={card} accentTint={accentTint} expanded={isExpanded("value")} onToggleExpand={() => toggle("value")} onUpdated={onUpdated} />}
 
       {/* Section 2.5b2 — Reward Categories */}
       <BonusCategoriesSection

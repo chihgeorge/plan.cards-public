@@ -3,9 +3,17 @@ issuer: Amex
 network: Amex
 annual_fee: 550
 currency: USD
+program: hilton
 version_id: amex_aspire_2023_1
 
 benefits:
+  anniversary_awards:
+    - key: anniversary_free_night
+      kind: free_night
+      name: Anniversary Free Night Reward
+      value: 521
+      value_source: "Frequent Miler RRV, 2026-12"
+      expires_months: 12
   credits:
     - name: Hilton Resort Credit
       amount: 200
@@ -25,11 +33,25 @@ benefits:
       frequency: annual
       reset_type: calendar
       description: Earn a Free Night Reward after spending $30,000 in a calendar year.
+      awards:
+        key: spend_free_night_30k
+        kind: free_night
+        name: Free Night Reward ($30k spend)
+        value: 521
+        value_source: "Frequent Miler RRV, 2026-12"
+        expires_months: 12
     - name: Free Night Award ($60k)
       spend_required: 60000
       frequency: annual
       reset_type: calendar
       description: Earn an additional Free Night Reward after spending $60,000 in a calendar year.
+      awards:
+        key: spend_free_night_60k
+        kind: free_night
+        name: Free Night Reward ($60k spend)
+        value: 521
+        value_source: "Frequent Miler RRV, 2026-12"
+        expires_months: 12
   bonus_categories:
     - category: Hilton Hotels & Resorts
       multiplier: 14x

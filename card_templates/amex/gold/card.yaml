@@ -3,6 +3,7 @@ issuer: Amex
 network: Amex
 annual_fee: 325
 currency: USD
+program: amex_mr
 version_id: amex_gold_2024_1
 
 benefits:

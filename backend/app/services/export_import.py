@@ -7,6 +7,7 @@ from app.models.card_secret import CardSecret
 from app.models.card_benefit import BenefitUsagePeriod, CardBenefit
 from app.models.card_bonus import CardBonus
 from app.models.card_bonus_category import CardBonusCategory
+from app.models.card_certificate import CardCertificate
 from app.models.card_event import CardEvent
 from app.models.profile import Profile
 from app.models.setting import Setting
@@ -17,6 +18,7 @@ from app.schemas.export_import import (
     ExportBonus,
     ExportBonusCategory,
     ExportCard,
+    ExportCertificate,
     ExportData,
     ExportEvent,
     ExportProfile,
@@ -31,6 +33,7 @@ def export_profiles(db: Session, profile_id: int | None = None, user_id: int | N
         selectinload(Profile.cards).selectinload(Card.benefits).selectinload(CardBenefit.usage_periods),
         selectinload(Profile.cards).selectinload(Card.bonuses),
         selectinload(Profile.cards).selectinload(Card.bonus_categories),
+        selectinload(Profile.cards).selectinload(Card.certificates),
     )
     if user_id is not None:
         query = query.filter(Profile.user_id == user_id)
@@ -133,6 +136,25 @@ def export_profiles(db: Session, profile_id: int | None = None, user_id: int | N
                     benefits=export_benefits,
                     bonuses=export_bonuses,
                     bonus_categories=export_bonus_categories,
+                    certificates=[
+                        ExportCertificate(
+                            template_key=c.template_key,
+                            period_start=c.period_start,
+                            kind=c.kind,
+                            name=c.name,
+                            issued_on=c.issued_on,
+                            issued_estimated=c.issued_estimated,
+                            expires_on=c.expires_on,
+                            value=None if c.value_cents is None else c.value_cents / 100,
+                            value_source=c.value_source,
+                            points=c.points,
+                            program=c.program,
+                            redeemed_on=c.redeemed_on,
+                            redeemed_value=None if c.redeemed_value_cents is None else c.redeemed_value_cents / 100,
+                            notes=c.notes,
+                        )
+                        for c in card.certificates
+                    ],
                 )
             )
         export_profiles_list.append(
@@ -267,6 +289,25 @@ def _create_cards_and_events(
                 from_template=bc_data.from_template,
             ))
             bonus_categories_count += 1
+
+        for c in card_data.certificates:
+            db.add(CardCertificate(
+                card_id=card.id,
+                template_key=c.template_key,
+                period_start=c.period_start,
+                kind=c.kind,
+                name=c.name,
+                issued_on=c.issued_on,
+                issued_estimated=c.issued_estimated,
+                expires_on=c.expires_on,
+                value_cents=None if c.value is None else round(c.value * 100),
+                value_source=c.value_source,
+                points=c.points,
+                program=c.program,
+                redeemed_on=c.redeemed_on,
+                redeemed_value_cents=None if c.redeemed_value is None else round(c.redeemed_value * 100),
+                notes=c.notes,
+            ))
 
     return cards_count, events_count, benefits_count, bonuses_count, bonus_categories_count
 

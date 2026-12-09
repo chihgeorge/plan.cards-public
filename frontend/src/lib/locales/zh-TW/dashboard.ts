@@ -175,4 +175,13 @@ export const dashboard: Record<string, string> = {
   "{amount} in credits reset on Dec 31": "有 {amount} 的福利會在 12/31 歸零",
   "Last day to use them.": "今天是最後一天。",
   "{n} days left to use them.": "還有 {n} 天可以用。",
+
+  // Annual-fee earn-back
+  "Earned back": "已回本",
+  "Earned back with points": "算上點數才回本",
+  "{amount} short": "還差 {amount}",
+  "Cards earning back their fee": "回本的卡",
+  "Show cards": "顯示卡片",
+  "Hide cards": "收起",
+  "Each card's current fee year. Points count at the low estimate.": "各卡目前的年費年度。點數用低估值計算。",
 };

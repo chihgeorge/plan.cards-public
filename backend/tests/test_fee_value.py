@@ -1,0 +1,480 @@
+"""Annual-fee earn-back (value_service): fee years, certificates, points, verdicts.
+All cards here are made up."""
+from datetime import date
+
+import pytest
+
+from app.models.card import Card
+from app.models.card_benefit import CardBenefit
+from app.models.card_event import CardEvent
+from app.services.template_loader import get_all_templates, get_programs
+
+TODAY = date(2026, 12, 8)
+
+
+@pytest.fixture(autouse=True)
+def fixed_today(monkeypatch):
+    for mod in ("services.benefit_service", "services.card_service", "services.value_service", "routers.certificates"):
+        monkeypatch.setattr(f"app.{mod}.get_today", lambda db, user_id=None: TODAY)
+
+
+_n = iter(range(10**6))
+
+
+def _profile(client, h):
+    return client.post("/api/profiles", json={"name": f"Value {next(_n)}"}, headers=h).json()["id"]
+
+
+def _card(client, h, **fields):
+    body = {"profile_id": _profile(client, h), "card_name": "Test Card", "issuer": "Test"}
+    body.update(fields)
+    r = client.post("/api/cards", json=body, headers=h)
+    assert r.status_code in (200, 201), r.text
+    return r.json()["id"]
+
+
+def _value(client, h, card_id, back=0):
+    r = client.get(f"/api/cards/{card_id}/value?back={back}", headers=h)
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_programs_file_loads_and_is_not_a_template():
+    assert get_programs()["programs"]["hyatt"]["cpp_low"] == 1.4
+    assert get_programs()["reviewed"] == "2026-12"
+    assert not any(t.id.startswith("_programs") for t in get_all_templates())
+
+
+def test_no_fee_posted_yet_has_no_value(client, auth_headers):
+    card_id = _card(client, auth_headers, open_date="2026-06-01")
+    assert _value(client, auth_headers, card_id) is None
+
+
+def test_anniversary_certificate_counts_only_once_redeemed(client, auth_headers):
+    # Opened 2024-03-10: fees post at opening, 2025-04-10 and 2026-04-10.
+    card_id = _card(client, auth_headers, template_id="chase/hyatt", annual_fee=95, open_date="2024-03-10")
+    v = _value(client, auth_headers, card_id)
+    assert v["window_start"] == "2026-04-10" and v["window_end"] == "2027-04-10"
+    assert v["fee_cents"] == 9500
+    assert v["verdict"] == "short" and v["short_by_cents"] == 9500
+    [cert] = v["in_hand"]
+    assert cert["value_cents"] == 24000 and cert["expires_on"] == "2027-04-10"
+
+    r = client.put(f"/api/cards/{card_id}/certificates/{cert['id']}",
+                   json={"redeemed_on": "2026-11-01"}, headers=auth_headers)
+    assert r.status_code == 200
+    v = _value(client, auth_headers, card_id)
+    assert v["certificates_cents"] == 24000 and v["verdict"] == "earned" and v["in_hand"] == []
+
+    # The owner's actual price replaces the published value.
+    client.put(f"/api/cards/{card_id}/certificates/{cert['id']}", json={"redeemed_value_cents": 31000}, headers=auth_headers)
+    assert _value(client, auth_headers, card_id)["certificates_cents"] == 31000
+
+    # Unmarking drops the price too, and reading again creates no duplicate.
+    client.put(f"/api/cards/{card_id}/certificates/{cert['id']}", json={"redeemed_on": None}, headers=auth_headers)
+    certs = client.get(f"/api/cards/{card_id}/certificates", headers=auth_headers).json()
+    assert len(certs) == 1 and certs[0]["redeemed_value_cents"] is None
+
+
+def test_points_count_at_low_cpp_for_the_verdict(client, auth_headers, db_session):
+    card_id = _card(client, auth_headers, template_id="capitalone/venture_x", annual_fee=395, open_date="2024-03-10")
+    b = db_session.query(CardBenefit).filter_by(card_id=card_id, benefit_type="credit").first()
+    b.amount_used = 30000  # cardiversary travel credit, period started 2026-03-10
+    db_session.commit()
+    v = _value(client, auth_headers, card_id)
+    # Window starts 2026-04-10, so the credit period that started 2026-03-10 belongs to the previous fee year.
+    assert v["credits_cents"] == 0
+    [p] = v["points_items"]
+    assert (p["points"], p["low_cents"], p["high_cents"]) == (10000, 14500, 18500)
+    assert v["verdict"] == "short" and v["short_by_cents"] == 39500 - 14500
+    prev = _value(client, auth_headers, card_id, back=1)
+    assert prev["credits_cents"] == 30000 and prev["window_end"] == "2026-04-10"
+
+
+def test_earned_with_points(client, auth_headers, db_session):
+    card_id = _card(client, auth_headers, card_name="Points Card", open_date="2025-10-01", annual_fee=250)
+    client.post(f"/api/cards/{card_id}/benefits", json={
+        "benefit_name": "Dining", "benefit_amount": 1000, "frequency": "monthly"}, headers=auth_headers)
+    client.post(f"/api/cards/{card_id}/certificates", json={
+        "kind": "points", "name": "Anniversary points", "issued_on": "2026-11-05",
+        "points": 10000, "program": "amex_mr"}, headers=auth_headers)
+    b = db_session.query(CardBenefit).filter_by(card_id=card_id).first()
+    b.amount_used = 1000  # December
+    db_session.commit()
+    v = _value(client, auth_headers, card_id)
+    assert v["window_start"] == "2026-11-01"
+    assert v["realized_cents"] == 1000
+    assert v["points_low_cents"] == 15000
+    assert v["verdict"] == "short"  # 1000 + 15000 < 25000
+    client.put(f"/api/cards/{card_id}/benefits/{b.id}/history",
+               json={"period_start": "2026-11-01", "amount_used": 9000}, headers=auth_headers)
+    v = _value(client, auth_headers, card_id)
+    assert v["credits_cents"] == 10000 and v["verdict"] == "earned_with_points"
+
+
+def test_signup_bonus_only_in_first_fee_year(client, auth_headers):
+    card_id = _card(client, auth_headers, open_date="2024-01-01", annual_fee=95,
+                    signup_bonus_amount=200, signup_bonus_type="cash", signup_bonus_earned=True)
+    assert _value(client, auth_headers, card_id)["signup_cash_cents"] == 0  # third fee year
+    first = _value(client, auth_headers, card_id, back=2)  # fees: 2024-01-01, 2025-02-01, 2026-02-01
+    assert first["signup_cash_cents"] == 20000 and first["verdict"] == "earned"
+
+
+def test_signup_points_use_the_template_program(client, auth_headers):
+    card_id = _card(client, auth_headers, template_id="chase/hyatt", annual_fee=95, open_date="2026-06-01",
+                    signup_bonus_amount=30000, signup_bonus_type="points", signup_bonus_earned=True)
+    v = _value(client, auth_headers, card_id)
+    [p] = [p for p in v["points_items"] if p["name"].startswith("Signup")]
+    assert (p["program"], p["low_cents"]) == ("hyatt", 42000)
+    assert v["in_hand"] == []  # no anniversary night in the first card year
+
+
+def test_refund_lowers_the_fee(client, auth_headers, db_session):
+    card_id = _card(client, auth_headers, open_date="2025-10-01", annual_fee=95)
+    db_session.add(CardEvent(card_id=card_id, event_type="annual_fee_refund", event_date=date(2026, 11, 20),
+                             metadata_json={"annual_fee": 95}))
+    db_session.commit()
+    v = _value(client, auth_headers, card_id)
+    assert v["fee_cents"] == 0 and v["verdict"] == "earned"
+
+
+def test_spend_threshold_award_is_created_once(client, auth_headers, db_session):
+    card_id = _card(client, auth_headers, template_id="chase/hyatt", annual_fee=95, open_date="2024-03-10")
+    b = db_session.query(CardBenefit).filter_by(card_id=card_id, benefit_type="spend_threshold").first()
+    b.amount_used = b.benefit_amount
+    db_session.commit()
+    for _ in range(2):
+        certs = client.get(f"/api/cards/{card_id}/certificates", headers=auth_headers).json()
+    names = sorted(c["name"] for c in certs)
+    assert names == ["Anniversary Free Night (Category 1-4)", "Free Night Award (Category 1-4)"]
+
+
+def test_template_certificates_cannot_be_deleted_but_manual_ones_can(client, auth_headers):
+    card_id = _card(client, auth_headers, template_id="chase/hyatt", annual_fee=95, open_date="2024-03-10")
+    [auto] = client.get(f"/api/cards/{card_id}/certificates", headers=auth_headers).json()
+    assert client.delete(f"/api/cards/{card_id}/certificates/{auto['id']}", headers=auth_headers).status_code == 400
+    manual = client.post(f"/api/cards/{card_id}/certificates", json={
+        "kind": "free_night", "name": "Retention night", "issued_on": "2026-08-01", "value_cents": 20000,
+    }, headers=auth_headers).json()
+    assert client.delete(f"/api/cards/{card_id}/certificates/{manual['id']}", headers=auth_headers).status_code == 204
+
+
+def test_portfolio_lists_cards_with_a_fee(client, auth_headers):
+    _card(client, auth_headers, template_id="chase/hyatt", annual_fee=95, card_name="Hyatt", open_date="2024-03-10")
+    _card(client, auth_headers, card_name="No Fee", open_date="2024-03-10")
+    rows = client.get("/api/value", headers=auth_headers).json()
+    assert [r["card_name"] for r in rows] == ["Hyatt"]
+
+
+def test_certificates_round_trip_through_export(client, auth_headers):
+    card_id = _card(client, auth_headers, template_id="chase/hyatt", annual_fee=95, open_date="2024-03-10")
+    [cert] = client.get(f"/api/cards/{card_id}/certificates", headers=auth_headers).json()
+    client.put(f"/api/cards/{card_id}/certificates/{cert['id']}",
+               json={"redeemed_on": "2026-11-01", "redeemed_value_cents": 31050}, headers=auth_headers)
+    export = client.get("/api/profiles/export", headers=auth_headers).json()
+    [exported] = export["profiles"][0]["cards"][0]["certificates"]
+    assert exported["value"] == 240 and exported["redeemed_value"] == 310.5
+
+    assert client.post("/api/profiles/import?mode=new", json=export, headers=auth_headers).status_code == 200
+    cards = [c for c in client.get("/api/cards", headers=auth_headers).json() if c["id"] != card_id]
+    [imported] = client.get(f"/api/cards/{cards[0]['id']}/certificates", headers=auth_headers).json()
+    assert imported["redeemed_on"] == "2026-11-01" and imported["redeemed_value_cents"] == 31050
+
+
+# Generated by /ship coverage audit.
+# Value: protects=no certificate rows are invented for a closed card or one whose open date is only estimated;
+#   fails_when=the status/open_date_estimated guard in ensure_certificates is dropped or inverted;
+#   why_new=every existing test uses an active card with a real open date; seam=none;
+#   no_claim=what happens to rows created before the card closed
+def test_no_certificates_for_closed_or_estimated_cards(client, auth_headers, db_session):
+    from app.models.card import Card
+    closed = _card(client, auth_headers, template_id="chase/hyatt", annual_fee=95, open_date="2024-03-10")
+    estimated = _card(client, auth_headers, template_id="chase/hyatt", annual_fee=95, open_date="2024-03-10")
+    db_session.get(Card, closed).status = "closed"
+    db_session.get(Card, estimated).open_date_estimated = True
+    db_session.commit()
+    for card_id in (closed, estimated):
+        assert client.get(f"/api/cards/{card_id}/certificates", headers=auth_headers).json() == []
+
+
+# Generated by /ship coverage audit.
+# Value: protects=a spend threshold met in an earlier period issues its award dated at that period's end,
+#   and a long-expired one is skipped; fails_when=history rows are ignored, the issue date is wrong,
+#   or the expiry skip is removed/inverted; why_new=existing test only covers the current period; seam=none;
+#   no_claim=exact period-end convention beyond the date the API reports
+def test_spend_threshold_award_from_an_earlier_period(client, auth_headers, db_session):
+    card_id = _card(client, auth_headers, template_id="chase/hyatt", annual_fee=95, open_date="2024-03-10")
+    b = db_session.query(CardBenefit).filter_by(card_id=card_id, benefit_type="spend_threshold").first()
+    for start in ("2024-03-10", "2025-03-10"):
+        r = client.put(f"/api/cards/{card_id}/benefits/{b.id}/history",
+                       json={"period_start": start, "amount_used": b.benefit_amount}, headers=auth_headers)
+        assert r.status_code == 200, r.text
+    certs = client.get(f"/api/cards/{card_id}/certificates", headers=auth_headers).json()
+    spend = [c for c in certs if c["template_key"] == "spend_free_night"]
+    # 2024 period: issued ~2025-03, expired ~2026-03, so skipped. 2025 period: issued ~2026-03, still valid.
+    assert [c["period_start"] for c in spend] == ["2025-03-10"]
+    assert spend[0]["issued_on"].startswith("2026-03")
+
+
+# Generated by /ship coverage audit.
+# Value: protects=the value and certificate routes refuse another user's card and an out-of-range back;
+#   fails_when=the router stops calling _get_card or the back bounds check is removed;
+#   why_new=no cross-user or bounds test for these new routes; seam=none; no_claim=admin access rules
+def test_value_routes_refuse_other_users_and_bad_back(client, multi_user_headers):
+    h = multi_user_headers
+    card_id = _card(client, h, annual_fee=95, open_date="2025-10-01")
+    assert client.get(f"/api/cards/{card_id}/value?back=-1", headers=h).status_code == 400
+    assert client.get(f"/api/cards/{card_id}/value?back=31", headers=h).status_code == 400
+    cert = client.post(f"/api/cards/{card_id}/certificates", json={
+        "kind": "free_night", "name": "Night", "issued_on": "2026-08-01"}, headers=h).json()
+    r = client.post("/api/admin/users", headers=h, json={"username": "other", "password": "otherpass123"})
+    assert r.status_code in (200, 201), r.text
+    tok = client.post("/api/auth/login", json={"username": "other", "password": "otherpass123"}).json()["access_token"]
+    other = {"Authorization": f"Bearer {tok}"}
+    base = f"/api/cards/{card_id}"
+    assert client.get(f"{base}/value", headers=other).status_code == 404
+    assert client.get(f"{base}/certificates", headers=other).status_code == 404
+    assert client.post(f"{base}/certificates", json={"name": "x", "issued_on": "2026-08-01"}, headers=other).status_code == 404
+    assert client.put(f"{base}/certificates/{cert['id']}", json={"redeemed_on": "2026-09-01"}, headers=other).status_code == 404
+    assert client.delete(f"{base}/certificates/{cert['id']}", headers=other).status_code == 404
+    assert client.get("/api/value", headers=other).json() == []
+
+
+# Generated by /ship coverage audit.
+# Value: protects=a missing or broken _programs.yaml leaves points unvalued and records an error instead of
+#   failing the template load; fails_when=the try/except or the exists() check is removed; why_new=only the
+#   happy path is tested; seam=none; no_claim=how load errors are surfaced in the UI
+def test_programs_file_missing_or_broken(tmp_path):
+    from app.services.template_loader import _load_programs
+    errors: list[str] = []
+    assert _load_programs(tmp_path / "_programs.yaml", errors) == {} and errors == []
+    bad = tmp_path / "_programs.yaml"
+    bad.write_text("programs:\n  x:\n    name: X\n")  # no cpp_low/cpp_high
+    assert _load_programs(bad, errors) == {}
+    assert errors and errors[0].startswith("_programs.yaml")
+
+
+# Value: protects=the current fee year steps on by anniversary when no fee event was created for it;
+# fails_when=fee_window only reads fee events (stale year, days_left 0, no anniversary award);
+# why_new=other tests create cards with past open dates, so backfill writes every fee event; seam=none;
+# no_claim=Plaid-posted fees (covered by the moved-fee test below)
+def test_current_fee_year_without_a_fee_event(client, auth_headers, db_session):
+    card_id = _card(client, auth_headers, template_id="chase/hyatt", annual_fee=95, open_date="2024-03-10")
+    # As if the card was added in 2025: the 2026 renewal never got an approximate fee event.
+    db_session.query(CardEvent).filter_by(card_id=card_id, event_type="annual_fee_posted",
+                                          event_date=date(2026, 4, 10)).delete()
+    db_session.commit()
+    v = _value(client, auth_headers, card_id)
+    assert v["window_start"] == "2026-04-10" and v["window_end"] == "2027-04-10"
+    assert v["fee_cents"] == 9500 and v["days_left"] > 0
+    assert [c["period_start"] for c in v["in_hand"]] == ["2026-04-10"]
+    prev = _value(client, auth_headers, card_id, back=1)
+    assert prev["window_start"] == "2025-04-10" and prev["window_end"] == "2026-04-10"
+
+
+# Value: protects=a posted fee that replaces an approximate one on another date re-keys the anniversary
+# certificate instead of adding a second one; fails_when=_ensure matches period_start exactly;
+# why_new=no test moved a fee event; seam=none; no_claim=the Plaid sync path itself (event moved directly)
+def test_moved_fee_event_does_not_duplicate_the_anniversary_certificate(client, auth_headers, db_session):
+    card_id = _card(client, auth_headers, template_id="chase/hyatt", annual_fee=95, open_date="2024-03-10")
+    client.get(f"/api/cards/{card_id}/certificates", headers=auth_headers)
+    ev = db_session.query(CardEvent).filter_by(card_id=card_id, event_type="annual_fee_posted",
+                                               event_date=date(2026, 4, 10)).one()
+    ev.event_date = date(2026, 4, 28)
+    db_session.commit()
+    certs = client.get(f"/api/cards/{card_id}/certificates", headers=auth_headers).json()
+    anniversary = [c for c in certs if c["template_key"] == "anniversary_free_night"]
+    assert [c["period_start"] for c in anniversary] == ["2026-04-28"]
+
+
+# Value: protects=lowering spend below the threshold removes the unused award it created, but keeps a used one;
+# fails_when=awards are only ever added; why_new=created_once test only raises usage; seam=none;
+# no_claim=history periods (only the current period is corrected)
+def test_spend_award_goes_away_when_usage_is_corrected(client, auth_headers, db_session):
+    card_id = _card(client, auth_headers, template_id="chase/hyatt", annual_fee=95, open_date="2024-03-10")
+    b = db_session.query(CardBenefit).filter_by(card_id=card_id, benefit_type="spend_threshold").first()
+    b.amount_used = b.benefit_amount
+    db_session.commit()
+    keys = lambda: [c["template_key"] for c in client.get(f"/api/cards/{card_id}/certificates", headers=auth_headers).json()]
+    assert "spend_free_night" in keys()
+    b.amount_used = b.benefit_amount - 100
+    db_session.commit()
+    assert "spend_free_night" not in keys()
+
+
+# Value: protects=correcting an earlier spend period below its threshold removes the unused award it
+# created; fails_when=the usage_periods loop skips short periods without cleanup; why_new=the earlier
+# test only corrected the current period; seam=none; no_claim=a redeemed award (kept on purpose)
+def test_spend_award_goes_away_when_history_is_corrected(client, auth_headers, db_session):
+    card_id = _card(client, auth_headers, template_id="chase/hyatt", annual_fee=95, open_date="2024-03-10")
+    b = db_session.query(CardBenefit).filter_by(card_id=card_id, benefit_type="spend_threshold").first()
+    url = f"/api/cards/{card_id}/benefits/{b.id}/history"
+    keys = lambda: [c["period_start"] for c in client.get(f"/api/cards/{card_id}/certificates", headers=auth_headers).json()
+                    if c["template_key"] == "spend_free_night"]
+    client.put(url, json={"period_start": "2025-03-10", "amount_used": b.benefit_amount}, headers=auth_headers)
+    assert keys() == ["2025-03-10"]
+    client.put(url, json={"period_start": "2025-03-10", "amount_used": b.benefit_amount - 100}, headers=auth_headers)
+    assert keys() == []
+
+
+# Value: protects=a fee event whose metadata holds a non-finite fee falls back to the card's fee instead of
+# a 500; fails_when=_fee_dollars accepts nan/inf; why_new=no test fed bad metadata; seam=none
+@pytest.mark.parametrize("bad", ["nan", "inf"])
+def test_non_finite_fee_metadata_uses_the_card_fee(client, auth_headers, db_session, bad):
+    card_id = _card(client, auth_headers, annual_fee=95, open_date="2024-03-10")
+    ev = db_session.query(CardEvent).filter_by(card_id=card_id, event_type="annual_fee_posted",
+                                               event_date=date(2026, 4, 10)).one()
+    ev.metadata_json = {**(ev.metadata_json or {}), "annual_fee": bad}
+    db_session.commit()
+    assert _value(client, auth_headers, card_id)["fee_cents"] == 9500
+
+
+# Value: protects=a fee that posts a few days before its anniversary starts the current fee year itself
+# instead of a 10-day stub followed by a made-up year; fails_when=fee years step by the open-date schedule
+# from the posted date; why_new=the moved-fee test only moved a fee later; seam=none; no_claim=product changes
+def test_fee_posted_before_its_anniversary_starts_the_fee_year(client, auth_headers, db_session):
+    card_id = _card(client, auth_headers, template_id="chase/hyatt", annual_fee=95, open_date="2024-03-10")
+    ev = db_session.query(CardEvent).filter_by(card_id=card_id, event_type="annual_fee_posted",
+                                               event_date=date(2026, 4, 10)).one()
+    ev.event_date = date(2026, 3, 31)
+    db_session.commit()
+    v = _value(client, auth_headers, card_id)
+    assert (v["window_start"], v["window_end"]) == ("2026-03-31", "2027-04-10")
+    assert _value(client, auth_headers, card_id, back=1)["window_start"] == "2025-04-10"
+
+
+# Value: protects=an auto-created award the owner edited survives a usage correction below the threshold;
+# fails_when=the update route leaves issued_estimated true for name/value/notes edits; why_new=the drop
+# tests never edited the row first; seam=none
+def test_edited_spend_award_survives_a_usage_correction(client, auth_headers, db_session):
+    card_id = _card(client, auth_headers, template_id="chase/hyatt", annual_fee=95, open_date="2024-03-10")
+    b = db_session.query(CardBenefit).filter_by(card_id=card_id, benefit_type="spend_threshold").first()
+    b.amount_used = b.benefit_amount
+    db_session.commit()
+    certs = client.get(f"/api/cards/{card_id}/certificates", headers=auth_headers).json()
+    [award] = [c for c in certs if c["template_key"] == "spend_free_night"]
+    r = client.put(f"/api/cards/{card_id}/certificates/{award['id']}", json={"notes": "Booked for June"},
+                   headers=auth_headers)
+    assert r.status_code == 200, r.text
+    b.amount_used = b.benefit_amount - 100
+    db_session.commit()
+    certs = client.get(f"/api/cards/{card_id}/certificates", headers=auth_headers).json()
+    assert [c["notes"] for c in certs if c["template_key"] == "spend_free_night"] == ["Booked for June"]
+
+
+# Generated by /ship coverage audit.
+# Value: protects=a card with no open date gets a one-year fee window from its posted fee;
+# fails_when=the no-open-date branch of fee_window is removed (crash) or returns a wrong end;
+# why_new=every other test sets an open date; seam=none; no_claim=anniversary stepping (needs an open date)
+def test_fee_year_without_an_open_date_runs_one_year(client, auth_headers, db_session):
+    card_id = _card(client, auth_headers, annual_fee=95)
+    db_session.add(CardEvent(card_id=card_id, event_type="annual_fee_posted", event_date=date(2026, 5, 1),
+                             metadata_json={"annual_fee": 95}))
+    db_session.commit()
+    v = _value(client, auth_headers, card_id)
+    assert (v["window_start"], v["window_end"]) == ("2026-05-01", "2027-05-01")
+    assert v["fee_cents"] == 9500
+
+
+# Generated by /ship coverage audit.
+# Value: protects=points in a program with no valuation show without a range and add nothing to the verdict;
+# fails_when=_points_item assumes the program exists (KeyError, 500) or counts unvalued points;
+# why_new=all points tests use programs in _programs.yaml; seam=none; no_claim=none beyond protects
+def test_points_in_an_unvalued_program_count_zero(client, auth_headers):
+    card_id = _card(client, auth_headers, open_date="2025-10-01", annual_fee=250)
+    r = client.post(f"/api/cards/{card_id}/certificates", json={
+        "kind": "points", "name": "Bonus points", "issued_on": "2026-11-05",
+        "points": 50000, "program": "made_up_program"}, headers=auth_headers)
+    assert r.status_code == 201, r.text
+    v = _value(client, auth_headers, card_id)
+    [p] = v["points_items"]
+    assert (p["program_name"], p["low_cents"], p["high_cents"]) == (None, None, None)
+    assert v["points_low_cents"] == 0 and v["verdict"] == "short" and v["short_by_cents"] == 25000
+
+
+# Generated by /ship coverage audit.
+# Value: protects="Not used yet" leaves out expired and redeemed certificates and keeps undated ones;
+# fails_when=the expiry or redeemed filter on in_hand is dropped or inverted; why_new=no test held an
+# expired certificate; seam=none; no_claim=sort order beyond soonest expiry first
+def test_in_hand_drops_expired_certificates(client, auth_headers):
+    card_id = _card(client, auth_headers, open_date="2025-10-01", annual_fee=250)
+    for name, expires in (("Expired night", "2026-12-07"), ("Valid night", "2026-12-08"), ("Undated night", None)):
+        client.post(f"/api/cards/{card_id}/certificates", json={
+            "kind": "free_night", "name": name, "issued_on": "2026-01-01", "expires_on": expires}, headers=auth_headers)
+    names = [c["name"] for c in _value(client, auth_headers, card_id)["in_hand"]]
+    assert names == ["Valid night", "Undated night"]
+
+
+# Generated by /ship coverage audit.
+# Value: protects=sending name or issued_on as null leaves them unchanged instead of a 500 on a NOT NULL
+# column; fails_when=the null-pop guards in update_certificate_endpoint are removed; why_new=no test sent
+# null for those fields; seam=none; no_claim=Postgres error text (runs on SQLite here)
+def test_null_name_or_issued_on_is_ignored_on_update(client, auth_headers):
+    card_id = _card(client, auth_headers, open_date="2025-10-01", annual_fee=250)
+    cert = client.post(f"/api/cards/{card_id}/certificates", json={
+        "kind": "free_night", "name": "Night", "issued_on": "2026-08-01"}, headers=auth_headers).json()
+    r = client.put(f"/api/cards/{card_id}/certificates/{cert['id']}",
+                   json={"name": None, "issued_on": None, "notes": "kept"}, headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert (r.json()["name"], r.json()["issued_on"], r.json()["notes"]) == ("Night", "2026-08-01", "kept")
+
+
+# Value: protects=a points file with a non-finite cpp is refused as broken instead of breaking value requests;
+# fails_when=_load_programs accepts nan/inf; why_new=the broken-file test only dropped the cpp keys; seam=none
+@pytest.mark.parametrize("bad", [".nan", ".inf", "-1"])
+def test_programs_file_with_a_non_finite_cpp_is_refused(tmp_path, bad):
+    from app.services.template_loader import _load_programs
+    f = tmp_path / "_programs.yaml"
+    f.write_text(f"programs:\n  x:\n    name: X\n    cpp_low: {bad}\n    cpp_high: 2.0\n")
+    errors: list[str] = []
+    assert _load_programs(f, errors) == {} and errors
+
+
+# Value: protects=a certificate cannot be marked used on a later date, so it never counts toward a fee
+# before it is used; fails_when=the update route accepts a future redeemed_on; why_new=no test sent a
+# future date; seam=none; no_claim=imported files
+def test_certificate_cannot_be_marked_used_in_the_future(client, auth_headers):
+    card_id = _card(client, auth_headers, annual_fee=95, open_date="2024-03-10")
+    cert = client.post(f"/api/cards/{card_id}/certificates", json={"name": "Free night", "issued_on": "2026-04-10"},
+                       headers=auth_headers).json()
+    url = f"/api/cards/{card_id}/certificates/{cert['id']}"
+    assert client.put(url, json={"redeemed_on": "2026-12-09"}, headers=auth_headers).status_code == 400
+    assert client.put(url, json={"redeemed_on": "2026-12-08"}, headers=auth_headers).status_code == 200
+
+
+# Value: protects=when the opening fee event is gone, the first renewal is not treated as the first fee year
+# (signup cash stays out, the anniversary night is created); fails_when=is_first is taken from the earliest
+# fee event; why_new=every other test keeps the opening fee event; seam=none
+def test_renewal_is_not_the_first_fee_year_without_the_opening_fee(client, auth_headers, db_session):
+    card_id = _card(client, auth_headers, template_id="chase/hyatt", annual_fee=95, open_date="2024-03-10",
+                    signup_bonus_amount=200, signup_bonus_type="cash", signup_bonus_earned=True)
+    db_session.query(CardEvent).filter(CardEvent.card_id == card_id, CardEvent.event_type == "annual_fee_posted",
+                                       CardEvent.event_date < date(2026, 1, 1)).delete()
+    db_session.commit()
+    v = _value(client, auth_headers, card_id)
+    assert v["window_start"] == "2026-04-10" and v["signup_cash_cents"] == 0
+    assert [c["template_key"] for c in v["in_hand"]] == ["anniversary_free_night"]
+
+
+# Value: protects=a template certificate the card's current template no longer defines can be deleted;
+# fails_when=delete refuses every row with a template_key; why_new=the delete test kept the template; seam=none
+def test_template_certificate_can_be_deleted_after_the_template_drops_it(client, auth_headers, db_session):
+    card_id = _card(client, auth_headers, template_id="chase/hyatt", annual_fee=95, open_date="2024-03-10")
+    [auto] = client.get(f"/api/cards/{card_id}/certificates", headers=auth_headers).json()
+    card = db_session.get(Card, card_id)
+    card.template_id = None
+    db_session.commit()
+    assert client.delete(f"/api/cards/{card_id}/certificates/{auto['id']}", headers=auth_headers).status_code == 204
+
+
+# Value: protects=only one fee year is the first, even with a second fee event close to opening (signup cash
+# counted once); fails_when=is_first is any window starting within 45 days of opening; why_new=the renewal
+# test had no near-open duplicate; seam=none
+def test_only_one_fee_year_is_the_first(client, auth_headers, db_session):
+    card_id = _card(client, auth_headers, open_date="2026-01-01", annual_fee=95,
+                    signup_bonus_amount=200, signup_bonus_type="cash", signup_bonus_earned=True)
+    db_session.add(CardEvent(card_id=card_id, event_type="annual_fee_posted", event_date=date(2026, 1, 20),
+                             metadata_json={"annual_fee": 95}))
+    db_session.commit()
+    first, current = _value(client, auth_headers, card_id, back=1), _value(client, auth_headers, card_id)
+    assert (first["signup_cash_cents"], current["signup_cash_cents"]) == (20000, 0)
