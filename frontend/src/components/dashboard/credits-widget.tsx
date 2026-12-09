@@ -41,6 +41,10 @@ const NOTES_CLASS =
   "w-full rounded-md border border-input bg-background px-3 py-2 text-base md:text-sm shadow-sm min-h-[60px] resize-y transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring";
 
 const COLLAPSED_KEY = "credits-widget-collapsed";
+
+/** A credit with nothing left this period. Spend thresholds are never "used". */
+const isFullyUsed = (b: BenefitSummaryItem) =>
+  b.benefit_type !== "spend_threshold" && b.benefit_amount > 0 && b.amount_used >= b.benefit_amount;
 /** Remembers whether the vault held anything last time — see renderVaultTrigger. */
 const VAULT_IN_USE_KEY = "credits-widget-vault-in-use";
 
@@ -60,6 +64,25 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
   /** Set only when the list on screen is empty because a load failed. */
   const [loadError, setLoadError] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  /** Fully used credits stay hidden until asked for; not persisted on purpose. */
+  const [showUsed, setShowUsed] = useState(false);
+  // Ids fully used when the list was loaded. A credit used up after that stays
+  // in place until the next load, so a mis-click does not make its tile vanish.
+  const [usedAtLoad, setUsedAtLoad] = useState<Set<number>>(new Set());
+  // False from the start of a load until a fetch succeeds, so a failed load is
+  // seeded by the next refresh that works.
+  const usedSeeded = useRef(false);
+  // A response is dropped when it began before the current load (a profile
+  // switch mid-flight) or when a newer one has already been applied. One that a
+  // newer request merely overtook still counts: if that newer one fails, this
+  // is the fresh data, and a save's Add button must not come back on stale totals.
+  const latestFetch = useRef(0);
+  const loadStartFetch = useRef(0);
+  const lastAppliedFetch = useRef(0);
+  const isHiddenUsed = useCallback(
+    (b: BenefitSummaryItem) => usedAtLoad.has(b.id) && isFullyUsed(b),
+    [usedAtLoad],
+  );
   const [addAmounts, setAddAmounts] = useState<Record<number, string>>({});
   const [editingId, setEditingId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
@@ -97,21 +120,44 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
   }, []);
 
   const fetchBenefits = useCallback(async (showLoading = false) => {
-    if (showLoading) setLoading(true);
+    const fetchId = ++latestFetch.current;
+    const isStale = () => fetchId < loadStartFetch.current || fetchId < lastAppliedFetch.current;
+    if (showLoading) {
+      loadStartFetch.current = fetchId;
+      setLoading(true);
+      usedSeeded.current = false;
+      setShowUsed(false);
+    }
     try {
       const profileId = selectedProfileId !== "all" ? parseInt(selectedProfileId) : undefined;
       const data = await getAllBenefits(profileId);
+      if (isStale()) return;
+      lastAppliedFetch.current = fetchId;
       setBenefits(data);
+      const used = new Set(data.filter(isFullyUsed).map((b) => b.id));
+      if (usedSeeded.current) {
+        // A credit set back to unused leaves the list, so using it again keeps its tile.
+        setUsedAtLoad((prev) => new Set([...prev].filter((id) => used.has(id))));
+      } else {
+        usedSeeded.current = true;
+        setUsedAtLoad(used);
+        // A tile this load hides must not keep an armed "Delete?" or a draft edit.
+        const keep = (id: number | null) => (id !== null && used.has(id) ? null : id);
+        setEditingId(keep);
+        setDeletingId(keep);
+        setEditingUsageId(keep);
+      }
       setLoadError(null);
     } catch (e) {
       // A refetch failure keeps whatever is already on screen; only a first
       // load has nothing to show, and rendering "No active credits to track."
       // there states as fact something we never learned.
+      if (isStale()) return;
       const message = e instanceof Error ? e.message : tNow("Failed to load benefits");
       setLoadError(message);
       toast.error(tNow("Failed to load benefits"));
     } finally {
-      setLoading(false);
+      if (fetchId >= loadStartFetch.current) setLoading(false);
     }
   }, [selectedProfileId]);
 
@@ -156,6 +202,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
     loadSecrets();
   }, [loadSecrets]);
 
+  const { creditGroups, thresholdGroups, usedCount } = useMemo(() => {
   const groupByFrequency = (items: BenefitSummaryItem[]) => {
     const result: { frequency: string; creditTypes: { benefitName: string; items: BenefitSummaryItem[] }[] }[] = [];
     for (const freq of FREQUENCY_ORDER) {
@@ -169,10 +216,14 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
         nameMap.set(b.benefit_name, list);
       }
       const creditTypes = [...nameMap.entries()]
-        .sort(([a], [b]) => a.localeCompare(b))
+        // Fully used credits go last: whole groups first, then cards inside a group.
+        .sort(([a, x], [b, y]) =>
+          Number(x.every(isHiddenUsed)) - Number(y.every(isHiddenUsed)) || a.localeCompare(b)
+        )
         .map(([benefitName, items]) => ({
           benefitName,
           items: items.sort((a, b) =>
+            Number(isHiddenUsed(a)) - Number(isHiddenUsed(b)) ||
             (a.profile_name || "").localeCompare(b.profile_name || "") ||
             a.card_name.localeCompare(b.card_name)
           ),
@@ -183,14 +234,15 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
     return result;
   };
 
-  const { creditGroups, thresholdGroups } = useMemo(() => {
     const creditBenefits = benefits.filter(b => b.benefit_type !== "spend_threshold");
     const thresholdBenefits = benefits.filter(b => b.benefit_type === "spend_threshold");
+    const unused = creditBenefits.filter(b => !isHiddenUsed(b));
     return {
-      creditGroups: groupByFrequency(creditBenefits),
+      creditGroups: groupByFrequency(showUsed ? creditBenefits : unused),
       thresholdGroups: groupByFrequency(thresholdBenefits),
+      usedCount: creditBenefits.length - unused.length,
     };
-  }, [benefits]);
+  }, [benefits, showUsed, isHiddenUsed]);
 
   const benefitById = useMemo(() => {
     const m = new Map<number, BenefitSummaryItem>();
@@ -306,6 +358,27 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
         ?.focus();
     }
   };
+
+  // A tile hidden as fully used must not keep its card revealed off screen.
+  // One panel per run; the state change re-runs this for the rest.
+  useEffect(() => {
+    if (showUsed) return;
+    for (const id of panels.keys()) {
+      const b = benefitById.get(id);
+      if (!b || !isHiddenUsed(b)) continue;
+      // Same rule as closePanel: another open tile on the card keeps the plaintext.
+      const stillShown = [...panels].some(
+        ([other, st]) => other !== id && st.status === "ready" && benefitById.get(other)?.card_id === b.card_id,
+      );
+      if (!stillShown && revealed[b.card_id]) hide(b.card_id);
+      setPanels((prev) => {
+        const next = new Map(prev);
+        next.delete(id);
+        return next;
+      });
+      return;
+    }
+  }, [showUsed, panels, benefitById, revealed, hide, isHiddenUsed]);
 
   const closeAllPanels = () => {
     setPanels(new Map());
@@ -657,7 +730,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
             {t("Try again")}
           </Button>
         </div>
-      ) : creditGroups.length === 0 && thresholdGroups.length === 0 ? (
+      ) : creditGroups.length === 0 && thresholdGroups.length === 0 && usedCount === 0 ? (
         <p className="text-sm text-muted-foreground">{t("No active credits to track.")}</p>
       ) : (
         <div className="space-y-4">
@@ -998,6 +1071,36 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
               </div>
             );
           })}
+
+          {usedCount > 0 && (
+            <div className="flex flex-wrap items-center gap-2">
+              {creditGroups.length === 0 && (
+                <p className="text-sm text-muted-foreground">{t("All credits are used for now.")}</p>
+              )}
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-9 sm:h-7 text-xs text-muted-foreground"
+                aria-expanded={showUsed}
+                onClick={() => {
+                  // Hidden tiles must not keep an armed "Delete?" or a draft edit;
+                  // a draft on a credit that stays visible is kept.
+                  if (showUsed) {
+                    const hides = (id: number | null) => {
+                      const b = id === null ? undefined : benefitById.get(id);
+                      return !!b && isHiddenUsed(b);
+                    };
+                    if (hides(editingId)) setEditingId(null);
+                    if (hides(deletingId)) setDeletingId(null);
+                    if (hides(editingUsageId)) setEditingUsageId(null);
+                  }
+                  setShowUsed((v) => !v);
+                }}
+              >
+                {showUsed ? t("Hide used") : t("Show used ({n})", { n: usedCount })}
+              </Button>
+            </div>
+          )}
 
           {/* Spend Thresholds section */}
           {thresholdGroups.length > 0 && (

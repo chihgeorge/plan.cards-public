@@ -6,6 +6,13 @@ Each pull request adds a `changelog.d/` fragment instead of editing this file;
 just before the merge, `/gstack-ship` restamps the branch, folding the fragments
 into a new section and bumping the version (`changelog.d/README.md`).
 
+## [1.13.1.0] - 2026-12-09
+
+### Changed
+- The Credits widget on the dashboard hides credits that were already used up when the page loaded. A "Show used (n)" button at the end of the credits list brings them back. In each section (monthly, quarterly and so on) they are listed after the credits that still have money left. Spend thresholds are not affected.
+- A credit you use up while the page is open stays where it is, and is hidden the next time the page loads.
+- When a used credit is hidden, its revealed card details close with it.
+
 ## [1.13.0.0] - 2026-12-09
 
 ### Added
