@@ -6,6 +6,11 @@ Each pull request adds a `changelog.d/` fragment instead of editing this file;
 just before the merge, `/gstack-ship` restamps the branch, folding the fragments
 into a new section and bumping the version (`changelog.d/README.md`).
 
+## [1.15.2.0] - 2026-12-09
+
+### Fixed
+- Annual fee earn-back: after a product change that restarts the fee anniversary, the fee year now runs from the change date instead of the original open date.
+
 ## [1.15.1.0] - 2026-12-09
 
 ### Changed

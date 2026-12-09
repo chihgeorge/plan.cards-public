@@ -579,6 +579,7 @@ def product_change(
             "to_template": new_template_id,
             "from_name": old_card_name,
             "to_name": new_card_name,
+            "reset_af_anniversary": reset_af_anniversary,
         },
     )
     db.add(event)

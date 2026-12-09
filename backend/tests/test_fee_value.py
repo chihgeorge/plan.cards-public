@@ -478,3 +478,52 @@ def test_only_one_fee_year_is_the_first(client, auth_headers, db_session):
     db_session.commit()
     first, current = _value(client, auth_headers, card_id, back=1), _value(client, auth_headers, card_id)
     assert (first["signup_cash_cents"], current["signup_cash_cents"]) == (20000, 0)
+
+
+# Value: protects=after a product change that resets the fee anniversary, fee years run from the change date;
+# fails_when=fee_window steps from the open date (2026-09-01 window ends 2027-04-10, or the stepped-on year
+# starts 2026-04-10); why_new=no test product-changed a card; seam=none; no_claim=a change without the reset
+def _product_changed_card(client, h):
+    card_id = _card(client, h, annual_fee=95, open_date="2024-03-10")
+    r = client.post(f"/api/cards/{card_id}/product-change", json={
+        "new_card_name": "Changed Card", "change_date": "2025-09-01", "new_annual_fee": 250}, headers=h)
+    assert r.status_code == 200, r.text
+    return card_id
+
+
+def test_fee_year_after_a_product_change_runs_from_the_change_date(client, auth_headers):
+    card_id = _product_changed_card(client, auth_headers)
+    v = _value(client, auth_headers, card_id)
+    assert (v["window_start"], v["window_end"]) == ("2026-09-01", "2027-09-01")
+    prev = _value(client, auth_headers, card_id, back=1)
+    assert (prev["window_start"], prev["window_end"]) == ("2025-09-01", "2026-09-01")
+    assert prev["fee_cents"] == 25000
+
+
+def test_stepped_on_fee_year_after_a_product_change(client, auth_headers, db_session):
+    card_id = _product_changed_card(client, auth_headers)
+    # As if no fee event was written for the 2026 renewal.
+    db_session.query(CardEvent).filter_by(card_id=card_id, event_type="annual_fee_posted",
+                                          event_date=date(2026, 9, 1)).delete()
+    db_session.commit()
+    v = _value(client, auth_headers, card_id)
+    assert (v["window_start"], v["window_end"]) == ("2026-09-01", "2027-09-01")
+
+
+def test_product_change_without_reset_keeps_the_open_date_anniversary(client, auth_headers):
+    card_id = _card(client, auth_headers, annual_fee=95, open_date="2024-03-10")
+    r = client.post(f"/api/cards/{card_id}/product-change", json={
+        "new_card_name": "Changed Card", "change_date": "2025-09-01", "new_annual_fee": 250,
+        "reset_af_anniversary": False}, headers=auth_headers)
+    assert r.status_code == 200, r.text
+    v = _value(client, auth_headers, card_id)
+    assert (v["window_start"], v["window_end"]) == ("2026-04-10", "2027-04-10")
+
+
+def test_product_change_from_before_the_reset_flag_still_resets(client, auth_headers, db_session):
+    card_id = _product_changed_card(client, auth_headers)
+    ev = db_session.query(CardEvent).filter_by(card_id=card_id, event_type="product_change").one()
+    ev.metadata_json = {k: v for k, v in ev.metadata_json.items() if k != "reset_af_anniversary"}
+    db_session.commit()
+    v = _value(client, auth_headers, card_id)
+    assert (v["window_start"], v["window_end"]) == ("2026-09-01", "2027-09-01")

@@ -46,10 +46,33 @@ def _fee_dollars(event, fallback: int | None) -> float:
     return v if math.isfinite(v) else float(fallback or 0)
 
 
-def _next_fee_date(open_date: date, fee_date: date) -> date:
+def _reset_dates(card: Card) -> list[date]:
+    """Product changes that restarted the fee anniversary: product_change marks it in
+    its metadata; older events count when a fee posted near the change date."""
+    fee_dates = [e.event_date for e in card.events if e.event_type == "annual_fee_posted"]
+    out = []
+    for e in card.events:
+        if e.event_type != "product_change":
+            continue
+        flag = (e.metadata_json or {}).get("reset_af_anniversary")
+        near_fee = any(abs((d - e.event_date).days) <= FEE_MOVE_DAYS for d in fee_dates)
+        if flag or (flag is None and near_fee):
+            out.append(e.event_date)
+    return sorted(out)
+
+
+def _next_fee_date(card: Card, resets: list[date], fee_date: date) -> date:
     """The fee anniversary after the one `fee_date` belongs to: a posted fee can land
-    up to FEE_MOVE_DAYS either side of its anniversary."""
-    return _next_af_anniversary(open_date, fee_date + timedelta(days=FEE_MOVE_DAYS))
+    up to FEE_MOVE_DAYS either side of its anniversary. After a product change that
+    reset the anniversary, fees fall yearly on the change date."""
+    after = fee_date + timedelta(days=FEE_MOVE_DAYS)
+    origin = max((d for d in resets if d <= after), default=None)
+    if origin is None:
+        return _next_af_anniversary(card.open_date, after)
+    n = 1
+    while origin + relativedelta(years=n) <= after:
+        n += 1
+    return origin + relativedelta(years=n)
 
 
 def fee_window(card: Card, today: date, back: int = 0):
@@ -63,11 +86,13 @@ def fee_window(card: Card, today: date, back: int = 0):
     if not past:
         return None
     starts: list[tuple[date, object]] = [(e.event_date, e) for e in past]
-    if card.open_date and not card.open_date_estimated and card.status == "active" and card.annual_fee:
-        nxt = _next_fee_date(card.open_date, starts[-1][0])
+    resets = _reset_dates(card)
+    anchored = resets or (card.open_date and not card.open_date_estimated)
+    if anchored and card.status == "active" and card.annual_fee:
+        nxt = _next_fee_date(card, resets, starts[-1][0])
         while nxt <= today and not any(e.event_date > starts[-1][0] for e in fees):
             starts.append((nxt, None))
-            nxt = _next_fee_date(card.open_date, nxt)
+            nxt = _next_fee_date(card, resets, nxt)
     if len(starts) <= back:
         return None
     start, start_event = starts[-1 - back]
@@ -76,8 +101,8 @@ def fee_window(card: Card, today: date, back: int = 0):
         end = starts[-back][0]
     elif later:
         end = later[0]
-    elif card.open_date:
-        end = _next_fee_date(card.open_date, start)
+    elif card.open_date or resets:
+        end = _next_fee_date(card, resets, start)
     else:
         end = start + relativedelta(years=1)
     # The earliest fee event, and only if it is the one charged at opening (it may have been deleted).
