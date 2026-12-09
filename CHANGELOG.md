@@ -6,6 +6,11 @@ Each pull request adds a `changelog.d/` fragment instead of editing this file;
 just before the merge, `/gstack-ship` restamps the branch, folding the fragments
 into a new section and bumping the version (`changelog.d/README.md`).
 
+## [1.16.1.0] - 2026-12-09
+
+### Fixed
+- Annual-fee earn-back counts every credit period that overlaps the fee year. It used to count only periods that started inside it, so a card whose fee posted in April or November left out that calendar year's annual, semi-annual and quarterly credits. A period that straddles the fee date counts in both fee years.
+
 ## [1.16.0.0] - 2026-12-09
 
 ### Added

@@ -82,13 +82,29 @@ def test_points_count_at_low_cpp_for_the_verdict(client, auth_headers, db_sessio
     b.amount_used = 30000  # cardiversary travel credit, period started 2026-03-10
     db_session.commit()
     v = _value(client, auth_headers, card_id)
-    # Window starts 2026-04-10, so the credit period that started 2026-03-10 belongs to the previous fee year.
-    assert v["credits_cents"] == 0
+    # The credit period 2026-03-10..2027-03-09 straddles the 2026-04-10 fee, so it counts in both fee years.
+    assert v["credits_cents"] == 30000
     [p] = v["points_items"]
     assert (p["points"], p["low_cents"], p["high_cents"]) == (10000, 14500, 18500)
-    assert v["verdict"] == "short" and v["short_by_cents"] == 39500 - 14500
+    assert v["verdict"] == "earned_with_points"  # 30000 + 14500 >= 39500
     prev = _value(client, auth_headers, card_id, back=1)
     assert prev["credits_cents"] == 30000 and prev["window_end"] == "2026-04-10"
+
+
+# Value: protects=a calendar-year credit used after a May fee counts toward that fee year; fails_when=only periods
+# starting inside the fee year count (the Jan 1 period was dropped); why_new=earn-back showed 0 for cards renewed mid-year;
+# seam=none; no_claim=which fee year the usage really happened in
+def test_credit_period_straddling_the_fee_date_counts(client, auth_headers, db_session):
+    card_id = _card(client, auth_headers, card_name="Calendar Card", open_date="2024-04-20", annual_fee=250)
+    client.post(f"/api/cards/{card_id}/benefits", json={
+        "benefit_name": "Airline", "benefit_amount": 20000, "frequency": "annual"}, headers=auth_headers)
+    b = db_session.query(CardBenefit).filter_by(card_id=card_id).first()
+    b.amount_used = 20000
+    db_session.commit()
+    v = _value(client, auth_headers, card_id)
+    assert v["window_start"] == "2026-05-20" and v["credits_cents"] == 20000
+    assert _value(client, auth_headers, card_id, back=1)["credits_cents"] == 20000  # 2025-05-20..2026-05-20 overlaps too
+    assert _value(client, auth_headers, card_id, back=2)["credits_cents"] == 0
 
 
 def test_earned_with_points(client, auth_headers, db_session):

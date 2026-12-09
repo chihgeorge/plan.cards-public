@@ -226,12 +226,16 @@ def compute_card_value(card: Card, today: date, back: int = 0) -> CardValueOut |
                if e.event_type == "annual_fee_refund" and inside(e.event_date))
     fee = max(fee, 0)
 
+    def overlaps(b: CardBenefit, period_start: date | None) -> bool:
+        # A credit period that straddles the fee date counts in both fee years: its usage date is unknown.
+        return period_start is not None and period_start < end and period_end_for_start(b.frequency, period_start) >= start
+
     credits = 0
     for b in card.benefits:
         if b.benefit_type != "credit":
             continue
-        credits += sum(r.amount_used for r in b.usage_periods if inside(r.period_start))
-        if inside(b.period_start):
+        credits += sum(r.amount_used for r in b.usage_periods if overlaps(b, r.period_start))
+        if overlaps(b, b.period_start):
             credits += b.amount_used
 
     in_window = [c for c in card.certificates if inside(c.issued_on)]
