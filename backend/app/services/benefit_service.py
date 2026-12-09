@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
@@ -16,6 +16,10 @@ from app.schemas.card_benefit import (
 )
 from app.utils.period_utils import get_current_period, period_end_for_start
 from app.utils.timezone import get_today
+
+
+# Days a card charge takes to post; a purchase later than this before the period end may miss the credit.
+SAFE_BY_BUFFER_DAYS = 4
 
 
 def _save_period(benefit: CardBenefit) -> None:
@@ -114,6 +118,11 @@ def _benefit_to_out(benefit: CardBenefit, card_open_date: date | None, today: da
             benefit.frequency, benefit.reset_type, card_open_date, today
         )
     days_until_reset = (period_end - today).days + 1 if period_end >= today else 0
+    # Issuers match a credit on the post date, which trails the purchase by days.
+    safe_by_date = (
+        max(period_end - timedelta(days=SAFE_BY_BUFFER_DAYS), period_start, today)
+        if period_end >= today and not benefit.retired else None
+    )
 
     reset_label = _make_reset_label(period_end, benefit.reset_type)
 
@@ -134,6 +143,7 @@ def _benefit_to_out(benefit: CardBenefit, card_open_date: date | None, today: da
         period_start=period_start,
         period_end=period_end,
         days_until_reset=days_until_reset,
+        safe_by_date=safe_by_date,
         reset_label=reset_label,
         created_at=benefit.created_at,
         used_this_year=_used_this_year(benefit, today),

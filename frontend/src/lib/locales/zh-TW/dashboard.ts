@@ -21,6 +21,9 @@ export const dashboard: Record<string, string> = {
   "Card details": "卡片資料",
   "Couldn't save": "無法儲存",
   "{n}d left": "剩 {n} 天",
+  "Charge by {date}": "最晚 {date} 刷卡",
+  "Charges take a few days to post; one made later may land in the next period.": "刷卡要幾天才會入帳，太晚刷可能算到下一期。",
+  "{left} left on {name}": "{name} 還剩 {left}",
 
   // 5/24
   "Chase 5/24 Status": "Chase 5/24 狀態",

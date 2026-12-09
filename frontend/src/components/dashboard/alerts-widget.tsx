@@ -3,16 +3,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { useAppStore } from "@/hooks/use-app-store";
-import { formatDate, formatCurrency, parseDateStr, toDateStr } from "@/lib/utils";
+import { formatCents, formatDate, formatCurrency, parseDateStr, toDateStr } from "@/lib/utils";
 import { maskLastDigits } from "@/lib/card-number";
 import { useToday } from "@/hooks/use-timezone";
 import { getNextFeeInfo } from "@/lib/fee-utils";
-import { getDismissedAlerts, dismissAlertKey, undismissAlertKey } from "@/lib/api";
+import { getAllBenefits, getDismissedAlerts, dismissAlertKey, undismissAlertKey } from "@/lib/api";
+import type { BenefitSummaryItem } from "@/types";
 import { AlertTriangle, X } from "lucide-react";
 import { msg, useT } from "@/lib/i18n";
 
 interface Alert {
-  type: "spend" | "fee" | "upgrade" | "retention";
+  type: "spend" | "fee" | "upgrade" | "retention" | "credit";
   cardId: number;
   cardName: string;
   lastDigits?: string | null;
@@ -27,7 +28,16 @@ interface Alert {
   spendRequirement?: number | null;
   /** Distinguishes two bonuses on one card that share a spend deadline. */
   bonusId?: number;
+  /** Credit alerts: `date` is the period end (a stable dismiss key); the row shows
+   *  the last day to charge, which moves forward with today near the end. */
+  benefitId?: number;
+  benefitName?: string;
+  creditLeft?: number;
+  chargeBy?: string;
 }
+
+/** A credit shows here once its period ends within this many days. */
+const CREDIT_ALERT_DAYS = 10;
 
 // Stable per-occurrence key so a dismissed annual fee reappears next year
 // (different date) but stays hidden for the current cycle.
@@ -37,7 +47,8 @@ interface Alert {
 // either removed both — and the dismissal is persisted server-side, so it
 // survived a reload.
 function alertKey(alert: Alert): string {
-  const suffix = alert.bonusId != null ? `-${alert.bonusId}` : "";
+  const id = alert.bonusId ?? alert.benefitId;
+  const suffix = id != null ? `-${id}` : "";
   return `${alert.type}-${alert.cardId}-${alert.date}${suffix}`;
 }
 
@@ -69,6 +80,7 @@ const TYPE_LABEL: Record<Alert["type"], string> = {
   fee: msg("annual fee"),
   upgrade: msg("upgrade bonus"),
   retention: msg("retention bonus"),
+  credit: msg("credit"),
 };
 
 function formatBonusValue(amount: number, type: string | null | undefined, t: Translate): string {
@@ -92,6 +104,8 @@ function alertDetail(alert: Alert, t: Translate): string {
       return value ? t("upgrade: {value}", { value }) : t("upgrade bonus");
     case "retention":
       return value ? t("retention: {value}", { value }) : t("retention bonus");
+    case "credit":
+      return t("{left} left on {name}", { left: formatCents(alert.creditLeft ?? 0), name: alert.benefitName ?? "" });
     default:
       return t("annual fee");
   }
@@ -114,6 +128,19 @@ export function AlertsWidget({ onCardClick }: AlertsWidgetProps) {
    *  yanked it away, shoving the widget below up. */
   const [dismissLoaded, setDismissLoaded] = useState(false);
   const [dismissFailed, setDismissFailed] = useState(false);
+  const [benefits, setBenefits] = useState<BenefitSummaryItem[]>([]);
+
+  // Credit alerts come from /api/benefits; a failed fetch leaves only the card alerts.
+  useEffect(() => {
+    let active = true;
+    const profileId = selectedProfileId !== "all" ? parseInt(selectedProfileId) : undefined;
+    getAllBenefits(profileId)
+      .then((data) => { if (active) setBenefits(data); })
+      .catch(() => { if (active) setBenefits([]); });
+    return () => {
+      active = false;
+    };
+  }, [selectedProfileId, cards]);
 
   useEffect(() => {
     let active = true;
@@ -248,6 +275,28 @@ export function AlertsWidget({ onCardClick }: AlertsWidgetProps) {
       }
     }
 
+    const activeCards = new Map(filtered.filter((c) => c.status === "active").map((c) => [c.id, c]));
+    for (const b of benefits) {
+      const card = activeCards.get(b.card_id);
+      if (!card || b.retired || b.benefit_type === "spend_threshold" || !b.period_end || !b.safe_by_date) continue;
+      if (b.benefit_amount <= 0 || b.amount_used >= b.benefit_amount) continue;
+      if (b.days_until_reset == null || b.days_until_reset > CREDIT_ALERT_DAYS) continue;
+      const chargeBy = parseDateStr(b.safe_by_date);
+      result.push({
+        type: "credit",
+        cardId: card.id,
+        cardName: card.card_name,
+        lastDigits: card.last_digits,
+        profileName: profileMap[card.profile_id],
+        date: b.period_end,
+        daysLeft: Math.max(0, Math.ceil((chargeBy.getTime() - now.getTime()) / (1000 * 60 * 60 * 24))),
+        benefitId: b.id,
+        benefitName: b.benefit_name,
+        creditLeft: b.benefit_amount - b.amount_used,
+        chargeBy: b.safe_by_date,
+      });
+    }
+
     const visible = result.filter(
       (a) => !dismissed.has(alertKey(a)) && a.daysLeft >= OVERDUE_FLOOR_DAYS,
     );
@@ -258,7 +307,7 @@ export function AlertsWidget({ onCardClick }: AlertsWidgetProps) {
       overdue: visible.filter((a) => a.daysLeft < 0).sort((a, b) => b.daysLeft - a.daysLeft),
       upcoming: visible.filter((a) => a.daysLeft >= 0).sort((a, b) => a.daysLeft - b.daysLeft),
     };
-  }, [cards, profileMap, selectedProfileId, now, dismissed]);
+  }, [cards, benefits, profileMap, selectedProfileId, now, dismissed]);
 
   // Only worth labelling the groups once something is actually overdue;
   // otherwise the heading is chrome over a single list.
@@ -294,7 +343,7 @@ export function AlertsWidget({ onCardClick }: AlertsWidgetProps) {
             <span className="text-muted-foreground font-normal ml-1.5">{detail}</span>
           </p>
           <p className="text-xs text-muted-foreground">
-            {formatDate(alert.date)}
+            {alert.chargeBy ? t("Charge by {date}", { date: formatDate(alert.chargeBy) }) : formatDate(alert.date)}
             {" — "}
             {alert.daysLeft < 0
               ? <span className="text-red-600 dark:text-red-400 font-medium">{t("{n}d overdue", { n: Math.abs(alert.daysLeft) })}</span>

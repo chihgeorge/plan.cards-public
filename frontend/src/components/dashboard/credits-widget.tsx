@@ -13,7 +13,7 @@ import {
 } from "@/lib/api";
 import { toast } from "sonner";
 import { frequencyLabel, usagePercentage, usageColor } from "@/lib/benefit-utils";
-import { centsToDollarInput, formatCents, getToday, parseDollarsToCents } from "@/lib/utils";
+import { centsToDollarInput, formatCents, formatDate, getToday, parseDollarsToCents } from "@/lib/utils";
 import { maskLastDigits } from "@/lib/card-number";
 import { CardThumbnail } from "@/components/shared/card-thumbnail";
 import { Badge } from "@/components/ui/badge";
@@ -1002,6 +1002,11 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
                                       )}
                                       {benefit.reset_label && benefit.days_until_reset != null && (
                                         <span>{benefit.reset_label} · {t("{n}d left", { n: benefit.days_until_reset })}</span>
+                                      )}
+                                      {benefit.safe_by_date && !isFullyUsed(benefit) && (
+                                        <span title={t("Charges take a few days to post; one made later may land in the next period.")}>
+                                          {t("Charge by {date}", { date: formatDate(benefit.safe_by_date) })}
+                                        </span>
                                       )}
                                     </div>
                                   </div>

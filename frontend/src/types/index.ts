@@ -83,6 +83,8 @@ export interface CardBenefit {
   period_start: string | null;
   period_end: string | null;
   days_until_reset: number | null;
+  /** last day to charge so the purchase posts inside the period; null for retired credits */
+  safe_by_date?: string | null;
   reset_label: string | null;
   created_at: string;
   /** cents: ended periods that started this calendar year plus the current one */

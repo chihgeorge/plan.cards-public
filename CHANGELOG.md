@@ -6,6 +6,12 @@ Each pull request adds a `changelog.d/` fragment instead of editing this file;
 just before the merge, `/gstack-ship` restamps the branch, folding the fragments
 into a new section and bumping the version (`changelog.d/README.md`).
 
+## [1.16.0.0] - 2026-12-09
+
+### Added
+- Credits: each unused credit shows the last day to charge it ("Charge by"), 4 days before its period ends, because a charge has to post inside the period to count. `safe_by_date` on benefits in the API.
+- Upcoming Alerts lists unused credits whose period ends within 10 days, with the amount left and the charge-by date. Dismissing one hides it for that period.
+
 ## [1.15.2.0] - 2026-12-09
 
 ### Fixed

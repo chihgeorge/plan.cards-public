@@ -63,6 +63,8 @@ class CardBenefitOut(BaseModel):
     period_start: date | None
     period_end: date | None = None
     days_until_reset: int | None = None
+    # Last day to charge so the purchase posts inside the period.
+    safe_by_date: date | None = None
     reset_label: str | None = None
     created_at: datetime
     # cents: ended periods that started this calendar year plus the current one

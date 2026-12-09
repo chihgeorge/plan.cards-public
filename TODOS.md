@@ -5,32 +5,18 @@ Item format: `~/.claude/skills/gstack/review/TODOS-format.md` (local gstack inst
 
 Items marked "Idea from perks-reminder" come from a review of https://github.com/lifan-builds/perks-reminder (commit `d6c2c07`). That project is AGPL-3.0-only with extra attribution terms, and plan.cards is MIT, so take the idea only: write the code yourself and verify any card data against the issuer. Do not copy its code, catalog data, regex lists or usage-guide text.
 
-## Dashboard
-
-### Unused credits ending soon in the alerts widget
-
-**What:** Add a `credit` alert type to `alerts-widget.tsx` for credits whose current period ends within 10 days with usage below the amount.
-
-**Why:** Alerts cover spend deadlines, fees, upgrades and retention only. An expiring credit appears only inside the credits widget, so it is easy to miss.
-
-**Context:** Idea from perks-reminder (`packages/core/src/services/wallet-summary-service.ts`), and the same rule is already specified in docs/designs/reminders-and-bank-sync.md, Phase 1 section 1 (the email digest, not built yet). Reuse `days_until_reset` and usage from `/api/benefits`; dismiss keys follow the existing `type-cardId-date` pattern in `backend/app/routers/alerts.py`. When the email digest is built, move the effective-usage decision out of `_refresh_period` into the shared helper the design describes.
-
-**Effort:** S
-**Priority:** P1
-**Depends on:** None (better with "Safe-by date for statement credits")
-
 ## Backend
 
-### Safe-by date for statement credits
+### Slow-posting merchants for the safe-by date
 
-**What:** Return a `safe_by_date` on each benefit (period end minus a posting buffer: 4 days by default, 7 for slow-posting merchants, never before today or the period start) and show it in the credits widget as the last day to charge.
+**What:** Add an optional `slow_posting: true` to template credits and use a 7-day posting buffer for them instead of 4.
 
-**Why:** Issuers match statement credits on the post date, which trails the purchase by days. A charge on the last day of the period can post in the next one and miss the credit.
+**Why:** The safe-by date uses one 4-day buffer for every credit. Some merchants post later, so their last safe day is earlier.
 
-**Context:** Idea from perks-reminder (`computeSafeByDateForCycleEnd` in `packages/core/src/ics/expiring-ics.ts`). Touches `backend/app/services/benefit_service.py` (`_benefit_to_out`), `CardBenefitOut` in `backend/app/schemas/`, `frontend/src/components/dashboard/credits-widget.tsx`, and a new optional template field `slow_posting: true` on credits (`card_templates/TEMPLATE_REFERENCE.yaml` and the template schema). Build the slow-posting merchant list ourselves.
+**Context:** `SAFE_BY_BUFFER_DAYS` and `_benefit_to_out` in `backend/app/services/benefit_service.py`; the template field goes in `card_templates/TEMPLATE_REFERENCE.yaml` and the template schema, and the benefit needs to carry it (template lookup or a column). Build the merchant list from real posting delays, not guesses.
 
 **Effort:** S
-**Priority:** P1
+**Priority:** P2
 **Depends on:** None
 
 ### Add transaction_patterns to the owner's card templates
@@ -230,6 +216,33 @@ Items marked "Idea from perks-reminder" come from a review of https://github.com
 **Depends on:** None
 
 ## Completed
+
+### Unused credits ending soon in the alerts widget
+
+**What:** Add a `credit` alert type to `alerts-widget.tsx` for credits whose current period ends within 10 days with usage below the amount.
+
+**Why:** Alerts cover spend deadlines, fees, upgrades and retention only. An expiring credit appears only inside the credits widget, so it is easy to miss.
+
+**Context:** Idea from perks-reminder (`packages/core/src/services/wallet-summary-service.ts`), and the same rule is already specified in docs/designs/reminders-and-bank-sync.md, Phase 1 section 1 (the email digest, not built yet). Reuse `days_until_reset` and usage from `/api/benefits`; dismiss keys follow the existing `type-cardId-date` pattern in `backend/app/routers/alerts.py`. When the email digest is built, move the effective-usage decision out of `_refresh_period` into the shared helper the design describes.
+
+**Effort:** S
+**Priority:** P1
+**Depends on:** None (better with "Safe-by date for statement credits")
+
+**Completed:** 2026-12-09 (version stamped at merge)
+
+### Safe-by date for statement credits
+
+**What:** Return a `safe_by_date` on each benefit (period end minus a posting buffer: 4 days by default, 7 for slow-posting merchants, never before today or the period start) and show it in the credits widget as the last day to charge.
+
+**Why:** Issuers match statement credits on the post date, which trails the purchase by days. A charge on the last day of the period can post in the next one and miss the credit.
+
+**Context:** Idea from perks-reminder (`computeSafeByDateForCycleEnd` in `packages/core/src/ics/expiring-ics.ts`). Touches `backend/app/services/benefit_service.py` (`_benefit_to_out`), `CardBenefitOut` in `backend/app/schemas/`, `frontend/src/components/dashboard/credits-widget.tsx`, and a new optional template field `slow_posting: true` on credits (`card_templates/TEMPLATE_REFERENCE.yaml` and the template schema). Build the slow-posting merchant list ourselves.
+
+**Effort:** S
+**Priority:** P1
+**Depends on:** None
+**Completed:** 2026-12-09 (version stamped at merge)
 
 ### Take a reversed Plaid credit out of an earlier period's history
 
