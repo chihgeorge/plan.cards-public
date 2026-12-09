@@ -27,6 +27,7 @@ import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Gift, Plus, Pencil, Trash2, X, RefreshCw, Target, ChevronDown, Check, Loader2 } from "lucide-react";
 import { useT } from "@/lib/i18n";
+import { BenefitHistory } from "./benefit-history";
 
 // The Notes fields are plain <textarea>s (there is no Textarea primitive), so
 // they carry the Input primitive's classes by hand — including text-base below
@@ -353,6 +354,13 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
       )}
 
       {expanded && <>
+      {/* Spend thresholds are spend, not value received, so they stay out. */}
+      {benefits.some((b) => b.benefit_type !== "spend_threshold") && (
+        <p className="text-xs text-muted-foreground">
+          {t("Credits used this year: {used}", { used: formatCents(benefits.filter((b) => b.benefit_type !== "spend_threshold").reduce((sum, b) => sum + (b.used_this_year ?? 0), 0)) })}
+          {card.annual_fee ? ` · ${t("Annual fee: {fee}", { fee: formatCents(card.annual_fee * 100) })}` : ""}
+        </p>
+      )}
       {benefits.length === 0 && !showAddForm && (
         <p className="text-sm text-muted-foreground">{t("No benefits tracked.")}</p>
       )}
@@ -428,7 +436,11 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
         </form>
       )}
 
-      {benefits.filter(b => b.benefit_type !== "spend_threshold").map((benefit) => {
+      {/* Used-up and retired credits sink to the bottom; the rest keep the API order. */}
+      {benefits.filter(b => b.benefit_type !== "spend_threshold")
+        .map((b) => ({ b, done: b.retired || (b.benefit_amount > 0 && b.amount_used >= b.benefit_amount) }))
+        .sort((x, y) => Number(x.done) - Number(y.done))
+        .map(({ b: benefit }) => {
         const pct = usagePercentage(benefit.amount_used, benefit.benefit_amount);
         const barColor = usageColor(pct);
         const isEditing = editingId === benefit.id;
@@ -568,6 +580,8 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
                 )}
               </div>
             </div>
+
+            <BenefitHistory cardId={card.id} benefit={benefit} onSaved={async () => { await fetchBenefits(); onUpdated(); }} />
 
             {/* Notes display */}
             {benefit.notes && (

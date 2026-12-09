@@ -507,6 +507,11 @@ export const updateBenefitUsage = (cardId: number, benefitId: number, data: Bene
     method: "PUT",
     body: JSON.stringify(data),
   });
+export const setBenefitHistory = (cardId: number, benefitId: number, data: { period_start: string; amount_used: number }) =>
+  apiFetch<CardBenefit>(`/api/cards/${cardId}/benefits/${benefitId}/history`, {
+    method: "PUT",
+    body: JSON.stringify(data),
+  });
 export const populateBenefits = (cardId: number) =>
   apiFetch<CardBenefit[]>(`/api/cards/${cardId}/benefits/populate`, { method: "POST" });
 export const getAllBenefits = (profileId?: number, includeInactive = false) => {

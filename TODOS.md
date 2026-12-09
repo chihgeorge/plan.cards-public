@@ -165,6 +165,22 @@ Items marked "Idea from perks-reminder" come from a review of https://github.com
 **Priority:** P3
 **Depends on:** None
 
+### Close the edge cases in the card page's usage history editor
+
+**What:** Fix four rare cases in the per-credit history editor:
+1. A page left open across a period reset saves the "current" row into the new period. Send the shown `period_start` with `PUT /usage` and return 409 on a mismatch.
+2. A retired benefit's "current period" row shows today's period date instead of its frozen stored start. Return the stored start for retired benefits.
+3. A retired benefit accepts history rows for periods after its stored one, and those rows count in the year total. Refuse `period_start >= benefit.period_start` when retired.
+4. `GET /api/benefits` carries every benefit's full `usage_history`. Send only this year's rows, or leave the history off the summary list.
+
+**Why:** Each one can show or count a wrong amount. They need an unusual sequence (a page open past midnight on the 1st, a retired credit, or years of history), so the owner chose to ship the editor first.
+
+**Context:** Raised by the pre-landing review of the usage history editor. The code is `frontend/src/components/card-detail/benefit-history.tsx`, plus `_set_usage_history` and `_benefit_to_out` in `backend/app/services/benefit_service.py`. Case 1 also affects the older usage input in `benefits-section.tsx`.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
 ## Card templates
 
 ### Source and verification fields, plus a freshness check

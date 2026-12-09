@@ -204,7 +204,7 @@ Disconnecting a bank, or deleting the profile it belongs to, also removes the co
 
 - **Card lifecycle tracking** — open dates, close dates, product changes, annual fee dates
 - **5/24 counter** — per-profile tracking with projected drop-off dates
-- **Benefits & credits tracking** — statement credits, spend thresholds, and usage per reset period. From November 1 the dashboard's Credits widget lists the unused credits that reset on Dec 31, and the Portfolio Overview totals the credits used this calendar year against the year's estimated annual fees
+- **Benefits & credits tracking** — statement credits, spend thresholds, and usage per reset period. The card page shows each credit's use this year, and you can correct any period's amount or record an earlier one. From November 1 the dashboard's Credits widget lists the unused credits that reset on Dec 31, and the Portfolio Overview totals the credits used this calendar year against the year's estimated annual fees
 - **Multiple profiles** — track cards for household members separately
 - **Bank sync (optional)** — annual fees and statement credits from your bank through Plaid
 - **Bank accounts & opening bonuses** — per-profile accounts with bonus requirement, deadline countdown, and safe-to-close date

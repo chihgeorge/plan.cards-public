@@ -6,6 +6,14 @@ Each pull request adds a `changelog.d/` fragment instead of editing this file;
 just before the merge, `/gstack-ship` restamps the branch, folding the fragments
 into a new section and bumping the version (`changelog.d/README.md`).
 
+## [1.13.0.0] - 2026-12-09
+
+### Added
+- The card page now shows, for each credit, how much you used this year. Open it to see every period's amount, correct any of them (including lowering the current period, so a mistaken "fully used" can be undone), or record an earlier period.
+- The Benefits & Credits section shows the card's credits used this year next to its annual fee.
+- The benefits API returns each benefit's ended periods as `usage_history`.
+- Credits you have fully used this period now sit at the bottom of the card's Benefits & Credits list, so the ones still open come first.
+
 ## [1.12.1.0] - 2026-12-08
 
 ### Changed

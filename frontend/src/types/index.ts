@@ -87,6 +87,8 @@ export interface CardBenefit {
   created_at: string;
   /** cents: ended periods that started this calendar year plus the current one */
   used_this_year: number;
+  /** ended periods, newest first; the current period is amount_used */
+  usage_history?: { period_start: string; amount_used: number }[];
 }
 
 export interface BenefitSummaryItem extends CardBenefit {

@@ -127,6 +127,7 @@ def _benefit_to_out(benefit: CardBenefit, card_open_date: date | None, today: da
         reset_label=reset_label,
         created_at=benefit.created_at,
         used_this_year=_used_this_year(benefit, today),
+        usage_history=sorted(benefit.usage_periods, key=lambda r: r.period_start, reverse=True),
     )
 
 
@@ -229,10 +230,20 @@ def _set_usage_history(
 ) -> CardBenefitOut:
     today = get_today(db, user_id)
     _refresh_period(benefit, card.open_date, today)
-    current_start, _ = get_current_period(benefit.frequency, benefit.reset_type, card.open_date, today)
-    if data.period_start >= current_start:
-        raise ValueError("period_start must be before the current period")
-    _set_history(benefit, data.period_start, data.amount_used)
+    # An existing row is edited as is: rows saved before a frequency, reset or
+    # open-date change keep their old start, which snapping would move.
+    if any(r.period_start == data.period_start for r in benefit.usage_periods):
+        _set_history(benefit, data.period_start, data.amount_used)
+    else:
+        if benefit.reset_type == "cardiversary" and card.open_date and data.period_start < card.open_date:
+            raise ValueError("period_start is before the card's open date")
+        current_start, _ = get_current_period(benefit.frequency, benefit.reset_type, card.open_date, today)
+        # Any day inside a period means that period, so Nov 15 and Nov 1 share one row.
+        period_start, _ = get_current_period(benefit.frequency, benefit.reset_type, card.open_date, data.period_start)
+        # A retired benefit's stored period is already counted as its current one.
+        if period_start >= current_start or (benefit.retired and period_start == benefit.period_start):
+            raise ValueError("period_start must be before the current period")
+        _set_history(benefit, period_start, data.amount_used)
     db.commit()
     db.refresh(benefit)
     return _benefit_to_out(benefit, card.open_date, today)

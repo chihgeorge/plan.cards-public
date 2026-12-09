@@ -39,6 +39,13 @@ class BenefitHistoryUpdate(BaseModel):
     amount_used: int = Field(ge=0, le=99_999_999)
 
 
+class BenefitPeriodOut(BaseModel):
+    period_start: date
+    amount_used: int
+
+    model_config = {"from_attributes": True}
+
+
 class CardBenefitOut(BaseModel):
     id: int
     card_id: int
@@ -58,6 +65,8 @@ class CardBenefitOut(BaseModel):
     created_at: datetime
     # cents: ended periods that started this calendar year plus the current one
     used_this_year: int = 0
+    # Ended periods, newest first. The current period is amount_used above.
+    usage_history: list[BenefitPeriodOut] = []
 
     model_config = {"from_attributes": True}
 

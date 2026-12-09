@@ -4,7 +4,7 @@
 //   one is never asked; why_new=api.ts had no tests; seam=none;
 //   no_claim=the real server's response shape (fetch is stubbed)
 import { afterEach, expect, test, vi } from "vitest";
-import { changeCardTemplate, getAllBenefits, getAuthMode, getCardSecrets } from "./api";
+import { changeCardTemplate, getAllBenefits, getAuthMode, getCardSecrets, setBenefitHistory } from "./api";
 
 const json = (body: unknown) =>
   new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -62,4 +62,15 @@ test("getAllBenefits builds the profile and include_inactive query", async () =>
   expect(withBoth.pathname).toBe("/api/benefits");
   expect(Object.fromEntries(withBoth.searchParams)).toEqual({ profile_id: "3", include_inactive: "true" });
   expect(bare.search).toBe("");
+});
+
+// Value: protects=setBenefitHistory PUTs {period_start, amount_used} to /api/cards/{card}/benefits/{benefit}/history, the shape BenefitHistoryUpdate reads; fails_when=the path, method or a body key drifts (e.g. POST, or the usage route), so an earlier-period edit 404s/422s or overwrites the current period; why_new=benefit-history.test mocks this function; seam=none; no_claim=the live backend (fetch is stubbed)
+test("setBenefitHistory puts the period start and cents to the benefit's history route", async () => {
+  const fetchMock = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => json({}));
+  vi.stubGlobal("fetch", fetchMock);
+  await setBenefitHistory(7, 3, { period_start: "2026-01-01", amount_used: 8025 });
+  const [url, init] = fetchMock.mock.calls.at(-1)!;
+  expect(String(url)).toMatch(/\/api\/cards\/7\/benefits\/3\/history$/);
+  expect(init?.method).toBe("PUT");
+  expect(JSON.parse(String(init?.body))).toEqual({ period_start: "2026-01-01", amount_used: 8025 });
 });

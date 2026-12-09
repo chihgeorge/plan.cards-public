@@ -65,6 +65,71 @@ def test_history_endpoint_records_earlier_usage_and_overwrites(client, auth_head
     assert _read(client, auth_headers, card_id)["used_this_year"] == 7200
 
 
+def test_benefit_lists_its_ended_periods_newest_first(client, auth_headers):
+    card_id, benefit_id = _monthly(client, auth_headers)
+    url = f"/api/cards/{card_id}/benefits/{benefit_id}/history"
+    client.put(url, json={"period_start": "2026-02-01", "amount_used": 300}, headers=auth_headers)
+    client.put(url, json={"period_start": "2026-11-01", "amount_used": 1000}, headers=auth_headers)
+    assert _read(client, auth_headers, card_id)["usage_history"] == [
+        {"period_start": "2026-11-01", "amount_used": 1000},
+        {"period_start": "2026-02-01", "amount_used": 300},
+    ]
+
+
+# Value: protects=a mid-period date entered in the card page's "earlier period" row lands on that period's start;
+#   fails_when=the history route stores the raw date, so Nov 15 and Nov 1 become two rows and the year total counts both;
+#   why_new=the card page now exposes a free date input to /history; seam=none; no_claim=cardiversary alignment
+def test_history_endpoint_snaps_a_mid_period_date_to_its_period_start(client, auth_headers):
+    card_id, benefit_id = _monthly(client, auth_headers)
+    url = f"/api/cards/{card_id}/benefits/{benefit_id}/history"
+    client.put(url, json={"period_start": "2026-11-01", "amount_used": 300}, headers=auth_headers)
+    r = client.put(url, json={"period_start": "2026-11-15", "amount_used": 500}, headers=auth_headers)
+    assert r.json()["usage_history"] == [{"period_start": "2026-11-01", "amount_used": 500}]
+    assert r.json()["used_this_year"] == 500
+    late = client.put(url, json={"period_start": "2026-12-05", "amount_used": 100}, headers=auth_headers)
+    assert late.status_code == 400
+
+
+# Value: protects=a history row saved under an older frequency (even one sharing the current start) is edited in place;
+#   fails_when=the edit is snapped to the new anchor, so it 400s or overwrites a different period's row;
+#   why_new=adversarial + outside-voice finding on the snap; seam=none; no_claim=open-date changes (same lookup)
+def test_history_endpoint_edits_a_row_saved_under_an_older_frequency(client, auth_headers, monkeypatch):
+    card_id, benefit_id = _monthly(client, auth_headers)
+    monkeypatch.setattr("app.services.benefit_service.get_today", lambda db, user_id=None: date(2026, 10, 10))
+    client.put(f"/api/cards/{card_id}/benefits/{benefit_id}/usage", json={"amount_used": 400}, headers=auth_headers)
+    client.put(f"/api/cards/{card_id}/benefits/{benefit_id}", json={"frequency": "quarterly"}, headers=auth_headers)
+    url = f"/api/cards/{card_id}/benefits/{benefit_id}/history"
+    r = client.put(url, json={"period_start": "2026-10-01", "amount_used": 250}, headers=auth_headers)
+    assert r.status_code == 200
+    assert r.json()["usage_history"] == [{"period_start": "2026-10-01", "amount_used": 250}]
+
+
+# Value: protects=a mistyped date before the card opened is refused instead of overwriting the first cardiversary period;
+#   fails_when=the snap maps it to open_date; why_new=adversarial finding; seam=none; no_claim=calendar resets
+def test_history_endpoint_refuses_a_cardiversary_date_before_the_open_date(client, auth_headers):
+    card_id, benefit_id = _monthly(client, auth_headers)
+    client.put(f"/api/cards/{card_id}/benefits/{benefit_id}", json={"reset_type": "cardiversary"}, headers=auth_headers)
+    r = client.put(
+        f"/api/cards/{card_id}/benefits/{benefit_id}/history",
+        json={"period_start": "2023-06-01", "amount_used": 100}, headers=auth_headers,
+    )
+    assert r.status_code == 400
+
+
+# Value: protects=a retired benefit's frozen stored period cannot get a second history row; fails_when=the retired check is
+#   dropped, so _used_this_year counts the same cents twice; why_new=pass-2 testing finding; seam=none; no_claim=none
+def test_history_endpoint_refuses_a_retired_benefits_stored_period(client, auth_headers, db_session):
+    card_id, benefit_id = _monthly(client, auth_headers)
+    b = db_session.get(CardBenefit, benefit_id)
+    b.period_start, b.amount_used, b.retired = date(2026, 6, 1), 500, True
+    db_session.commit()
+    r = client.put(
+        f"/api/cards/{card_id}/benefits/{benefit_id}/history",
+        json={"period_start": "2026-06-15", "amount_used": 100}, headers=auth_headers,
+    )
+    assert r.status_code == 400
+
+
 def test_history_endpoint_refuses_the_current_period(client, auth_headers):
     card_id, benefit_id = _monthly(client, auth_headers)
     r = client.put(
