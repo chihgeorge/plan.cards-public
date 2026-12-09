@@ -221,7 +221,7 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
     const newTotal = benefit.amount_used + addVal;
     setBusyId(benefit.id);
     try {
-      await updateBenefitUsage(card.id, benefit.id, { amount_used: newTotal });
+      await updateBenefitUsage(card.id, benefit.id, { amount_used: newTotal, period_start: benefit.period_start });
       setAddAmounts((prev) => ({ ...prev, [benefit.id]: "" }));
       await fetchBenefits();
       onUpdated();
@@ -236,7 +236,7 @@ export function BenefitsSection({ card, accentTint, onUpdated, expanded, onToggl
     if (busyId === benefit.id) return;
     setBusyId(benefit.id);
     try {
-      await updateBenefitUsage(card.id, benefit.id, { amount_used: benefit.benefit_amount });
+      await updateBenefitUsage(card.id, benefit.id, { amount_used: benefit.benefit_amount, period_start: benefit.period_start });
       await fetchBenefits();
       onUpdated();
     } catch (e) {

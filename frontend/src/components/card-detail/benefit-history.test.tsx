@@ -33,7 +33,7 @@ test("shows the year total; the current period saves to usage and an ended one t
 
   fireEvent.change(current, { target: { value: "0" } });
   fireEvent.click(saves[0]);
-  await waitFor(() => expect(updateBenefitUsage).toHaveBeenCalledWith(7, 3, { amount_used: 0 }));
+  await waitFor(() => expect(updateBenefitUsage).toHaveBeenCalledWith(7, 3, { amount_used: 0, period_start: "2026-07-01" }));
 
   fireEvent.change(ended, { target: { value: "80.25" } });
   fireEvent.click(saves[1]);

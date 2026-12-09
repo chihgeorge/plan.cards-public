@@ -472,7 +472,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
     const newTotal = benefit.amount_used + addVal;
     setUsageSubmittingId(benefit.id);
     try {
-      await updateBenefitUsage(benefit.card_id, benefit.id, { amount_used: newTotal });
+      await updateBenefitUsage(benefit.card_id, benefit.id, { amount_used: newTotal, period_start: benefit.period_start });
       setAddAmounts((prev) => ({ ...prev, [benefit.id]: "" }));
       await fetchBenefits();
       toast.success(t("Added {amount} to {name}", { amount: formatCents(addVal), name: benefit.benefit_name }));
@@ -571,7 +571,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
     if (usageSubmittingId === benefit.id) return;
     setUsageSubmittingId(benefit.id);
     try {
-      await updateBenefitUsage(benefit.card_id, benefit.id, { amount_used: benefit.benefit_amount });
+      await updateBenefitUsage(benefit.card_id, benefit.id, { amount_used: benefit.benefit_amount, period_start: benefit.period_start });
       await fetchBenefits();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : t("Failed to update usage"));
@@ -608,7 +608,7 @@ export function CreditsWidget({ className, onCardClick }: CreditsWidgetProps) {
     }
     setUsageSubmittingId(benefit.id);
     try {
-      await updateBenefitUsage(benefit.card_id, benefit.id, { amount_used: val });
+      await updateBenefitUsage(benefit.card_id, benefit.id, { amount_used: val, period_start: benefit.period_start });
       setEditingUsageId(null);
       setEditUsageAmount("");
       await fetchBenefits();

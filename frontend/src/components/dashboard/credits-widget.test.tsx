@@ -56,7 +56,7 @@ test("adding $7.50 of usage posts the total in cents", async () => {
   const input = await screen.findByLabelText("Add to amount used for Uber Cash");
   fireEvent.change(input, { target: { value: "7.50" } });
   fireEvent.submit(input.closest("form")!);
-  await waitFor(() => expect(updateBenefitUsage).toHaveBeenCalledWith(7, 1, { amount_used: 1750 }));
+  await waitFor(() => expect(updateBenefitUsage).toHaveBeenCalledWith(7, 1, { amount_used: 1750, period_start: "2026-12-01" }));
 });
 
 // Value: protects=blur no-change compare works in cents; fails_when=compare uses string vs cents and saves spuriously;
@@ -77,7 +77,7 @@ test("blurring the amount-used field saves only a changed value, in cents", asyn
   const field2 = screen.getByLabelText("Amount used for Uber Cash");
   fireEvent.change(field2, { target: { value: "10.5" } });
   fireEvent.focusOut(field2);
-  await waitFor(() => expect(updateBenefitUsage).toHaveBeenCalledWith(7, 1, { amount_used: 1050 }));
+  await waitFor(() => expect(updateBenefitUsage).toHaveBeenCalledWith(7, 1, { amount_used: 1050, period_start: "2026-12-01" }));
 });
 
 // Value: protects=invalid input is rejected visibly; fails_when=null parse passes through or is silent;
@@ -93,6 +93,16 @@ test("adding sub-cent usage toasts an error and makes no API call", async () => 
   fireEvent.submit(input.closest("form")!);
   await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Enter a dollar amount"));
   expect(updateBenefitUsage).not.toHaveBeenCalled();
+});
+
+// Value: protects=the dashboard's mark-full button sends the period the page showed; fails_when=period_start is dropped in handleAutoComplete;
+// why_new=Add and blur were checked, mark-full was not; seam=none; no_claim=server 409 (api mocked)
+test("mark-full sends the shown period", async () => {
+  getAllBenefits.mockResolvedValue([item({})]);
+  updateBenefitUsage.mockClear();
+  render(<CreditsWidget />);
+  fireEvent.click(await screen.findByRole("button", { name: "Mark Uber Cash as fully used" }));
+  await waitFor(() => expect(updateBenefitUsage).toHaveBeenCalledWith(7, 1, { amount_used: 1500, period_start: "2026-12-01" }));
 });
 
 // Value: protects=fully used credits are hidden until "Show used (n)" is clicked, then listed after the unused ones; fails_when=a used credit shows by default, the toggle does not reveal it, or it sorts ahead of an unused one; why_new=hiding used credits is new; seam=none; no_claim=spend thresholds (never hidden)
@@ -336,6 +346,6 @@ test("a second Add after an overlapping save builds on the fresh total", async (
   const again = screen.getByLabelText("Add to amount used for Uber Cash");
   fireEvent.change(again, { target: { value: "3" } });
   fireEvent.submit(again.closest("form")!);
-  await waitFor(() => expect(updateBenefitUsage).toHaveBeenLastCalledWith(7, 1, { amount_used: 1500 }));
+  await waitFor(() => expect(updateBenefitUsage).toHaveBeenLastCalledWith(7, 1, { amount_used: 1500, period_start: "2026-12-01" }));
   getAllBenefits.mockReset();
 });

@@ -120,8 +120,21 @@ test("saving a period in a credit's history refreshes the year totals and notifi
   fireEvent.change(screen.getByLabelText(/^Dollars of Uber Cash used in the period starting/), { target: { value: "15" } });
   fireEvent.click(screen.getAllByRole("button", { name: "Save" })[0]);
 
-  await waitFor(() => expect(updateBenefitUsage).toHaveBeenCalledWith(7, 1, { amount_used: 1500 }));
+  await waitFor(() => expect(updateBenefitUsage).toHaveBeenCalledWith(7, 1, { amount_used: 1500, period_start: "2026-12-01" }));
   expect(await screen.findByText("Credits used this year: $15")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Used this year: $15" })).toBeInTheDocument();
   expect(onUpdated).toHaveBeenCalledTimes(1);
+});
+
+// Value: protects=the card page's Add and mark-full buttons send the period the page showed; fails_when=period_start is dropped,
+// so a page left open past a reset writes into the new period; why_new=only the history editor's save was checked; seam=none; no_claim=server 409 (api mocked)
+test("Add and mark-full send the shown period with the new total", async () => {
+  getCardBenefits.mockResolvedValue([benefit({})]);
+  updateBenefitUsage.mockClear();
+  render(<BenefitsSection card={card} accentTint="" onUpdated={() => {}} expanded onToggleExpand={() => {}} onExpand={() => {}} />);
+  fireEvent.change(await screen.findByLabelText("Dollars to add to Uber Cash"), { target: { value: "2" } });
+  fireEvent.click(screen.getByRole("button", { name: "Add usage to Uber Cash" }));
+  await waitFor(() => expect(updateBenefitUsage).toHaveBeenCalledWith(7, 1, { amount_used: 1200, period_start: "2026-12-01" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Mark Uber Cash as fully used" }));
+  await waitFor(() => expect(updateBenefitUsage).toHaveBeenCalledWith(7, 1, { amount_used: 1500, period_start: "2026-12-01" }));
 });

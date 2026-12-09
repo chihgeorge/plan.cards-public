@@ -34,7 +34,7 @@ export function BenefitHistory({ cardId, benefit, onSaved }: { cardId: number; b
     }
     setBusy(key);
     try {
-      if (key === CURRENT) await updateBenefitUsage(cardId, benefit.id, { amount_used: cents });
+      if (key === CURRENT) await updateBenefitUsage(cardId, benefit.id, { amount_used: cents, period_start: start });
       else await setBenefitHistory(cardId, benefit.id, { period_start: start, amount_used: cents });
       setDrafts((d) => { const next = { ...d }; delete next[key]; return next; });
       if (key === "new") setNewStart("");

@@ -274,3 +274,91 @@ def test_other_writers_retry_during_concurrent_rollover(client, auth_headers, db
             else BenefitHistoryUpdate(period_start=date(2026, 1, 1), amount_used=200))
     out = getattr(benefit_service, writer)(db_session, held, db_session.get(Card, card_id), data)
     assert out.used_this_year == (800 if writer == "update_benefit" else 1000)
+
+
+# Value: protects=a page left open past a period reset cannot write its "current" amount into the new period;
+#   fails_when=/usage ignores period_start, so the open page's amount lands on the new period and the old one keeps its stale total;
+#   the old client (no period_start) must still work.
+def test_usage_refuses_a_period_the_page_showed_before_a_reset(client, auth_headers, db_session):
+    card_id, benefit_id = _monthly(client, auth_headers)
+    url = f"/api/cards/{card_id}/benefits/{benefit_id}/usage"
+    _set_stored_period(db_session, benefit_id, date(2026, 11, 1), 800)
+    r = client.put(url, json={"amount_used": 300, "period_start": "2026-11-01"}, headers=auth_headers)
+    assert r.status_code == 409
+    assert _read(client, auth_headers, card_id)["amount_used"] == 0
+
+    assert client.put(url, json={"amount_used": 300, "period_start": "2026-12-01"}, headers=auth_headers).status_code == 200
+    assert client.put(url, json={"amount_used": 400}, headers=auth_headers).json()["amount_used"] == 400
+
+
+# Value: protects=a retired credit shows the period its frozen amount belongs to, and accepts no history after it;
+#   fails_when=the card page shows today's period beside June's amount, or rows after retirement inflate the year total.
+def test_retired_benefit_reports_its_stored_period_and_refuses_later_ones(client, auth_headers, db_session):
+    card_id, benefit_id = _monthly(client, auth_headers)
+    b = db_session.get(CardBenefit, benefit_id)
+    b.period_start, b.amount_used, b.retired = date(2026, 6, 1), 500, True
+    db_session.commit()
+    out = _read(client, auth_headers, card_id)
+    assert (out["period_start"], out["period_end"], out["days_until_reset"]) == ("2026-06-01", "2026-06-30", 0)
+
+    url = f"/api/cards/{card_id}/benefits/{benefit_id}/history"
+    assert client.put(url, json={"period_start": "2026-09-01", "amount_used": 100}, headers=auth_headers).status_code == 400
+    assert client.put(url, json={"period_start": "2026-05-01", "amount_used": 100}, headers=auth_headers).status_code == 200
+
+
+# Value: protects=the dashboard's benefits list does not grow with every ended period;
+#   fails_when=GET /api/benefits carries every benefit's full history on each dashboard load.
+def test_benefits_list_leaves_out_usage_history(client, auth_headers, db_session):
+    card_id, benefit_id = _monthly(client, auth_headers)
+    _set_stored_period(db_session, benefit_id, date(2026, 11, 1), 800)
+    assert _read(client, auth_headers, card_id)["usage_history"]
+    item = client.get("/api/benefits", headers=auth_headers).json()[0]
+    assert item["usage_history"] == []
+    assert item["used_this_year"] == 800
+
+
+# Value: protects=a credit template sync retired before its first read (period_start NULL) still saves usage;
+#   fails_when=/usage compares the page's period with the NULL start and answers 409 on every save.
+def test_retired_benefit_without_a_stored_period_still_saves_usage(client, auth_headers, db_session):
+    card_id, benefit_id = _monthly(client, auth_headers)
+    b = db_session.get(CardBenefit, benefit_id)
+    b.period_start, b.retired = None, True
+    db_session.commit()
+    shown = _read(client, auth_headers, card_id)["period_start"]
+    r = client.put(f"/api/cards/{card_id}/benefits/{benefit_id}/usage",
+                   json={"amount_used": 300, "period_start": shown}, headers=auth_headers)
+    assert r.status_code == 200
+    assert (r.json()["amount_used"], r.json()["period_start"], r.json()["used_this_year"]) == (300, shown, 300)
+    assert db_session.get(CardBenefit, benefit_id).period_start.isoformat() == shown
+
+
+
+# Value: protects=a retired credit with no stored start still refuses a period the page showed before a reset;
+#   fails_when=the NULL start skips the check, so December's page saving in January lands in January's year total.
+def test_retired_benefit_without_a_stored_period_refuses_an_older_shown_period(client, auth_headers, db_session):
+    card_id, benefit_id = _monthly(client, auth_headers)
+    b = db_session.get(CardBenefit, benefit_id)
+    b.period_start, b.retired = None, True
+    db_session.commit()
+    r = client.put(f"/api/cards/{card_id}/benefits/{benefit_id}/usage",
+                   json={"amount_used": 300, "period_start": "2026-11-01"}, headers=auth_headers)
+    assert r.status_code == 409
+    db_session.expire_all()
+    assert db_session.get(CardBenefit, benefit_id).period_start is None
+
+
+# Value: protects=a retired cardiversary credit's period end keeps the open-date anchor after a short month;
+#   fails_when=the end is computed from the stored start alone (Feb 28 -> Mar 27 instead of Mar 30).
+def test_retired_cardiversary_period_end_keeps_the_anchor(client, auth_headers, db_session):
+    profile = client.post("/api/profiles", json={"name": "Anchor"}, headers=auth_headers).json()
+    card = client.post("/api/cards", json={
+        "profile_id": profile["id"], "card_name": "Anchor Card", "issuer": "Test", "open_date": "2024-01-31",
+    }, headers=auth_headers).json()
+    benefit = client.post(f"/api/cards/{card['id']}/benefits", json={
+        "benefit_name": "Monthly", "benefit_amount": 1000, "frequency": "monthly", "reset_type": "cardiversary",
+    }, headers=auth_headers).json()
+    b = db_session.get(CardBenefit, benefit["id"])
+    b.period_start, b.retired = date(2026, 2, 28), True
+    db_session.commit()
+    out = _read(client, auth_headers, card["id"])
+    assert (out["period_start"], out["period_end"]) == ("2026-02-28", "2026-03-30")

@@ -57,6 +57,10 @@ def _used_this_year(benefit: CardBenefit, today: date) -> int:
     return total
 
 
+class StalePeriodError(ValueError):
+    """A usage write named a period that is no longer the benefit's current one."""
+
+
 def _refresh_period(benefit: CardBenefit, card_open_date: date | None, today: date) -> None:
     """Re-anchor the benefit to the current period, resetting usage if it lapsed.
 
@@ -100,9 +104,15 @@ def _benefit_to_out(benefit: CardBenefit, card_open_date: date | None, today: da
         today = date.today()
     # Same `today` drives the period and the countdown; mixing a server-date
     # period with a user-date "today" produced "Resets Mar 31 · 0d left" on Apr 1.
-    period_start, period_end = get_current_period(
-        benefit.frequency, benefit.reset_type, card_open_date, today
-    )
+    if benefit.retired and benefit.period_start:
+        # A retired benefit never rolls over: report the period its amount belongs to.
+        period_start = benefit.period_start
+        # The period containing the stored start keeps the cardiversary anchor (Jan 31 -> Feb 28 ends Mar 30).
+        _, period_end = get_current_period(benefit.frequency, benefit.reset_type, card_open_date, period_start)
+    else:
+        period_start, period_end = get_current_period(
+            benefit.frequency, benefit.reset_type, card_open_date, today
+        )
     days_until_reset = (period_end - today).days + 1 if period_end >= today else 0
 
     reset_label = _make_reset_label(period_end, benefit.reset_type)
@@ -240,8 +250,10 @@ def _set_usage_history(
         current_start, _ = get_current_period(benefit.frequency, benefit.reset_type, card.open_date, today)
         # Any day inside a period means that period, so Nov 15 and Nov 1 share one row.
         period_start, _ = get_current_period(benefit.frequency, benefit.reset_type, card.open_date, data.period_start)
-        # A retired benefit's stored period is already counted as its current one.
-        if period_start >= current_start or (benefit.retired and period_start == benefit.period_start):
+        # A retired benefit's stored period is its last: it counts as current, and nothing follows it.
+        if benefit.retired and benefit.period_start:
+            current_start = benefit.period_start
+        if period_start >= current_start:
             raise ValueError("period_start must be before the current period")
         _set_history(benefit, period_start, data.amount_used)
     db.commit()
@@ -260,6 +272,14 @@ def _update_usage(
 ) -> CardBenefitOut:
     today = get_today(db, user_id)
     _refresh_period(benefit, card.open_date, today)
+    current = benefit.period_start
+    if current is None:
+        # A retired credit synced without a start reports today's period; check against that, then store it
+        # so the year total counts the amount and later reads keep the same period.
+        current, _ = get_current_period(benefit.frequency, benefit.reset_type, card.open_date, today)
+    if data.period_start is not None and data.period_start != current:
+        raise StalePeriodError("This credit started a new period. Reload the page to see it.")
+    benefit.period_start = current
     benefit.amount_used = data.amount_used
     db.commit()
     db.refresh(benefit)
@@ -338,7 +358,8 @@ def _list_all_benefits(
         _refresh_period(benefit, card.open_date, today)
         out = _benefit_to_out(benefit, card.open_date, today)
         results.append(BenefitSummaryItem(
-            **out.model_dump(),
+            # The card page reads history from the card's own list; this list stays small.
+            **out.model_dump(exclude={"usage_history"}),
             card_name=card.card_name,
             issuer=card.issuer,
             last_digits=card.last_digits,

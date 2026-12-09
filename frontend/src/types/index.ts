@@ -121,6 +121,8 @@ export interface CardBenefitUpdate {
 
 export interface BenefitUsageUpdate {
   amount_used: number;
+  /** The period the page showed; the server answers 409 if it has since reset. */
+  period_start?: string | null;
 }
 
 export interface TemplateCredit {

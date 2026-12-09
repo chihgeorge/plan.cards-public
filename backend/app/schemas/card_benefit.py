@@ -30,6 +30,8 @@ class CardBenefitUpdate(BaseModel):
 
 class BenefitUsageUpdate(BaseModel):
     amount_used: int = Field(ge=0, le=99_999_999)
+    # The period the client showed; a page left open past a reset gets 409, not a write to the new period.
+    period_start: date | None = None
 
 
 class BenefitHistoryUpdate(BaseModel):

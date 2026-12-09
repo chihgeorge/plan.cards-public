@@ -6,6 +6,14 @@ Each pull request adds a `changelog.d/` fragment instead of editing this file;
 just before the merge, `/gstack-ship` restamps the branch, folding the fragments
 into a new section and bumping the version (`changelog.d/README.md`).
 
+## [1.13.2.0] - 2026-12-09
+
+### Fixed
+- If a card page stays open past the day a credit resets, saving its "used" amount now says the credit started a new period instead of writing that amount into the new period.
+- A retired credit's history shows the period its last amount belongs to, not today's, and no longer takes rows for periods after it was retired.
+- A retired credit that had never recorded a period now counts its saved amount toward this year's total, and a retired monthly credit on a card opened at the end of a month shows the right end date after a short month.
+- The dashboard's credits list no longer carries every credit's full usage history; the card page still shows it.
+
 ## [1.13.1.0] - 2026-12-09
 
 ### Changed

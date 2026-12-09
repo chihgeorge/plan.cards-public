@@ -21,6 +21,7 @@ from app.services.benefit_service import (
     update_benefit,
     delete_benefit,
     update_usage,
+    StalePeriodError,
     set_usage_history,
     populate_from_template,
     list_all_benefits,
@@ -94,7 +95,10 @@ def update_usage_endpoint(
 ):
     card = _get_card(card_id, user, db)
     benefit = _get_benefit(benefit_id, card_id, db)
-    return update_usage(db, benefit, card, data, user_id=user.id)
+    try:
+        return update_usage(db, benefit, card, data, user_id=user.id)
+    except StalePeriodError as e:
+        raise HTTPException(status_code=409, detail=str(e))
 
 
 @router.put("/{benefit_id}/history", response_model=CardBenefitOut)
