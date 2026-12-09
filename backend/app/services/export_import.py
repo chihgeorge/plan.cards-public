@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.models.card import Card
 from app.models.card_secret import CardSecret
-from app.models.card_benefit import CardBenefit
+from app.models.card_benefit import BenefitUsagePeriod, CardBenefit
 from app.models.card_bonus import CardBonus
 from app.models.card_bonus_category import CardBonusCategory
 from app.models.card_event import CardEvent
@@ -20,6 +20,7 @@ from app.schemas.export_import import (
     ExportData,
     ExportEvent,
     ExportProfile,
+    ExportUsagePeriod,
     ImportResult,
 )
 
@@ -27,7 +28,7 @@ from app.schemas.export_import import (
 def export_profiles(db: Session, profile_id: int | None = None, user_id: int | None = None) -> ExportData:
     query = db.query(Profile).options(
         selectinload(Profile.cards).selectinload(Card.events),
-        selectinload(Profile.cards).selectinload(Card.benefits),
+        selectinload(Profile.cards).selectinload(Card.benefits).selectinload(CardBenefit.usage_periods),
         selectinload(Profile.cards).selectinload(Card.bonuses),
         selectinload(Profile.cards).selectinload(Card.bonus_categories),
     )
@@ -67,6 +68,10 @@ def export_profiles(db: Session, profile_id: int | None = None, user_id: int | N
                     amount_used=b.amount_used / 100,
                     benefit_type=b.benefit_type,
                     period_start=b.period_start,
+                    usage_periods=[
+                        ExportUsagePeriod(period_start=u.period_start, amount_used=u.amount_used / 100)
+                        for u in sorted(b.usage_periods, key=lambda u: u.period_start)
+                    ],
                 )
                 for b in card.benefits
             ]
@@ -220,6 +225,12 @@ def _create_cards_and_events(
                 amount_used=round(benefit_data.amount_used * 100),
                 benefit_type=benefit_data.benefit_type,
                 period_start=benefit_data.period_start,
+                usage_periods=[
+                    BenefitUsagePeriod(period_start=u.period_start, amount_used=round(u.amount_used * 100))
+                    # Every row: a frequency or reset-type change saves usage at or
+                    # after the new current period, and it adds to amount_used.
+                    for u in benefit_data.usage_periods
+                ],
             )
             db.add(benefit)
             benefits_count += 1

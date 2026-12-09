@@ -186,7 +186,7 @@ docker compose start
 
 Note that `docker compose down -v` destroys the volume, which includes the database, the signing key, and the OAuth encryption key.
 
-The JSON import/export in the profile menu is a separate, portable per-profile format — useful for moving cards between profiles or instances, but it is not a full backup. It covers cards only: bank accounts and credit usage from earlier periods are not in the JSON export, so use the database backup for those.
+The JSON import/export in the profile menu is a separate, portable per-profile format — useful for moving cards between profiles or instances, but it is not a full backup. It covers cards only, including credit usage from earlier periods: bank accounts are not in the JSON export, so use the database backup for those.
 
 ## Bank sync (optional)
 

@@ -12,6 +12,11 @@ class ExportEvent(BaseModel):
     metadata_json: dict | None = None
 
 
+class ExportUsagePeriod(BaseModel):
+    period_start: date
+    amount_used: float = Field(ge=0, le=999_999.99, allow_inf_nan=False)  # dollars
+
+
 class ExportBenefit(BaseModel):
     benefit_name: str
     # Dollars in the file (cents in the DB), so pre-cents exports import unchanged.
@@ -29,6 +34,16 @@ class ExportBenefit(BaseModel):
     amount_used: float = Field(default=0, ge=0, le=999_999.99, allow_inf_nan=False)
     benefit_type: Literal["credit", "spend_threshold"] = "credit"
     period_start: date | None = None
+    # Earlier periods' usage. Absent in files written before 1.12.x: imports empty.
+    usage_periods: list[ExportUsagePeriod] = Field(default=[], max_length=500)
+
+    @field_validator("usage_periods")
+    @classmethod
+    def unique_period_starts(cls, v: list[ExportUsagePeriod]) -> list[ExportUsagePeriod]:
+        starts = [p.period_start for p in v]
+        if len(starts) != len(set(starts)):
+            raise ValueError("usage_periods has the same period_start twice")
+        return v
 
 
 class ExportBonus(BaseModel):

@@ -129,18 +129,6 @@ Items marked "Idea from perks-reminder" come from a review of https://github.com
 **Priority:** P2
 **Depends on:** None
 
-### Put benefit history in the per-profile JSON export
-
-**What:** Add each benefit's `usage_periods` to `ExportBenefit` and recreate the rows on import, or document in CLAUDE.md that history is only in the full database backup.
-
-**Why:** An override import deletes and recreates the profile's cards, which cascade-deletes `benefit_usage_periods`. "Credits Used" then drops to the current period. Moving a profile between instances loses it the same way.
-
-**Context:** `backend/app/services/export_import.py` (`ExportBenefit`, `_create_cards_and_events`). The export writes dollars, history is stored in cents. Found in the 1.12.0.0 review (deferred, outside that diff).
-
-**Effort:** S
-**Priority:** P2
-**Depends on:** None
-
 ### Harden the benefit rollover against concurrent requests
 
 **What:** Make rollover safe for every caller: retry (or upsert) in Plaid review assign, the daily sync's apply/reverse and template sync, retry more than once, and stop two rollovers from adding the same usage twice to an existing history row (conditional update on `card_benefits.period_start`).
@@ -192,6 +180,12 @@ Items marked "Idea from perks-reminder" come from a review of https://github.com
 **Depends on:** None
 
 ## Completed
+
+### Put benefit history in the per-profile JSON export
+
+Each benefit in the profile JSON export now carries its `usage_periods` (dollars), and import recreates every row, so "Credits Used this year" survives an override import or a move to another instance. Merge import brings history only for cards it adds.
+
+**Completed:** 2026-12-08 (version stamped at merge)
 
 ### Close the edge cases in the card page's usage history editor
 

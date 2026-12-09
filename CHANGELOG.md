@@ -6,6 +6,11 @@ Each pull request adds a `changelog.d/` fragment instead of editing this file;
 just before the merge, `/gstack-ship` restamps the branch, folding the fragments
 into a new section and bumping the version (`changelog.d/README.md`).
 
+## [1.14.0.0] - 2026-12-09
+
+### Added
+- The profile JSON export now includes how much of each credit you used in earlier periods, so "Credits Used this year" survives a re-import or a move to another instance.
+
 ## [1.13.2.0] - 2026-12-09
 
 ### Fixed

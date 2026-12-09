@@ -1,0 +1,182 @@
+"""Benefit usage history (benefit_usage_periods) round-trips through the JSON export."""
+from datetime import date
+
+import pytest
+
+from app.models.card_benefit import BenefitUsagePeriod
+
+TODAY = date(2026, 12, 8)
+
+
+@pytest.fixture(autouse=True)
+def fixed_today(monkeypatch):
+    monkeypatch.setattr("app.services.benefit_service.get_today", lambda db, user_id=None: TODAY)
+
+
+def _profile_with_history(client, auth_headers, name="HistoryExport"):
+    """Monthly $10 credit: Oct $10.00, Nov $7.50 in history, Dec $3.00 current."""
+    profile = client.post("/api/profiles", json={"name": name}, headers=auth_headers).json()
+    card = client.post("/api/cards", json={
+        "profile_id": profile["id"], "card_name": "Test Card", "issuer": "Test", "open_date": "2024-01-15",
+    }, headers=auth_headers).json()
+    benefit = client.post(f"/api/cards/{card['id']}/benefits", json={
+        "benefit_name": "Dining Credit", "benefit_amount": 1000, "frequency": "monthly",
+    }, headers=auth_headers).json()
+    url = f"/api/cards/{card['id']}/benefits/{benefit['id']}"
+    for start, cents in (("2026-11-01", 750), ("2026-10-01", 1000)):
+        r = client.put(f"{url}/history", json={"period_start": start, "amount_used": cents}, headers=auth_headers)
+        assert r.status_code == 200, r.text
+    client.put(f"{url}/usage", json={"amount_used": 300}, headers=auth_headers)
+    return profile
+
+
+def _export(client, auth_headers, profile_id):
+    r = client.get(f"/api/profiles/export?profile_id={profile_id}", headers=auth_headers)
+    assert r.status_code == 200
+    return r.json()
+
+
+def _benefit(client, auth_headers, profile_id):
+    cards = client.get(f"/api/cards?profile_id={profile_id}", headers=auth_headers).json()
+    return client.get(f"/api/cards/{cards[0]['id']}/benefits", headers=auth_headers).json()[0]
+
+
+def _file(benefit):
+    return {
+        "version": 1,
+        "exported_at": "2026-12-01T00:00:00",
+        "profiles": [{"name": "FromFile", "cards": [{
+            "card_name": "File Card", "issuer": "Test", "open_date": "2024-01-15", "benefits": [benefit],
+        }]}],
+    }
+
+
+def test_export_writes_history_in_dollars_sorted_by_date(client, auth_headers):
+    profile = _profile_with_history(client, auth_headers)
+    exported = _export(client, auth_headers, profile["id"])["profiles"][0]["cards"][0]["benefits"][0]
+    assert exported["usage_periods"] == [
+        {"period_start": "2026-10-01", "amount_used": 10.0},
+        {"period_start": "2026-11-01", "amount_used": 7.5},
+    ]
+
+
+def test_override_import_keeps_credits_used_this_year(client, auth_headers):
+    profile = _profile_with_history(client, auth_headers)
+    assert _benefit(client, auth_headers, profile["id"])["used_this_year"] == 2050
+    data = _export(client, auth_headers, profile["id"])
+
+    r = client.post(
+        f"/api/profiles/import?mode=override&target_profile_id={profile['id']}", json=data, headers=auth_headers,
+    )
+    assert r.status_code == 200, r.text
+
+    b = _benefit(client, auth_headers, profile["id"])
+    assert b["amount_used"] == 300
+    assert b["used_this_year"] == 2050
+
+
+def test_merge_import_brings_history_for_new_cards_only(client, auth_headers, db_session):
+    source = _profile_with_history(client, auth_headers, name="Source")
+    data = _export(client, auth_headers, source["id"])
+
+    # Into an empty profile: the card is new, so its history comes along.
+    target = client.post("/api/profiles", json={"name": "Target"}, headers=auth_headers).json()
+    r = client.post(f"/api/profiles/import?mode=merge&target_profile_id={target['id']}", json=data, headers=auth_headers)
+    assert r.status_code == 200, r.text
+    assert _benefit(client, auth_headers, target["id"])["used_this_year"] == 2050
+
+    # Back into the source: the card is a duplicate and is skipped, history and all.
+    before = db_session.query(BenefitUsagePeriod).count()
+    r = client.post(f"/api/profiles/import?mode=merge&target_profile_id={source['id']}", json=data, headers=auth_headers)
+    assert r.json()["cards_skipped"] == 1
+    assert db_session.query(BenefitUsagePeriod).count() == before
+
+
+def test_file_without_usage_periods_still_imports(client, auth_headers):
+    r = client.post("/api/profiles/import?mode=new", json=_file({
+        "benefit_name": "Old Credit", "benefit_amount": 10, "frequency": "monthly",
+        "amount_used": 3, "period_start": "2026-12-01",
+    }), headers=auth_headers)
+    assert r.status_code == 200, r.text
+    profile = [p for p in client.get("/api/profiles", headers=auth_headers).json() if p["name"] == "FromFile"][0]
+    assert _benefit(client, auth_headers, profile["id"])["used_this_year"] == 300
+
+
+@pytest.mark.parametrize("periods", [
+    [{"period_start": "2026-10-01", "amount_used": 1}, {"period_start": "2026-10-01", "amount_used": 2}],
+    [{"period_start": "2026-10-01", "amount_used": -1}],
+    # Generated by /gstack-ship coverage audit.
+    # Value: protects=one benefit's history is capped at 500 rows per import file; fails_when=the
+    # max_length on usage_periods is removed or raised, letting a file insert unbounded rows;
+    # why_new=the other rows cover duplicate and negative only; seam=none;
+    # no_claim=request body size limits (schema validation only)
+    [{"period_start": date.fromordinal(TODAY.toordinal() - 600 + i).isoformat(), "amount_used": 1} for i in range(501)],
+])
+def test_bad_usage_periods_are_refused(client, auth_headers, periods):
+    r = client.post("/api/profiles/import?mode=new", json=_file({
+        "benefit_name": "Bad", "benefit_amount": 10, "frequency": "monthly", "usage_periods": periods,
+    }), headers=auth_headers)
+    assert r.status_code == 422
+
+
+def test_history_saved_by_a_frequency_change_survives_override_import(client, auth_headers):
+    """Monthly to annual in December leaves a row at 2026-12-01, after the new
+    current period (2026-01-01). The import must keep it."""
+    profile = client.post("/api/profiles", json={"name": "Freq"}, headers=auth_headers).json()
+    card = client.post("/api/cards", json={
+        "profile_id": profile["id"], "card_name": "Test Card", "issuer": "Test", "open_date": "2024-01-15",
+    }, headers=auth_headers).json()
+    benefit = client.post(f"/api/cards/{card['id']}/benefits", json={
+        "benefit_name": "Dining Credit", "benefit_amount": 1000, "frequency": "monthly",
+    }, headers=auth_headers).json()
+    url = f"/api/cards/{card['id']}/benefits/{benefit['id']}"
+    client.put(f"{url}/usage", json={"amount_used": 500}, headers=auth_headers)
+    assert client.put(url, json={"frequency": "annual"}, headers=auth_headers).status_code == 200
+    assert _benefit(client, auth_headers, profile["id"])["used_this_year"] == 500
+
+    exported = _export(client, auth_headers, profile["id"])
+    file_benefit = exported["profiles"][0]["cards"][0]["benefits"][0]
+    assert file_benefit["period_start"] == "2026-01-01"
+    assert file_benefit["usage_periods"] == [{"period_start": "2026-12-01", "amount_used": 5.0}]
+    r = client.post(
+        f"/api/profiles/import?mode=override&target_profile_id={profile['id']}", json=exported, headers=auth_headers,
+    )
+    assert r.status_code == 200, r.text
+    assert _benefit(client, auth_headers, profile["id"])["used_this_year"] == 500
+
+
+def _import_file_benefit(client, auth_headers, benefit):
+    r = client.post("/api/profiles/import?mode=new", json=_file(benefit), headers=auth_headers)
+    assert r.status_code == 200, r.text
+    profile = [p for p in client.get("/api/profiles", headers=auth_headers).json() if p["name"] == "FromFile"][0]
+    return _benefit(client, auth_headers, profile["id"])
+
+
+# Generated by /gstack-ship coverage audit.
+# Value: protects=a benefit with no period_start in the file still imports all its history rows;
+# fails_when=import drops or rejects history when the benefit has no period_start; why_new=every other import test sets period_start; seam=none;
+# no_claim=none beyond protects
+def test_history_is_kept_when_the_file_has_no_current_period(client, auth_headers, db_session):
+    b = _import_file_benefit(client, auth_headers, {
+        "benefit_name": "No Period", "benefit_amount": 10, "frequency": "monthly",
+        "usage_periods": [
+            {"period_start": "2026-10-01", "amount_used": 10},
+            {"period_start": "2026-11-01", "amount_used": 7.5},
+        ],
+    })
+    assert b["used_this_year"] == 1750
+    assert db_session.query(BenefitUsagePeriod).filter_by(benefit_id=b["id"]).count() == 2
+
+
+# Generated by /gstack-ship coverage audit.
+# Value: protects=fractional dollars in imported history land as exact cents (0.29 -> 29);
+# fails_when=round() becomes int() on the history row, so 0.29*100 truncates to 28;
+# why_new=test_api.py covers this for amount_used only, history rows here use 7.5 and 10;
+# seam=none; no_claim=none beyond protects
+def test_history_fractional_dollars_round_to_exact_cents(client, auth_headers, db_session):
+    b = _import_file_benefit(client, auth_headers, {
+        "benefit_name": "Cents", "benefit_amount": 10, "frequency": "monthly", "period_start": "2026-12-01",
+        "usage_periods": [{"period_start": "2026-11-01", "amount_used": 0.29}],
+    })
+    row = db_session.query(BenefitUsagePeriod).filter_by(benefit_id=b["id"]).one()
+    assert row.amount_used == 29
