@@ -63,7 +63,7 @@ class PointsItem(BaseModel):
 
 class CardValueOut(BaseModel):
     """One card's annual-fee earn-back for one fee year [window_start, window_end).
-    Cents throughout. realized = credits + redeemed certificates + cash signup bonus
+    Cents throughout. realized = credits + certificates (redeemed, or issued and unexpired) + cash signup bonus
     (facts, certificates at their published or entered value); points are estimates."""
     card_id: int
     card_name: str

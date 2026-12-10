@@ -6,6 +6,13 @@ Each pull request adds a `changelog.d/` fragment instead of editing this file;
 just before the merge, `/gstack-ship` restamps the branch, folding the fragments
 into a new section and bumping the version (`changelog.d/README.md`).
 
+## [1.16.3.0] - 2026-12-10
+
+### Fixed
+- A card whose issuer bills the annual fee on a date far from its opening anniversary is no longer charged a second, phantom fee in the same year. The next fee is now a year after the last one posted.
+- A free night or companion certificate counts toward the earn-back as soon as it is issued, at its published value. It stops counting if it expires unused. Before, it counted only once you marked it used.
+- A free night an older version filed under that phantom anniversary moves to the nearest fee you actually paid, so one fee year no longer counts two free nights for one fee.
+
 ## [1.16.2.0] - 2026-12-10
 
 ### Fixed

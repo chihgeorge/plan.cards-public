@@ -189,6 +189,18 @@ Items marked "Idea from perks-reminder" come from a review of https://github.com
 **Priority:** P1
 **Depends on:** None
 
+### Keep expired certificates expired when a fee date shifts
+
+**What:** In `_ensure`, skip re-dating an estimated certificate whose `expires_on` has already passed when a posted fee moves its fee year by up to 45 days.
+
+**Why:** The re-key resets `issued_on` and `expires_on` from the new date, so an expired free night could count toward the earn-back again. The phantom-row move already keeps an expired row's dates; `_ensure` does not.
+
+**Context:** `backend/app/services/value_service.py` `_ensure` (the `tolerance_days` branch); pass `today` in. Found in pre-landing review of the fee-anchor fix; hard to reach today because the move puts rows exactly on the fee date.
+
+**Effort:** XS
+**Priority:** P3
+**Depends on:** None
+
 ## Card templates
 
 ### Source and verification fields, plus a freshness check

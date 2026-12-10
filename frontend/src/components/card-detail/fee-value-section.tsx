@@ -166,11 +166,13 @@ export function FeeValueSection({ card, accentTint, expanded, onToggleExpand, on
 
             {value.redeemed.length > 0 && (
               <>
-                <p className="text-xs font-medium text-muted-foreground pt-1">{t("Certificates used")}</p>
+                <p className="text-xs font-medium text-muted-foreground pt-1">{t("Certificates")}</p>
                 {value.redeemed.map((c) => (
                   <div key={c.id} className="space-y-0.5">
                     <Row
-                      label={`${c.name} · ${formatDate(c.redeemed_on)}`}
+                      label={`${c.name} · ${c.redeemed_on
+                        ? formatDate(c.redeemed_on)
+                        : c.expires_on ? t("Unused, expires {date}", { date: formatDate(c.expires_on) }) : t("Unused")}`}
                       amount={formatCents(c.redeemed_value_cents ?? c.value_cents ?? 0)}
                     />
                     <div className="flex items-center justify-between text-xs text-muted-foreground">
@@ -179,9 +181,11 @@ export function FeeValueSection({ card, accentTint, expanded, onToggleExpand, on
                           ? t("Your price")
                           : c.value_source ? t("Valued at: {source}", { source: c.value_source }) : t("No published value")}
                       </span>
-                      <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" disabled={busy} onClick={() => save(c, false)}>
-                        {t("Mark unused")}
-                      </Button>
+                      {c.redeemed_on && (
+                        <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" disabled={busy} onClick={() => save(c, false)}>
+                          {t("Mark unused")}
+                        </Button>
+                      )}
                     </div>
                   </div>
                 ))}

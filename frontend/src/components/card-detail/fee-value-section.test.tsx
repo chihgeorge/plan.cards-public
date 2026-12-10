@@ -131,3 +131,15 @@ test("a past calendar year names the year without days left", async () => {
   expect(await screen.findByText("Calendar year 2025")).toBeInTheDocument();
   expect(screen.queryByText(/days left/)).not.toBeInTheDocument();
 });
+
+// Value: protects=an issued, unused certificate counted toward the earn-back shows "Unused, expires" and offers no "Mark unused"; fails_when=the row shows a blank date, or the unmark button appears on a certificate that was never marked used; why_new=unused certificates now count (owner decision 2026-12-10); seam=none; no_claim=server verdict math (api mocked)
+test("an unused certificate that counts shows its expiry and no unmark button", async () => {
+  getCardValue.mockReset();
+  // Extended by /ship coverage audit. Value: protects=an unused certificate without an expiry reads "Unused"; fails_when=the no-expiry fallback shows "Unused, expires" with a blank date; why_new=the case above always has an expiry; seam=none; no_claim=none beyond protects
+  const undated = { ...cert, id: 4, name: "Retention night", expires_on: null };
+  getCardValue.mockResolvedValue({ ...value, certificates_cents: 24000, realized_cents: 54000, redeemed: [cert, undated] });
+  render(<FeeValueSection card={card} accentTint="" expanded onToggleExpand={() => {}} />);
+  expect(await screen.findByText(/Unused, expires/)).toBeInTheDocument();
+  expect(screen.getByText("Retention night · Unused")).toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Mark unused" })).not.toBeInTheDocument();
+});
