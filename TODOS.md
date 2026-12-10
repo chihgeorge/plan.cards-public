@@ -129,18 +129,6 @@ Items marked "Idea from perks-reminder" come from a review of https://github.com
 
 ## Annual-fee earn-back
 
-### Alert for certificates expiring within 30 days
-
-**What:** Add a certificate alert type to the Alerts widget for unused certificates whose `expires_on` is within 30 days.
-
-**Why:** A free night that expires unused is lost value, and today it only shows inside the card's earn-back section.
-
-**Context:** `backend/app/routers/alerts.py` (dismiss key pattern `type-cardId-date`), `card_certificates.expires_on`, `frontend/src/components/dashboard/alerts-widget.tsx`. Deferred from plan: docs/designs/fee-valuation.md (local-only design doc).
-
-**Effort:** S
-**Priority:** P1
-**Depends on:** None
-
 ### Note certificates that expired unused
 
 **What:** Mark certificates whose `expires_on` passed with no `redeemed_on` as expired unused, and show them in the fee year's breakdown.
@@ -228,6 +216,20 @@ Items marked "Idea from perks-reminder" come from a review of https://github.com
 **Depends on:** None
 
 ## Completed
+
+### Alert for certificates expiring within 30 days
+
+**What:** Add a certificate alert type to the Alerts widget for unused certificates whose `expires_on` is within 30 days.
+
+**Why:** A free night that expires unused is lost value, and today it only shows inside the card's earn-back section.
+
+**Context:** `backend/app/routers/alerts.py` (dismiss key pattern `type-cardId-date`), `card_certificates.expires_on`, `frontend/src/components/dashboard/alerts-widget.tsx`. Deferred from plan: docs/designs/fee-valuation.md (local-only design doc).
+
+**Effort:** S
+**Priority:** P1
+**Depends on:** None
+
+**Completed:** 2026-12-10 (version stamped at merge)
 
 ### Unused credits ending soon in the alerts widget
 

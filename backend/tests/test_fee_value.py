@@ -410,6 +410,23 @@ def test_portfolio_lists_cards_with_a_fee(client, auth_headers):
     assert [r["card_name"] for r in rows] == ["Hyatt"]
 
 
+# protects=the dashboard's certificate list covers every active card, not only cards with a fee this year;
+#   fails_when=the list reuses /api/value's fee filter or keeps redeemed ones; no_claim=expiry (in_hand tests cover it)
+def test_certificates_in_hand_include_cards_whose_fee_was_refunded(client, auth_headers, db_session):
+    card_id = _card(client, auth_headers, template_id="chase/hyatt", annual_fee=95, open_date="2024-03-10")
+    _card(client, auth_headers, card_name="No Fee", open_date="2024-03-10")
+    [cert] = client.get(f"/api/cards/{card_id}/certificates", headers=auth_headers).json()
+    v = _value(client, auth_headers, card_id)
+    db_session.add(CardEvent(card_id=card_id, event_type="annual_fee_refund", event_date=date.fromisoformat(v["window_start"]),
+                             metadata_json={"annual_fee": 95}))
+    db_session.commit()
+    assert [r["card_id"] for r in client.get("/api/value", headers=auth_headers).json()] == []
+    rows = client.get("/api/value/certificates", headers=auth_headers).json()
+    assert [(r["card_id"], r["id"]) for r in rows] == [(card_id, cert["id"])]
+    client.put(f"/api/cards/{card_id}/certificates/{cert['id']}", json={"redeemed_on": "2026-04-01"}, headers=auth_headers)
+    assert client.get("/api/value/certificates", headers=auth_headers).json() == []
+
+
 def test_certificates_round_trip_through_export(client, auth_headers):
     card_id = _card(client, auth_headers, template_id="chase/hyatt", annual_fee=95, open_date="2024-03-10")
     [cert] = client.get(f"/api/cards/{card_id}/certificates", headers=auth_headers).json()

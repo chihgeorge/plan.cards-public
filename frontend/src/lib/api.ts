@@ -530,6 +530,8 @@ export const getCardValue = (cardId: number, back = 0) =>
   apiFetch<CardValue | null>(`/api/cards/${cardId}/value${back ? `?back=${back}` : ""}`);
 export const getPortfolioValues = (profileId?: number) =>
   apiFetch<CardValue[]>(`/api/value${profileId ? `?profile_id=${profileId}` : ""}`);
+export const getCertificatesInHand = (profileId?: number) =>
+  apiFetch<CardCertificate[]>(`/api/value/certificates${profileId ? `?profile_id=${profileId}` : ""}`);
 export const getCardCertificates = (cardId: number) =>
   apiFetch<CardCertificate[]>(`/api/cards/${cardId}/certificates`);
 export const updateCardCertificate = (cardId: number, certId: number, data: CertificateUpdate) =>

@@ -86,3 +86,8 @@ summary_router = APIRouter(prefix="/api/value", tags=["certificates"])
 @summary_router.get("", response_model=list[CardValueOut])
 def portfolio_value_endpoint(profile_id: int | None = None, user: User = Depends(require_auth), db: Session = Depends(get_db)):
     return value_service.portfolio_values(db, user.id, profile_id)
+
+
+@summary_router.get("/certificates", response_model=list[CertificateOut])
+def certificates_in_hand_endpoint(profile_id: int | None = None, user: User = Depends(require_auth), db: Session = Depends(get_db)):
+    return value_service.certificates_in_hand(db, user.id, profile_id)

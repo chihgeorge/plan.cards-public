@@ -425,8 +425,7 @@ def list_certificates(db: Session, card: Card, user_id: int | None) -> list[Card
     return _retry_rollover_race(db, run)
 
 
-def portfolio_values(db: Session, user_id: int, profile_id: int | None = None) -> list[CardValueOut]:
-    """Current fee year of every active card that has one."""
+def _active_cards(db: Session, user_id: int, profile_id: int | None) -> list[Card]:
     query = (
         db.query(Card).join(Profile)
         .options(selectinload(Card.events), selectinload(Card.benefits).selectinload(CardBenefit.usage_periods), selectinload(Card.certificates))
@@ -434,8 +433,30 @@ def portfolio_values(db: Session, user_id: int, profile_id: int | None = None) -
     )
     if profile_id is not None:
         query = query.filter(Card.profile_id == profile_id)
+    return query.all()
+
+
+def certificates_in_hand(db: Session, user_id: int, profile_id: int | None = None) -> list[CardCertificate]:
+    """Issued, unused, unexpired certificates on every active card, soonest expiry first, whatever the card's fee."""
     today = get_today(db, user_id)
-    cards = query.all()
+    cards = _active_cards(db, user_id, profile_id)
+
+    def run():
+        out = []
+        for card in cards:
+            _prepare(db, card, today)
+            out += [c for c in card.certificates if c.kind != "points" and c.redeemed_on is None
+                    and c.issued_on <= today and (c.expires_on is None or c.expires_on >= today)]
+        db.commit()
+        return sorted(out, key=lambda c: c.expires_on or date.max)
+
+    return _retry_rollover_race(db, run)
+
+
+def portfolio_values(db: Session, user_id: int, profile_id: int | None = None) -> list[CardValueOut]:
+    """Current fee year of every active card that has one."""
+    today = get_today(db, user_id)
+    cards = _active_cards(db, user_id, profile_id)
 
     def run():
         out = []

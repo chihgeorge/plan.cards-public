@@ -6,6 +6,11 @@ Each pull request adds a `changelog.d/` fragment instead of editing this file;
 just before the merge, `/gstack-ship` restamps the branch, folding the fragments
 into a new section and bumping the version (`changelog.d/README.md`).
 
+## [1.17.0.0] - 2026-12-10
+
+### Added
+- Upcoming Alerts now lists a free night or companion certificate that expires within 30 days and has not been used yet.
+
 ## [1.16.3.0] - 2026-12-10
 
 ### Fixed
