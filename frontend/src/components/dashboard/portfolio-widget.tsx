@@ -206,7 +206,7 @@ export function PortfolioWidget({
               </button>
             </li>
           ))}
-          <li className="px-2 pt-1 text-[11px] text-muted-foreground">{t("Each card's current fee year. Points count at the low estimate.")}</li>
+          <li className="px-2 pt-1 text-[11px] text-muted-foreground">{t("Each card's current fee year, or calendar year when all its credits reset on the calendar. Points count at the low estimate.")}</li>
         </ul>
       )}
 

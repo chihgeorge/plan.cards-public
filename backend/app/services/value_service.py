@@ -10,6 +10,9 @@ next fee anniversary when the next fee has not posted yet). Inside it:
   range from card_templates/_programs.yaml (estimates);
 - signup bonus: only in the card's first fee year.
 
+A card whose credits all reset on the calendar is judged per calendar year
+instead (calendar_window): a fee year would see a Jan-Dec credit in two years.
+
 The verdict uses the low end only, so "earned" never rests on an optimistic
 valuation. Certificate rows are created lazily here from the card template.
 """
@@ -108,6 +111,49 @@ def fee_window(card: Card, today: date, back: int = 0):
     # The earliest fee event, and only if it is the one charged at opening (it may have been deleted).
     is_first = start_event is fees[0] and (card.open_date is None or start <= card.open_date + timedelta(days=FEE_MOVE_DAYS))
     return start, end, start_event, is_first
+
+
+def uses_calendar_year(card: Card) -> bool:
+    """Every credit (retired ones included, as the credit sum includes them) resets on the calendar."""
+    credits = [b for b in card.benefits if b.benefit_type == "credit"]
+    return bool(credits) and all(b.reset_type == "calendar" for b in credits)
+
+
+def calendar_window(card: Card, today: date, back: int = 0):
+    """(start, end, fee_cents, is_first) of the calendar year `back` years before
+    today's, or None for a year before the first fee. A posted fee (dated today or
+    earlier) counts in the year of the anniversary it belongs to, so a December fee
+    posted in January stays in December's year; each anniversary in the year with no
+    fee yet adds card.annual_fee (stepped on as fee_window does, or yearly from the
+    last posted fee without a real open date); refunds come off later."""
+    fees = sorted((e for e in card.events if e.event_type == "annual_fee_posted" and e.event_date <= today),
+                  key=lambda e: e.event_date)
+    start, end = date(today.year - back, 1, 1), date(today.year - back + 1, 1, 1)
+    resets = _reset_dates(card)
+    anchored = resets or (card.open_date and not card.open_date_estimated)
+
+    def year_date(d: date) -> date:
+        """The anniversary a fee posted on d belongs to (it lands within FEE_MOVE_DAYS of it), else d."""
+        if not anchored:
+            return d
+        a = _next_fee_date(card, resets, d - relativedelta(years=1))
+        return a if abs((a - d).days) <= FEE_MOVE_DAYS else d
+
+    if not fees or year_date(fees[0].event_date) >= end:
+        return None
+    fee = sum(round(_fee_dollars(e, card.annual_fee) * 100) for e in fees if start <= year_date(e.event_date) < end)
+    if card.status == "active" and card.annual_fee:
+        # Without a real open date or reset, the next fee is a year after the last one posted.
+        def step(d: date) -> date:
+            return _next_fee_date(card, resets, d) if anchored else d + relativedelta(years=1)
+        nxt = step(fees[-1].event_date)
+        while nxt < end:
+            if nxt >= start:
+                fee += card.annual_fee * 100
+            nxt = step(nxt)
+    first = fees[0].event_date
+    is_first = start <= year_date(first) < end and (card.open_date is None or first <= card.open_date + timedelta(days=FEE_MOVE_DAYS))
+    return start, end, fee, is_first
 
 
 def _ensure(db: Session, card: Card, key: str, period_start: date, award, issued_on: date,
@@ -213,20 +259,29 @@ def _points_item(name: str, points: int, program: str | None) -> PointsItem:
 
 
 def compute_card_value(card: Card, today: date, back: int = 0) -> CardValueOut | None:
-    window = fee_window(card, today, back)
-    if window is None:
-        return None
-    start, end, start_event, is_first = window
+    calendar = uses_calendar_year(card)
+    if calendar:
+        window = calendar_window(card, today, back)
+        if window is None:
+            return None
+        start, end, fee, is_first = window
+    else:
+        window = fee_window(card, today, back)
+        if window is None:
+            return None
+        start, end, start_event, is_first = window
+        fee = round(_fee_dollars(start_event, card.annual_fee) * 100) if start_event else (card.annual_fee or 0) * 100
 
     def inside(d: date | None) -> bool:
         return d is not None and start <= d < end
 
-    fee = round(_fee_dollars(start_event, card.annual_fee) * 100) if start_event else (card.annual_fee or 0) * 100
     fee -= sum(round(_fee_dollars(e, 0) * 100) for e in card.events
                if e.event_type == "annual_fee_refund" and inside(e.event_date))
     fee = max(fee, 0)
 
     def overlaps(b: CardBenefit, period_start: date | None) -> bool:
+        if calendar:  # calendar periods never straddle Jan 1
+            return inside(period_start)
         # A credit period that straddles the fee date counts in both fee years: its usage date is unknown.
         return period_start is not None and period_start < end and period_end_for_start(b.frequency, period_start) >= start
 
@@ -271,6 +326,7 @@ def compute_card_value(card: Card, today: date, back: int = 0) -> CardValueOut |
     return CardValueOut(
         card_id=card.id,
         card_name=card.card_name,
+        basis="calendar_year" if calendar else "fee_year",
         window_start=start,
         window_end=end,
         is_current=back == 0,

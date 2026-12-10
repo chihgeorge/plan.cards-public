@@ -67,6 +67,8 @@ class CardValueOut(BaseModel):
     (facts, certificates at their published or entered value); points are estimates."""
     card_id: int
     card_name: str
+    # calendar_year when every credit on the card resets on the calendar (value_service.uses_calendar_year).
+    basis: Literal["fee_year", "calendar_year"]
     window_start: date
     window_end: date
     is_current: bool

@@ -186,5 +186,5 @@ export const dashboard: Record<string, string> = {
   "Cards earning back their fee": "回本的卡",
   "Show cards": "顯示卡片",
   "Hide cards": "收起",
-  "Each card's current fee year. Points count at the low estimate.": "各卡目前的年費年度。點數用低估值計算。",
+  "Each card's current fee year, or calendar year when all its credits reset on the calendar. Points count at the low estimate.": "各卡目前的年費年度；所有 credit 都在年底重置的卡改看日曆年。點數用低估值計算。",
 };

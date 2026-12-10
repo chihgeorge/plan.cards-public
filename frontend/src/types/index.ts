@@ -549,6 +549,7 @@ export interface PointsItem {
 export interface CardValue {
   card_id: number;
   card_name: string;
+  basis: "fee_year" | "calendar_year";
   window_start: string;
   window_end: string;
   is_current: boolean;

@@ -6,6 +6,11 @@ Each pull request adds a `changelog.d/` fragment instead of editing this file;
 just before the merge, `/gstack-ship` restamps the branch, folding the fragments
 into a new section and bumping the version (`changelog.d/README.md`).
 
+## [1.16.2.0] - 2026-12-10
+
+### Fixed
+- A card whose credits all reset on the calendar now judges its annual-fee earn-back per calendar year (the fee charged that year against what it returned that year), so a January–December credit no longer counts toward two fee years. Cards with any cardiversary credit, or no credits, keep fee years.
+
 ## [1.16.1.0] - 2026-12-09
 
 ### Fixed

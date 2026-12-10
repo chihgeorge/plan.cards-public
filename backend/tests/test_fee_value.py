@@ -91,26 +91,162 @@ def test_points_count_at_low_cpp_for_the_verdict(client, auth_headers, db_sessio
     assert prev["credits_cents"] == 30000 and prev["window_end"] == "2026-04-10"
 
 
-# Value: protects=a calendar-year credit used after a May fee counts toward that fee year; fails_when=only periods
-# starting inside the fee year count (the Jan 1 period was dropped); why_new=earn-back showed 0 for cards renewed mid-year;
+# Value: protects=a card with one cardiversary credit keeps fee years, where a calendar-year credit used after a May
+# fee counts toward that fee year; fails_when=only periods starting inside the fee year count (the Jan 1 period was
+# dropped), or the card switched to calendar years; why_new=earn-back showed 0 for cards renewed mid-year;
 # seam=none; no_claim=which fee year the usage really happened in
 def test_credit_period_straddling_the_fee_date_counts(client, auth_headers, db_session):
-    card_id = _card(client, auth_headers, card_name="Calendar Card", open_date="2024-04-20", annual_fee=250)
+    card_id = _card(client, auth_headers, card_name="Mixed Card", open_date="2024-04-20", annual_fee=250)
     client.post(f"/api/cards/{card_id}/benefits", json={
         "benefit_name": "Airline", "benefit_amount": 20000, "frequency": "annual"}, headers=auth_headers)
-    b = db_session.query(CardBenefit).filter_by(card_id=card_id).first()
+    client.post(f"/api/cards/{card_id}/benefits", json={
+        "benefit_name": "Travel", "benefit_amount": 5000, "frequency": "annual",
+        "reset_type": "cardiversary"}, headers=auth_headers)
+    b = db_session.query(CardBenefit).filter_by(card_id=card_id, benefit_name="Airline").first()
     b.amount_used = 20000
     db_session.commit()
     v = _value(client, auth_headers, card_id)
+    assert v["basis"] == "fee_year"
     assert v["window_start"] == "2026-05-20" and v["credits_cents"] == 20000
     assert _value(client, auth_headers, card_id, back=1)["credits_cents"] == 20000  # 2025-05-20..2026-05-20 overlaps too
     assert _value(client, auth_headers, card_id, back=2)["credits_cents"] == 0
 
 
+def _calendar_card(client, h, db_session):
+    """Fees post 2024-04-20 (opening), 2025-05-20 and 2026-05-20; one annual Jan-Dec credit."""
+    card_id = _card(client, h, card_name="Calendar Card", open_date="2024-04-20", annual_fee=250)
+    client.post(f"/api/cards/{card_id}/benefits", json={
+        "benefit_name": "Airline", "benefit_amount": 20000, "frequency": "annual"}, headers=h)
+    b = db_session.query(CardBenefit).filter_by(card_id=card_id).first()
+    b.amount_used = 20000
+    db_session.commit()
+    return card_id, b
+
+
+# Value: protects=a card whose credits all reset on the calendar is judged per calendar year, each Jan-Dec credit in
+# its own year only; fails_when=the 2026 credit also counts toward 2025 (the fee-year straddle double count);
+# why_new=calendar credits were counted in two fee years; seam=none; no_claim=the frontend label
+def test_all_calendar_credits_use_calendar_years(client, auth_headers, db_session):
+    card_id, b = _calendar_card(client, auth_headers, db_session)
+    client.put(f"/api/cards/{card_id}/benefits/{b.id}/history",
+               json={"period_start": "2025-01-01", "amount_used": 5000}, headers=auth_headers)
+    v = _value(client, auth_headers, card_id)
+    assert v["basis"] == "calendar_year"
+    assert (v["window_start"], v["window_end"], v["days_left"]) == ("2026-01-01", "2027-01-01", 24)
+    assert v["fee_cents"] == 25000 and v["credits_cents"] == 20000 and v["short_by_cents"] == 5000
+
+    prev = _value(client, auth_headers, card_id, back=1)
+    assert (prev["window_start"], prev["window_end"]) == ("2025-01-01", "2026-01-01")
+    assert prev["fee_cents"] == 25000 and prev["credits_cents"] == 5000 and not prev["is_current"]
+
+    assert _value(client, auth_headers, card_id, back=2)["fee_cents"] == 25000  # the opening fee
+    assert _value(client, auth_headers, card_id, back=3) is None  # 2023: before any fee
+
+    [p] = [p for p in client.get("/api/value", headers=auth_headers).json() if p["card_id"] == card_id]
+    assert p["basis"] == "calendar_year" and p["credits_cents"] == 20000
+
+
+def test_calendar_year_refund_and_signup(client, auth_headers, db_session):
+    card_id, _ = _calendar_card(client, auth_headers, db_session)
+    client.put(f"/api/cards/{card_id}", json={"signup_bonus_amount": 300, "signup_bonus_type": "cash",
+                                              "signup_bonus_earned": True}, headers=auth_headers)
+    db_session.add(CardEvent(card_id=card_id, event_type="annual_fee_refund", event_date=date(2026, 6, 1),
+                             metadata_json={"annual_fee": 100}))
+    db_session.add(CardEvent(card_id=card_id, event_type="annual_fee_refund", event_date=date(2025, 12, 31),
+                             metadata_json={"annual_fee": 400}))
+    db_session.commit()
+    assert _value(client, auth_headers, card_id)["fee_cents"] == 15000
+    prev = _value(client, auth_headers, card_id, back=1)
+    assert prev["fee_cents"] == 0 and prev["signup_cash_cents"] == 0  # floored at 0
+    assert _value(client, auth_headers, card_id, back=2)["signup_cash_cents"] == 30000  # year of the opening fee
+
+
+def test_calendar_year_charges_an_anniversary_without_a_fee_event(client, auth_headers, db_session):
+    card_id, _ = _calendar_card(client, auth_headers, db_session)
+    db_session.query(CardEvent).filter_by(card_id=card_id, event_type="annual_fee_posted",
+                                          event_date=date(2026, 5, 20)).delete()
+    db_session.commit()
+    assert _value(client, auth_headers, card_id)["fee_cents"] == 25000
+
+
+# Value: protects=a December anniversary whose fee posts in January counts in December's calendar year, and a fee
+#   dated after today is not charged yet; fails_when=fees are bucketed by posting date (2025 shows 0 and 2026 doubles)
+#   or a future-dated fee replaces the projected anniversary; why_new=review found the year-end double count;
+#   seam=none; no_claim=refunds that cross Jan 1
+def test_calendar_year_late_fee_stays_in_its_anniversary_year(client, auth_headers, db_session):
+    card_id = _card(client, auth_headers, card_name="December Card", open_date="2024-11-25", annual_fee=250)
+    client.post(f"/api/cards/{card_id}/benefits", json={
+        "benefit_name": "Airline", "benefit_amount": 20000, "frequency": "annual"}, headers=auth_headers)
+    db_session.query(CardEvent).filter(CardEvent.card_id == card_id, CardEvent.event_type == "annual_fee_posted",
+                                       CardEvent.event_date > date(2025, 1, 1)).delete()
+    db_session.add(CardEvent(card_id=card_id, event_type="annual_fee_posted", event_date=date(2026, 1, 15),
+                             metadata_json={"annual_fee": 250}))
+    db_session.add(CardEvent(card_id=card_id, event_type="annual_fee_posted", event_date=date(2026, 12, 27),
+                             metadata_json={"annual_fee": 400}))
+    db_session.commit()
+    assert _value(client, auth_headers, card_id)["fee_cents"] == 25000  # the Dec 25 anniversary projected, not the future $400 fee
+    assert _value(client, auth_headers, card_id, back=1)["fee_cents"] == 25000  # the Dec 25, 2025 renewal fee, posted Jan 15, 2026
+    assert _value(client, auth_headers, card_id, back=2)["fee_cents"] == 25000  # the opening fee
+
+
+# Generated by /ship coverage audit.
+# Value: protects=calendar mode charges no unposted fee on a closed card, and a card with an estimated open date is
+#   charged a year after its last posted fee instead of showing $0 earned; fails_when=the status guard is dropped, or
+#   unanchored cards project nothing; why_new=review found $0 "earned" years for Plaid-imported cards; seam=none;
+#   no_claim=fee-year mode, which has its own guard
+def test_calendar_year_skips_closed_cards_and_projects_estimated_ones_yearly(client, auth_headers, db_session):
+    closed, _ = _calendar_card(client, auth_headers, db_session)
+    estimated, _ = _calendar_card(client, auth_headers, db_session)
+    db_session.query(CardEvent).filter(CardEvent.card_id.in_([closed, estimated]),
+                                       CardEvent.event_type == "annual_fee_posted",
+                                       CardEvent.event_date == date(2026, 5, 20)).delete()
+    db_session.get(Card, closed).status = "closed"
+    db_session.get(Card, estimated).open_date_estimated = True
+    db_session.commit()
+    assert _value(client, auth_headers, closed)["fee_cents"] == 0
+    v = _value(client, auth_headers, estimated)
+    assert v["basis"] == "calendar_year" and v["fee_cents"] == 25000  # 2025-05-20 + one year
+
+
+# Generated by /ship coverage audit.
+# Value: protects=in calendar mode a renewal fee is not the opening fee when the opening fee event was deleted, so no
+#   signup bonus; fails_when=is_first ignores the open-date check; why_new=the renewal test covers fee years only;
+#   seam=none; no_claim=which fee a moved opening fee belongs to
+def test_calendar_year_renewal_is_not_the_first_year_without_the_opening_fee(client, auth_headers, db_session):
+    card_id, _ = _calendar_card(client, auth_headers, db_session)
+    client.put(f"/api/cards/{card_id}", json={"signup_bonus_amount": 300, "signup_bonus_type": "cash",
+                                              "signup_bonus_earned": True}, headers=auth_headers)
+    db_session.query(CardEvent).filter_by(card_id=card_id, event_type="annual_fee_posted",
+                                          event_date=date(2024, 4, 20)).delete()
+    db_session.commit()
+    prev = _value(client, auth_headers, card_id, back=1)
+    assert prev["window_start"] == "2025-01-01" and prev["signup_cash_cents"] == 0
+
+
+# Generated by /ship coverage audit.
+# Value: protects=a retired cardiversary credit keeps fee years, and a spend-threshold benefit does not block calendar
+#   years; fails_when=uses_calendar_year skips retired credits or checks every benefit type; why_new=only active credit
+#   mixes were tested; seam=none; no_claim=how retired credits are summed
+def test_calendar_basis_counts_retired_credits_and_ignores_spend_thresholds(client, auth_headers, db_session):
+    retired, _ = _calendar_card(client, auth_headers, db_session)
+    client.post(f"/api/cards/{retired}/benefits", json={
+        "benefit_name": "Old Travel", "benefit_amount": 5000, "frequency": "annual",
+        "reset_type": "cardiversary"}, headers=auth_headers)
+    db_session.query(CardBenefit).filter_by(card_id=retired, benefit_name="Old Travel").one().retired = True
+    spend, _ = _calendar_card(client, auth_headers, db_session)
+    client.post(f"/api/cards/{spend}/benefits", json={
+        "benefit_name": "Spend Night", "benefit_amount": 1500000, "frequency": "annual",
+        "reset_type": "cardiversary", "benefit_type": "spend_threshold"}, headers=auth_headers)
+    db_session.commit()
+    assert _value(client, auth_headers, retired)["basis"] == "fee_year"
+    assert _value(client, auth_headers, spend)["basis"] == "calendar_year"
+
+
 def test_earned_with_points(client, auth_headers, db_session):
     card_id = _card(client, auth_headers, card_name="Points Card", open_date="2025-10-01", annual_fee=250)
     client.post(f"/api/cards/{card_id}/benefits", json={
-        "benefit_name": "Dining", "benefit_amount": 1000, "frequency": "monthly"}, headers=auth_headers)
+        "benefit_name": "Dining", "benefit_amount": 1000, "frequency": "monthly",
+        "reset_type": "cardiversary"}, headers=auth_headers)  # keeps fee years
     client.post(f"/api/cards/{card_id}/certificates", json={
         "kind": "points", "name": "Anniversary points", "issued_on": "2026-11-05",
         "points": 10000, "program": "amex_mr"}, headers=auth_headers)

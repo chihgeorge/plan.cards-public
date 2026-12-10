@@ -45,6 +45,8 @@ export function FeeValueSection({ card, accentTint, expanded, onToggleExpand, on
   const formId = useId();
   const [back, setBack] = useState(0);
   const [value, setValue] = useState<CardValue | null>(null);
+  // Last basis seen, so an empty previous year keeps the calendar-year labels.
+  const [calendar, setCalendar] = useState(false);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [marking, setMarking] = useState<number | null>(null);
@@ -57,6 +59,7 @@ export function FeeValueSection({ card, accentTint, expanded, onToggleExpand, on
       const v = await getCardValue(card.id, back);
       if (!isLive()) return;
       setValue(v);
+      if (v) setCalendar(v.basis === "calendar_year");
       setFailed(false);
     } catch {
       if (isLive()) setFailed(true);
@@ -109,8 +112,8 @@ export function FeeValueSection({ card, accentTint, expanded, onToggleExpand, on
 
   const yearToggle = (
     <div className="flex gap-1">
-      <Button size="sm" variant={back === 0 ? "secondary" : "ghost"} className="h-7 px-2 text-xs" onClick={() => setBack(0)}>{t("This fee year")}</Button>
-      <Button size="sm" variant={back === 1 ? "secondary" : "ghost"} className="h-7 px-2 text-xs" onClick={() => setBack(1)}>{t("Previous fee year")}</Button>
+      <Button size="sm" variant={back === 0 ? "secondary" : "ghost"} className="h-7 px-2 text-xs" onClick={() => setBack(0)}>{calendar ? t("This year") : t("This fee year")}</Button>
+      <Button size="sm" variant={back === 1 ? "secondary" : "ghost"} className="h-7 px-2 text-xs" onClick={() => setBack(1)}>{calendar ? t("Previous year") : t("Previous fee year")}</Button>
     </div>
   );
 
@@ -131,7 +134,7 @@ export function FeeValueSection({ card, accentTint, expanded, onToggleExpand, on
       {expanded && !loading && !failed && !value && (
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground">
-            {back === 0 ? t("No annual fee has posted yet.") : t("No earlier fee year.")}
+            {back === 0 ? t("No annual fee has posted yet.") : calendar ? t("No earlier year.") : t("No earlier fee year.")}
           </p>
           {back > 0 && yearToggle}
         </div>
@@ -141,7 +144,11 @@ export function FeeValueSection({ card, accentTint, expanded, onToggleExpand, on
         <div className="space-y-3 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs text-muted-foreground">
-              {value.is_current
+              {value.basis === "calendar_year"
+                ? value.is_current
+                  ? t("Calendar year {year} · {n} days left", { year: value.window_start.slice(0, 4), n: value.days_left })
+                  : t("Calendar year {year}", { year: value.window_start.slice(0, 4) })
+                : value.is_current
                 ? t("Fee year {start} – {end} · {n} days left", { start: formatDate(value.window_start), end: formatDate(value.window_end), n: value.days_left })
                 : t("Fee year {start} – {end}", { start: formatDate(value.window_start), end: formatDate(value.window_end) })}
             </p>
