@@ -14,6 +14,7 @@ benefits:
       value: 240
       value_source: "Frequent Miler RRV, 2026-12"
       expires_months: 12
+      issue_delay_days: 56
   spend_thresholds:
     - name: Free Night Award (Category 1-4)
       spend_required: 15000

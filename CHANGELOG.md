@@ -6,6 +6,13 @@ Each pull request adds a `changelog.d/` fragment instead of editing this file;
 just before the merge, `/gstack-ship` restamps the branch, folding the fragments
 into a new section and bumping the version (`changelog.d/README.md`).
 
+## [1.17.1.0] - 2026-12-11
+
+### Changed
+
+- A new Chase World of Hyatt or Ritz-Carlton anniversary free night is now dated eight weeks after the annual fee, when Chase usually posts it, so its expiry date and the expiry alert line up with the real certificate. It counts once that date arrives. A free night already on a card keeps its dates unless a posted fee moves its fee year.
+- On a card judged per calendar year, an anniversary free night now counts in its anniversary's year, alongside that year's fee, even when it is issued in January.
+
 ## [1.17.0.0] - 2026-12-10
 
 ### Added

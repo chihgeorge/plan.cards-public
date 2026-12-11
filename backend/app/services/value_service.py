@@ -134,6 +134,14 @@ def uses_calendar_year(card: Card) -> bool:
     return bool(credits) and all(b.reset_type == "calendar" for b in credits)
 
 
+def _year_date(card: Card, resets, anchored, d: date) -> date:
+    """The anniversary a fee posted on d belongs to (it lands within FEE_MOVE_DAYS of it), else d."""
+    if not anchored:
+        return d
+    a = _modeled_next(card, resets, d - relativedelta(years=1))
+    return a if abs((a - d).days) <= FEE_MOVE_DAYS else d
+
+
 def calendar_window(card: Card, today: date, back: int = 0):
     """(start, end, fee_cents, is_first) of the calendar year `back` years before
     today's, or None for a year before the first fee. A posted fee (dated today or
@@ -148,11 +156,7 @@ def calendar_window(card: Card, today: date, back: int = 0):
     anchored = resets or (card.open_date and not card.open_date_estimated)
 
     def year_date(d: date) -> date:
-        """The anniversary a fee posted on d belongs to (it lands within FEE_MOVE_DAYS of it), else d."""
-        if not anchored:
-            return d
-        a = _modeled_next(card, resets, d - relativedelta(years=1))
-        return a if abs((a - d).days) <= FEE_MOVE_DAYS else d
+        return _year_date(card, resets, anchored, d)
 
     if not fees or year_date(fees[0].event_date) >= end:
         return None
@@ -339,7 +343,23 @@ def compute_card_value(card: Card, today: date, back: int = 0) -> CardValueOut |
         if overlaps(b, b.period_start):
             credits += b.amount_used
 
-    in_window = [c for c in card.certificates if inside(c.issued_on)]
+    if calendar:
+        # An anniversary award counts in its anniversary's year, as calendar_window places that fee:
+        # a late-year night issued (or a fee posted) in January still belongs to the year before.
+        resets = _reset_dates(card)
+        anchored = resets or (card.open_date and not card.open_date_estimated)
+        tmpl = get_template(card.template_id) if card.template_id else None
+        anniversary = {(a.key or f"anniversary:{a.name}")[:100]
+                       for a in tmpl.benefits.anniversary_awards} if tmpl and tmpl.benefits else set()
+
+        def placed(c: CardCertificate) -> date:
+            if c.template_key in anniversary and c.period_start:
+                return _year_date(card, resets, anchored, c.period_start)
+            return c.issued_on
+    else:
+        def placed(c: CardCertificate) -> date:
+            return c.issued_on
+    in_window = [c for c in card.certificates if inside(placed(c))]
     # Issued counts (owner's decision 2026-12-10); an unused one stops counting once it expires.
     redeemed = [c for c in in_window if c.kind != "points" and (
         c.redeemed_on is not None or (c.issued_on <= today and (c.expires_on is None or c.expires_on >= today)))]
@@ -369,7 +389,8 @@ def compute_card_value(card: Card, today: date, back: int = 0) -> CardValueOut |
         verdict, short_by = "short", fee - realized - points_low
 
     in_hand = [c for c in card.certificates
-               if c.kind != "points" and c.redeemed_on is None and (c.expires_on is None or c.expires_on >= today)]
+               if c.kind != "points" and c.redeemed_on is None and c.issued_on <= today
+               and (c.expires_on is None or c.expires_on >= today)]
 
     return CardValueOut(
         card_id=card.id,

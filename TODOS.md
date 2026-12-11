@@ -165,18 +165,6 @@ Items marked "Idea from perks-reminder" come from a review of https://github.com
 **Priority:** P1
 **Depends on:** None
 
-### Late-posting delay on Chase anniversary awards
-
-**What:** Set `issue_delay_days: 56` on the Hyatt and Ritz-Carlton anniversary awards.
-
-**Why:** Chase posts these certificates weeks after the anniversary; the estimated issue date is early without it. The plan calls this optional.
-
-**Context:** The field already works in `ensure_certificates`; only the two templates need the line. Deferred from plan: docs/designs/fee-valuation.md (local-only design doc).
-
-**Effort:** XS
-**Priority:** P1
-**Depends on:** None
-
 ### Keep expired certificates expired when a fee date shifts
 
 **What:** In `_ensure`, skip re-dating an estimated certificate whose `expires_on` has already passed when a posted fee moves its fee year by up to 45 days.
@@ -216,6 +204,20 @@ Items marked "Idea from perks-reminder" come from a review of https://github.com
 **Depends on:** None
 
 ## Completed
+
+### Late-posting delay on Chase anniversary awards
+
+**What:** Set `issue_delay_days: 56` on the Hyatt and Ritz-Carlton anniversary awards.
+
+**Why:** Chase posts these certificates weeks after the anniversary; the estimated issue date is early without it. The plan calls this optional.
+
+**Context:** The field already works in `ensure_certificates`; only the two templates need the line. Deferred from plan: docs/designs/fee-valuation.md (local-only design doc).
+
+**Effort:** XS
+**Priority:** P1
+**Depends on:** None
+
+**Completed:** 2026-12-10 (version stamped at merge)
 
 ### Alert for certificates expiring within 30 days
 
