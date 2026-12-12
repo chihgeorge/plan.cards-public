@@ -200,6 +200,7 @@ export const cardDetailSections: Record<string, string> = {
   "This year": "今年",
   "Previous year": "去年",
   "Returned {realized} of a {fee} fee": "年費 {fee}，已拿回 {realized}",
+  "The fee has not posted yet, so this uses the card's annual fee.": "年費還沒入帳，先用卡片設定的年費計算。",
   "Exact": "確定的金額",
   "Credits used": "已用 credits",
   "Signup bonus": "開卡獎勵",

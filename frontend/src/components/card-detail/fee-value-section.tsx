@@ -158,6 +158,9 @@ export function FeeValueSection({ card, accentTint, expanded, onToggleExpand, on
           <p className="font-medium">
             {t("Returned {realized} of a {fee} fee", { realized: formatCents(value.realized_cents), fee: formatCents(value.fee_cents) })}
           </p>
+          {value.fee_expected && (
+            <p className="text-xs text-muted-foreground">{t("The fee has not posted yet, so this uses the card's annual fee.")}</p>
+          )}
 
           <div className="rounded-lg border p-3 space-y-2">
             <p className="text-xs font-medium text-muted-foreground">{t("Exact")}</p>

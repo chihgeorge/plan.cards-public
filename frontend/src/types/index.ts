@@ -555,6 +555,7 @@ export interface CardValue {
   is_current: boolean;
   days_left: number;
   fee_cents: number;
+  fee_expected: boolean;
   credits_cents: number;
   certificates_cents: number;
   signup_cash_cents: number;

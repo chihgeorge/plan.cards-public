@@ -74,6 +74,8 @@ class CardValueOut(BaseModel):
     is_current: bool
     days_left: int
     fee_cents: int
+    # Part or all of fee_cents is card.annual_fee for an anniversary with no fee event yet.
+    fee_expected: bool
     credits_cents: int
     certificates_cents: int
     signup_cash_cents: int

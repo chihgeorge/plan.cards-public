@@ -143,7 +143,7 @@ def _year_date(card: Card, resets, anchored, d: date) -> date:
 
 
 def calendar_window(card: Card, today: date, back: int = 0):
-    """(start, end, fee_cents, is_first) of the calendar year `back` years before
+    """(start, end, fee_cents, is_first, fee_expected) of the calendar year `back` years before
     today's, or None for a year before the first fee. A posted fee (dated today or
     earlier) counts in the year of the anniversary it belongs to, so a December fee
     posted in January stays in December's year; each anniversary in the year with no
@@ -161,6 +161,7 @@ def calendar_window(card: Card, today: date, back: int = 0):
     if not fees or year_date(fees[0].event_date) >= end:
         return None
     fee = sum(round(_fee_dollars(e, card.annual_fee) * 100) for e in fees if start <= year_date(e.event_date) < end)
+    expected = False
     if card.status == "active" and card.annual_fee:
         # Without a real open date or reset, the next fee is a year after the last one posted.
         def step(d: date) -> date:
@@ -169,10 +170,11 @@ def calendar_window(card: Card, today: date, back: int = 0):
         while nxt < end:
             if nxt >= start:
                 fee += card.annual_fee * 100
+                expected = True
             nxt = step(nxt)
     first = fees[0].event_date
     is_first = start <= year_date(first) < end and (card.open_date is None or first <= card.open_date + timedelta(days=FEE_MOVE_DAYS))
-    return start, end, fee, is_first
+    return start, end, fee, is_first, expected
 
 
 def _ensure(db: Session, card: Card, key: str, period_start: date, award, issued_on: date,
@@ -314,13 +316,14 @@ def compute_card_value(card: Card, today: date, back: int = 0) -> CardValueOut |
         window = calendar_window(card, today, back)
         if window is None:
             return None
-        start, end, fee, is_first = window
+        start, end, fee, is_first, fee_expected = window
     else:
         window = fee_window(card, today, back)
         if window is None:
             return None
         start, end, start_event, is_first = window
         fee = round(_fee_dollars(start_event, card.annual_fee) * 100) if start_event else (card.annual_fee or 0) * 100
+        fee_expected = start_event is None
 
     def inside(d: date | None) -> bool:
         return d is not None and start <= d < end
@@ -403,6 +406,7 @@ def compute_card_value(card: Card, today: date, back: int = 0) -> CardValueOut |
         is_current=back == 0,
         days_left=max((end - today).days, 0),
         fee_cents=fee,
+        fee_expected=fee_expected,
         credits_cents=credits,
         certificates_cents=certs,
         signup_cash_cents=signup_cash,

@@ -6,6 +6,12 @@ Each pull request adds a `changelog.d/` fragment instead of editing this file;
 just before the merge, `/gstack-ship` restamps the branch, folding the fragments
 into a new section and bumping the version (`changelog.d/README.md`).
 
+## [1.19.0.0] - 2026-12-12
+
+### Added
+
+- The earn-back section says when the annual fee has not posted yet and the card's fee is used in its place, so an expected fee no longer looks like a charged one.
+
 ## [1.18.0.0] - 2026-12-12
 
 ### Added

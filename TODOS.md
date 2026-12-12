@@ -129,18 +129,6 @@ Items marked "Idea from perks-reminder" come from a review of https://github.com
 
 ## Annual-fee earn-back
 
-### Show the expected fee before it posts
-
-**What:** When the current fee year has no fee event yet, show the fee as expected from `card.annual_fee` instead of counting it as posted.
-
-**Why:** The plan separates expected from posted fees; today a made-up fee year uses the card's fee with no label.
-
-**Context:** `fee_window` returns `start_event=None` for such years; surface that as a flag on `CardValueOut` and label it in the UI. Deferred from plan: docs/designs/fee-valuation.md (local-only design doc).
-
-**Effort:** S
-**Priority:** P1
-**Depends on:** None
-
 ### Atmos Ascent companion fare as an award
 
 **What:** Add the Atmos Ascent $99 companion fare to `card_templates/boa/atmos_ascent/card.yaml` as a spend-threshold award with no value.
@@ -192,6 +180,20 @@ Items marked "Idea from perks-reminder" come from a review of https://github.com
 **Depends on:** None
 
 ## Completed
+
+### Show the expected fee before it posts
+
+**What:** When the current fee year has no fee event yet, show the fee as expected from `card.annual_fee` instead of counting it as posted.
+
+**Why:** The plan separates expected from posted fees; today a made-up fee year uses the card's fee with no label.
+
+**Context:** `fee_window` returns `start_event=None` for such years; surface that as a flag on `CardValueOut` and label it in the UI. Deferred from plan: docs/designs/fee-valuation.md (local-only design doc).
+
+**Effort:** S
+**Priority:** P1
+**Depends on:** None
+
+**Completed:** 2026-12-10 (version stamped at merge)
 
 ### Note certificates that expired unused
 

@@ -11,7 +11,7 @@ const cert = { id: 3, card_id: 7, template_key: "anniversary_free_night", period
 
 const value: CardValue = {
   card_id: 7, card_name: "Test Card", basis: "fee_year", window_start: "2026-04-10", window_end: "2027-04-10", is_current: true, days_left: 123,
-  fee_cents: 39500, credits_cents: 30000, certificates_cents: 0, signup_cash_cents: 0,
+  fee_cents: 39500, fee_expected: false, credits_cents: 30000, certificates_cents: 0, signup_cash_cents: 0,
   points_low_cents: 14500, points_high_cents: 18500, realized_cents: 30000, verdict: "earned_with_points", short_by_cents: 0,
   redeemed: [], in_hand: [cert], expired_unused: [], programs_reviewed: "2026-12",
   points_items: [{ name: "Anniversary Miles", points: 10000, program: "capital_one", program_name: "Capital One Miles",
@@ -38,6 +38,13 @@ test("shows exact credits and a points range, and the verdict badge", async () =
   expect(screen.getByText("Returned $300 of a $395 fee")).toBeInTheDocument();
   // Value: protects=an empty expired_unused list shows no "Expired unused" heading; fails_when=the length guard is dropped; why_new=only the non-empty case was tested; seam=none; no_claim=none
   expect(screen.queryByText("Expired unused")).not.toBeInTheDocument();
+  expect(screen.queryByText(/has not posted yet/)).not.toBeInTheDocument();
+});
+
+test("labels a fee that has not posted yet as expected", async () => {
+  getCardValue.mockResolvedValue({ ...value, fee_expected: true });
+  render(<FeeValueSection card={card} accentTint="" expanded onToggleExpand={() => {}} />);
+  expect(await screen.findByText("The fee has not posted yet, so this uses the card's annual fee.")).toBeInTheDocument();
 });
 
 test("marking a certificate used sends the price in cents, and null when left empty", async () => {
