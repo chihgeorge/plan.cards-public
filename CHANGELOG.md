@@ -6,6 +6,11 @@ Each pull request adds a `changelog.d/` fragment instead of editing this file;
 just before the merge, `/gstack-ship` restamps the branch, folding the fragments
 into a new section and bumping the version (`changelog.d/README.md`).
 
+## [1.19.2.0] - 2026-12-12
+
+### Changed
+- CI uses fewer Actions minutes: a new push to a pull request cancels its run still in progress, and a pull request runs only the backend, frontend and deploy jobs its changed files need. A push to main and a run by hand still test everything.
+
 ## [1.19.1.0] - 2026-12-12
 
 ### Added
