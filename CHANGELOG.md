@@ -6,6 +6,12 @@ Each pull request adds a `changelog.d/` fragment instead of editing this file;
 just before the merge, `/gstack-ship` restamps the branch, folding the fragments
 into a new section and bumping the version (`changelog.d/README.md`).
 
+## [1.19.1.0] - 2026-12-12
+
+### Added
+
+- An Atmos Ascent card now gets its $99 companion fare as a certificate once its $6,000 yearly spend is met. The fare has no published value, so it counts toward the earn-back only after you enter a price.
+
 ## [1.19.0.0] - 2026-12-12
 
 ### Added
