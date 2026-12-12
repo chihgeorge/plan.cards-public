@@ -129,18 +129,6 @@ Items marked "Idea from perks-reminder" come from a review of https://github.com
 
 ## Annual-fee earn-back
 
-### Note certificates that expired unused
-
-**What:** Mark certificates whose `expires_on` passed with no `redeemed_on` as expired unused, and show them in the fee year's breakdown.
-
-**Why:** The plan asked for an `expired_unused` state so a lost award is visible; today it just drops out of "Not used yet".
-
-**Context:** `compute_card_value` in `backend/app/services/value_service.py` (the `in_hand` filter), `fee-value-section.tsx`. Deferred from plan: docs/designs/fee-valuation.md (local-only design doc).
-
-**Effort:** S
-**Priority:** P1
-**Depends on:** None
-
 ### Show the expected fee before it posts
 
 **What:** When the current fee year has no fee event yet, show the fee as expected from `card.annual_fee` instead of counting it as posted.
@@ -204,6 +192,20 @@ Items marked "Idea from perks-reminder" come from a review of https://github.com
 **Depends on:** None
 
 ## Completed
+
+### Note certificates that expired unused
+
+**What:** Mark certificates whose `expires_on` passed with no `redeemed_on` as expired unused, and show them in the fee year's breakdown.
+
+**Why:** The plan asked for an `expired_unused` state so a lost award is visible; today it just drops out of "Not used yet".
+
+**Context:** `compute_card_value` in `backend/app/services/value_service.py` (the `in_hand` filter), `fee-value-section.tsx`. Deferred from plan: docs/designs/fee-valuation.md (local-only design doc).
+
+**Effort:** S
+**Priority:** P1
+**Depends on:** None
+
+**Completed:** 2026-12-10 (version stamped at merge)
 
 ### Late-posting delay on Chase anniversary awards
 

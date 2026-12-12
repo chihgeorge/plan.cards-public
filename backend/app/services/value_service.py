@@ -391,6 +391,8 @@ def compute_card_value(card: Card, today: date, back: int = 0) -> CardValueOut |
     in_hand = [c for c in card.certificates
                if c.kind != "points" and c.redeemed_on is None and c.issued_on <= today
                and (c.expires_on is None or c.expires_on >= today)]
+    expired_unused = [c for c in in_window
+                      if c.kind != "points" and c.redeemed_on is None and c.expires_on is not None and c.expires_on < today]
 
     return CardValueOut(
         card_id=card.id,
@@ -412,6 +414,7 @@ def compute_card_value(card: Card, today: date, back: int = 0) -> CardValueOut |
         redeemed=[CertificateOut.model_validate(c) for c in redeemed],
         points_items=points_items,
         in_hand=[CertificateOut.model_validate(c) for c in sorted(in_hand, key=lambda c: c.expires_on or date.max)],
+        expired_unused=[CertificateOut.model_validate(c) for c in sorted(expired_unused, key=lambda c: c.expires_on)],
         programs_reviewed=get_programs().get("reviewed") or None,
     )
 

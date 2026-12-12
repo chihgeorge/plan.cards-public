@@ -261,6 +261,21 @@ export function FeeValueSection({ card, accentTint, expanded, onToggleExpand, on
             </div>
           )}
 
+          {value.expired_unused.length > 0 && (
+            <div className="space-y-1">
+              <p className="text-xs font-medium text-muted-foreground">{t("Expired unused")}</p>
+              {value.expired_unused.map((c) => (
+                <div key={c.id} className="flex items-baseline justify-between gap-3 text-sm text-muted-foreground">
+                  <span className="min-w-0 truncate line-through">{c.name}</span>
+                  <span className="text-xs shrink-0">
+                    {t("Expired {date}", { date: formatDate(c.expires_on!) })}
+                    {c.value_cents != null && ` · ${formatCents(c.value_cents)}`}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+
           <p className="text-xs text-muted-foreground">{t("Not counted: lounges, insurance, elite status and points earned on spend.")}</p>
           {isStale(value.programs_reviewed, today) && (
             <p className="text-xs text-amber-600">{t("Point values were last reviewed {date}; they may be out of date.", { date: value.programs_reviewed ?? "" })}</p>

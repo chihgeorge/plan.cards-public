@@ -566,5 +566,6 @@ export interface CardValue {
   redeemed: CardCertificate[];
   points_items: PointsItem[];
   in_hand: CardCertificate[];
+  expired_unused: CardCertificate[];
   programs_reviewed: string | null;
 }

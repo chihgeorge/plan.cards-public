@@ -6,6 +6,11 @@ Each pull request adds a `changelog.d/` fragment instead of editing this file;
 just before the merge, `/gstack-ship` restamps the branch, folding the fragments
 into a new section and bumping the version (`changelog.d/README.md`).
 
+## [1.18.0.0] - 2026-12-12
+
+### Added
+- The annual-fee earn-back section now lists free nights and companion certificates that expired without being used, so a lost award stays visible instead of disappearing.
+
 ## [1.17.1.0] - 2026-12-11
 
 ### Changed

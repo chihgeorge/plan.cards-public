@@ -217,6 +217,8 @@ export const cardDetailSections: Record<string, string> = {
   "Total for the verdict (points at the low end)": "判定用的合計（點數用低值）",
   "Not used yet": "還沒用",
   "Expires {date}": "{date} 到期",
+  "Expired unused": "過期沒用",
+  "Expired {date}": "{date} 過期",
   "Issued {date}": "{date} 發放",
   "Mark used": "標記已使用",
   "Date used": "使用日期",
