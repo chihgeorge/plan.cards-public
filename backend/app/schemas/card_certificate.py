@@ -74,6 +74,8 @@ class CardValueOut(BaseModel):
     is_current: bool
     days_left: int
     fee_cents: int
+    # Part or all of fee_cents is card.annual_fee for an anniversary with no fee event yet.
+    fee_expected: bool
     credits_cents: int
     certificates_cents: int
     signup_cash_cents: int
@@ -85,4 +87,6 @@ class CardValueOut(BaseModel):
     redeemed: list[CertificateOut]
     points_items: list[PointsItem]
     in_hand: list[CertificateOut]
+    # Issued in this window, never used, past expires_on: lost value, not counted in realized.
+    expired_unused: list[CertificateOut]
     programs_reviewed: str | None

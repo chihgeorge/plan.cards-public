@@ -6,6 +6,30 @@ Each pull request adds a `changelog.d/` fragment instead of editing this file;
 just before the merge, `/gstack-ship` restamps the branch, folding the fragments
 into a new section and bumping the version (`changelog.d/README.md`).
 
+## [1.19.1.0] - 2026-12-12
+
+### Added
+
+- An Atmos Ascent card now gets its $99 companion fare as a certificate once its $6,000 yearly spend is met. The fare has no published value, so it counts toward the earn-back only after you enter a price.
+
+## [1.19.0.0] - 2026-12-12
+
+### Added
+
+- The earn-back section says when the annual fee has not posted yet and the card's fee is used in its place, so an expected fee no longer looks like a charged one.
+
+## [1.18.0.0] - 2026-12-12
+
+### Added
+- The annual-fee earn-back section now lists free nights and companion certificates that expired without being used, so a lost award stays visible instead of disappearing.
+
+## [1.17.1.0] - 2026-12-11
+
+### Changed
+
+- A new Chase World of Hyatt or Ritz-Carlton anniversary free night is now dated eight weeks after the annual fee, when Chase usually posts it, so its expiry date and the expiry alert line up with the real certificate. It counts once that date arrives. A free night already on a card keeps its dates unless a posted fee moves its fee year.
+- On a card judged per calendar year, an anniversary free night now counts in its anniversary's year, alongside that year's fee, even when it is issued in January.
+
 ## [1.17.0.0] - 2026-12-10
 
 ### Added

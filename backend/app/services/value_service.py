@@ -134,8 +134,16 @@ def uses_calendar_year(card: Card) -> bool:
     return bool(credits) and all(b.reset_type == "calendar" for b in credits)
 
 
+def _year_date(card: Card, resets, anchored, d: date) -> date:
+    """The anniversary a fee posted on d belongs to (it lands within FEE_MOVE_DAYS of it), else d."""
+    if not anchored:
+        return d
+    a = _modeled_next(card, resets, d - relativedelta(years=1))
+    return a if abs((a - d).days) <= FEE_MOVE_DAYS else d
+
+
 def calendar_window(card: Card, today: date, back: int = 0):
-    """(start, end, fee_cents, is_first) of the calendar year `back` years before
+    """(start, end, fee_cents, is_first, fee_expected) of the calendar year `back` years before
     today's, or None for a year before the first fee. A posted fee (dated today or
     earlier) counts in the year of the anniversary it belongs to, so a December fee
     posted in January stays in December's year; each anniversary in the year with no
@@ -148,15 +156,12 @@ def calendar_window(card: Card, today: date, back: int = 0):
     anchored = resets or (card.open_date and not card.open_date_estimated)
 
     def year_date(d: date) -> date:
-        """The anniversary a fee posted on d belongs to (it lands within FEE_MOVE_DAYS of it), else d."""
-        if not anchored:
-            return d
-        a = _modeled_next(card, resets, d - relativedelta(years=1))
-        return a if abs((a - d).days) <= FEE_MOVE_DAYS else d
+        return _year_date(card, resets, anchored, d)
 
     if not fees or year_date(fees[0].event_date) >= end:
         return None
     fee = sum(round(_fee_dollars(e, card.annual_fee) * 100) for e in fees if start <= year_date(e.event_date) < end)
+    expected = False
     if card.status == "active" and card.annual_fee:
         # Without a real open date or reset, the next fee is a year after the last one posted.
         def step(d: date) -> date:
@@ -165,10 +170,11 @@ def calendar_window(card: Card, today: date, back: int = 0):
         while nxt < end:
             if nxt >= start:
                 fee += card.annual_fee * 100
+                expected = True
             nxt = step(nxt)
     first = fees[0].event_date
     is_first = start <= year_date(first) < end and (card.open_date is None or first <= card.open_date + timedelta(days=FEE_MOVE_DAYS))
-    return start, end, fee, is_first
+    return start, end, fee, is_first, expected
 
 
 def _ensure(db: Session, card: Card, key: str, period_start: date, award, issued_on: date,
@@ -310,13 +316,14 @@ def compute_card_value(card: Card, today: date, back: int = 0) -> CardValueOut |
         window = calendar_window(card, today, back)
         if window is None:
             return None
-        start, end, fee, is_first = window
+        start, end, fee, is_first, fee_expected = window
     else:
         window = fee_window(card, today, back)
         if window is None:
             return None
         start, end, start_event, is_first = window
         fee = round(_fee_dollars(start_event, card.annual_fee) * 100) if start_event else (card.annual_fee or 0) * 100
+        fee_expected = start_event is None
 
     def inside(d: date | None) -> bool:
         return d is not None and start <= d < end
@@ -339,7 +346,23 @@ def compute_card_value(card: Card, today: date, back: int = 0) -> CardValueOut |
         if overlaps(b, b.period_start):
             credits += b.amount_used
 
-    in_window = [c for c in card.certificates if inside(c.issued_on)]
+    if calendar:
+        # An anniversary award counts in its anniversary's year, as calendar_window places that fee:
+        # a late-year night issued (or a fee posted) in January still belongs to the year before.
+        resets = _reset_dates(card)
+        anchored = resets or (card.open_date and not card.open_date_estimated)
+        tmpl = get_template(card.template_id) if card.template_id else None
+        anniversary = {(a.key or f"anniversary:{a.name}")[:100]
+                       for a in tmpl.benefits.anniversary_awards} if tmpl and tmpl.benefits else set()
+
+        def placed(c: CardCertificate) -> date:
+            if c.template_key in anniversary and c.period_start:
+                return _year_date(card, resets, anchored, c.period_start)
+            return c.issued_on
+    else:
+        def placed(c: CardCertificate) -> date:
+            return c.issued_on
+    in_window = [c for c in card.certificates if inside(placed(c))]
     # Issued counts (owner's decision 2026-12-10); an unused one stops counting once it expires.
     redeemed = [c for c in in_window if c.kind != "points" and (
         c.redeemed_on is not None or (c.issued_on <= today and (c.expires_on is None or c.expires_on >= today)))]
@@ -369,7 +392,10 @@ def compute_card_value(card: Card, today: date, back: int = 0) -> CardValueOut |
         verdict, short_by = "short", fee - realized - points_low
 
     in_hand = [c for c in card.certificates
-               if c.kind != "points" and c.redeemed_on is None and (c.expires_on is None or c.expires_on >= today)]
+               if c.kind != "points" and c.redeemed_on is None and c.issued_on <= today
+               and (c.expires_on is None or c.expires_on >= today)]
+    expired_unused = [c for c in in_window
+                      if c.kind != "points" and c.redeemed_on is None and c.expires_on is not None and c.expires_on < today]
 
     return CardValueOut(
         card_id=card.id,
@@ -380,6 +406,7 @@ def compute_card_value(card: Card, today: date, back: int = 0) -> CardValueOut |
         is_current=back == 0,
         days_left=max((end - today).days, 0),
         fee_cents=fee,
+        fee_expected=fee_expected,
         credits_cents=credits,
         certificates_cents=certs,
         signup_cash_cents=signup_cash,
@@ -391,6 +418,7 @@ def compute_card_value(card: Card, today: date, back: int = 0) -> CardValueOut |
         redeemed=[CertificateOut.model_validate(c) for c in redeemed],
         points_items=points_items,
         in_hand=[CertificateOut.model_validate(c) for c in sorted(in_hand, key=lambda c: c.expires_on or date.max)],
+        expired_unused=[CertificateOut.model_validate(c) for c in sorted(expired_unused, key=lambda c: c.expires_on)],
         programs_reviewed=get_programs().get("reviewed") or None,
     )
 

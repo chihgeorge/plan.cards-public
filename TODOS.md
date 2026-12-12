@@ -129,54 +129,6 @@ Items marked "Idea from perks-reminder" come from a review of https://github.com
 
 ## Annual-fee earn-back
 
-### Note certificates that expired unused
-
-**What:** Mark certificates whose `expires_on` passed with no `redeemed_on` as expired unused, and show them in the fee year's breakdown.
-
-**Why:** The plan asked for an `expired_unused` state so a lost award is visible; today it just drops out of "Not used yet".
-
-**Context:** `compute_card_value` in `backend/app/services/value_service.py` (the `in_hand` filter), `fee-value-section.tsx`. Deferred from plan: docs/designs/fee-valuation.md (local-only design doc).
-
-**Effort:** S
-**Priority:** P1
-**Depends on:** None
-
-### Show the expected fee before it posts
-
-**What:** When the current fee year has no fee event yet, show the fee as expected from `card.annual_fee` instead of counting it as posted.
-
-**Why:** The plan separates expected from posted fees; today a made-up fee year uses the card's fee with no label.
-
-**Context:** `fee_window` returns `start_event=None` for such years; surface that as a flag on `CardValueOut` and label it in the UI. Deferred from plan: docs/designs/fee-valuation.md (local-only design doc).
-
-**Effort:** S
-**Priority:** P1
-**Depends on:** None
-
-### Atmos Ascent companion fare as an award
-
-**What:** Add the Atmos Ascent $99 companion fare to `card_templates/boa/atmos_ascent/card.yaml` as a spend-threshold award with no value.
-
-**Why:** The plan lists it; the template's threshold has no `awards:` yet, so it never appears as a certificate.
-
-**Context:** Follow the Atmos Summit template's `awards:` block; leave `value_cents` empty because the fare has no published value. Deferred from plan: docs/designs/fee-valuation.md (local-only design doc).
-
-**Effort:** XS
-**Priority:** P1
-**Depends on:** None
-
-### Late-posting delay on Chase anniversary awards
-
-**What:** Set `issue_delay_days: 56` on the Hyatt and Ritz-Carlton anniversary awards.
-
-**Why:** Chase posts these certificates weeks after the anniversary; the estimated issue date is early without it. The plan calls this optional.
-
-**Context:** The field already works in `ensure_certificates`; only the two templates need the line. Deferred from plan: docs/designs/fee-valuation.md (local-only design doc).
-
-**Effort:** XS
-**Priority:** P1
-**Depends on:** None
-
 ### Keep expired certificates expired when a fee date shifts
 
 **What:** In `_ensure`, skip re-dating an estimated certificate whose `expires_on` has already passed when a posted fee moves its fee year by up to 45 days.
@@ -216,6 +168,62 @@ Items marked "Idea from perks-reminder" come from a review of https://github.com
 **Depends on:** None
 
 ## Completed
+
+### Atmos Ascent companion fare as an award
+
+**What:** Add the Atmos Ascent $99 companion fare to `card_templates/boa/atmos_ascent/card.yaml` as a spend-threshold award with no value.
+
+**Why:** The plan lists it; the template's threshold has no `awards:` yet, so it never appears as a certificate.
+
+**Context:** Follow the Atmos Summit template's `awards:` block; leave `value_cents` empty because the fare has no published value. Deferred from plan: docs/designs/fee-valuation.md (local-only design doc).
+
+**Effort:** XS
+**Priority:** P1
+**Depends on:** None
+
+**Completed:** 2026-12-10 (version stamped at merge)
+
+### Show the expected fee before it posts
+
+**What:** When the current fee year has no fee event yet, show the fee as expected from `card.annual_fee` instead of counting it as posted.
+
+**Why:** The plan separates expected from posted fees; today a made-up fee year uses the card's fee with no label.
+
+**Context:** `fee_window` returns `start_event=None` for such years; surface that as a flag on `CardValueOut` and label it in the UI. Deferred from plan: docs/designs/fee-valuation.md (local-only design doc).
+
+**Effort:** S
+**Priority:** P1
+**Depends on:** None
+
+**Completed:** 2026-12-10 (version stamped at merge)
+
+### Note certificates that expired unused
+
+**What:** Mark certificates whose `expires_on` passed with no `redeemed_on` as expired unused, and show them in the fee year's breakdown.
+
+**Why:** The plan asked for an `expired_unused` state so a lost award is visible; today it just drops out of "Not used yet".
+
+**Context:** `compute_card_value` in `backend/app/services/value_service.py` (the `in_hand` filter), `fee-value-section.tsx`. Deferred from plan: docs/designs/fee-valuation.md (local-only design doc).
+
+**Effort:** S
+**Priority:** P1
+**Depends on:** None
+
+**Completed:** 2026-12-10 (version stamped at merge)
+
+### Late-posting delay on Chase anniversary awards
+
+**What:** Set `issue_delay_days: 56` on the Hyatt and Ritz-Carlton anniversary awards.
+
+**Why:** Chase posts these certificates weeks after the anniversary; the estimated issue date is early without it. The plan calls this optional.
+
+**Context:** The field already works in `ensure_certificates`; only the two templates need the line. Deferred from plan: docs/designs/fee-valuation.md (local-only design doc).
+
+**Effort:** XS
+**Priority:** P1
+**Depends on:** None
+
+**Completed:** 2026-12-10 (version stamped at merge)
 
 ### Alert for certificates expiring within 30 days
 

@@ -158,6 +158,9 @@ export function FeeValueSection({ card, accentTint, expanded, onToggleExpand, on
           <p className="font-medium">
             {t("Returned {realized} of a {fee} fee", { realized: formatCents(value.realized_cents), fee: formatCents(value.fee_cents) })}
           </p>
+          {value.fee_expected && (
+            <p className="text-xs text-muted-foreground">{t("The fee has not posted yet, so this uses the card's annual fee.")}</p>
+          )}
 
           <div className="rounded-lg border p-3 space-y-2">
             <p className="text-xs font-medium text-muted-foreground">{t("Exact")}</p>
@@ -256,6 +259,21 @@ export function FeeValueSection({ card, accentTint, expanded, onToggleExpand, on
                       </div>
                     </div>
                   )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {value.expired_unused.length > 0 && (
+            <div className="space-y-1">
+              <p className="text-xs font-medium text-muted-foreground">{t("Expired unused")}</p>
+              {value.expired_unused.map((c) => (
+                <div key={c.id} className="flex items-baseline justify-between gap-3 text-sm text-muted-foreground">
+                  <span className="min-w-0 truncate line-through">{c.name}</span>
+                  <span className="text-xs shrink-0">
+                    {t("Expired {date}", { date: formatDate(c.expires_on!) })}
+                    {c.value_cents != null && ` · ${formatCents(c.value_cents)}`}
+                  </span>
                 </div>
               ))}
             </div>
