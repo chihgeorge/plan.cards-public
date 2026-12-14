@@ -6,6 +6,12 @@ Each pull request adds a `changelog.d/` fragment instead of editing this file;
 just before the merge, `/gstack-ship` restamps the branch, folding the fragments
 into a new section and bumping the version (`changelog.d/README.md`).
 
+## [1.19.3.0] - 2026-12-14
+
+### Changed
+- The README clone command points at the public repository, `chihgeorge/plan.cards-public`.
+- A CI comment no longer calls the repository private.
+
 ## [1.19.2.0] - 2026-12-12
 
 ### Changed
