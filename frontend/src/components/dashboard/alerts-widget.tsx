@@ -7,13 +7,13 @@ import { formatCents, formatDate, formatCurrency, parseDateStr, toDateStr } from
 import { maskLastDigits } from "@/lib/card-number";
 import { useToday } from "@/hooks/use-timezone";
 import { getNextFeeInfo } from "@/lib/fee-utils";
-import { getAllBenefits, getDismissedAlerts, dismissAlertKey, undismissAlertKey } from "@/lib/api";
-import type { BenefitSummaryItem } from "@/types";
+import { getAllBenefits, getDismissedAlerts, dismissAlertKey, undismissAlertKey, getCertificatesInHand } from "@/lib/api";
+import type { BenefitSummaryItem, CardCertificate } from "@/types";
 import { AlertTriangle, X } from "lucide-react";
 import { msg, useT } from "@/lib/i18n";
 
 interface Alert {
-  type: "spend" | "fee" | "upgrade" | "retention" | "credit";
+  type: "spend" | "fee" | "upgrade" | "retention" | "credit" | "certificate";
   cardId: number;
   cardName: string;
   lastDigits?: string | null;
@@ -34,10 +34,15 @@ interface Alert {
   benefitName?: string;
   creditLeft?: number;
   chargeBy?: string;
+  /** Certificate alerts: `date` is the expiry date. */
+  certId?: number;
+  certName?: string;
 }
 
 /** A credit shows here once its period ends within this many days. */
 const CREDIT_ALERT_DAYS = 10;
+/** An unused certificate shows here once it expires within this many days. */
+const CERT_ALERT_DAYS = 30;
 
 // Stable per-occurrence key so a dismissed annual fee reappears next year
 // (different date) but stays hidden for the current cycle.
@@ -47,7 +52,7 @@ const CREDIT_ALERT_DAYS = 10;
 // either removed both — and the dismissal is persisted server-side, so it
 // survived a reload.
 function alertKey(alert: Alert): string {
-  const id = alert.bonusId ?? alert.benefitId;
+  const id = alert.bonusId ?? alert.benefitId ?? alert.certId;
   const suffix = id != null ? `-${id}` : "";
   return `${alert.type}-${alert.cardId}-${alert.date}${suffix}`;
 }
@@ -81,6 +86,7 @@ const TYPE_LABEL: Record<Alert["type"], string> = {
   upgrade: msg("upgrade bonus"),
   retention: msg("retention bonus"),
   credit: msg("credit"),
+  certificate: msg("certificate"),
 };
 
 function formatBonusValue(amount: number, type: string | null | undefined, t: Translate): string {
@@ -106,6 +112,8 @@ function alertDetail(alert: Alert, t: Translate): string {
       return value ? t("retention: {value}", { value }) : t("retention bonus");
     case "credit":
       return t("{left} left on {name}", { left: formatCents(alert.creditLeft ?? 0), name: alert.benefitName ?? "" });
+    case "certificate":
+      return t("{name} expires unused", { name: alert.certName ?? "" });
     default:
       return t("annual fee");
   }
@@ -129,6 +137,7 @@ export function AlertsWidget({ onCardClick }: AlertsWidgetProps) {
   const [dismissLoaded, setDismissLoaded] = useState(false);
   const [dismissFailed, setDismissFailed] = useState(false);
   const [benefits, setBenefits] = useState<BenefitSummaryItem[]>([]);
+  const [certificates, setCertificates] = useState<CardCertificate[]>([]);
 
   // Credit alerts come from /api/benefits; a failed fetch leaves only the card alerts.
   useEffect(() => {
@@ -137,6 +146,9 @@ export function AlertsWidget({ onCardClick }: AlertsWidgetProps) {
     getAllBenefits(profileId)
       .then((data) => { if (active) setBenefits(data); })
       .catch(() => { if (active) setBenefits([]); });
+    getCertificatesInHand(profileId)
+      .then((data) => { if (active) setCertificates(data); })
+      .catch(() => { if (active) setCertificates([]); });
     return () => {
       active = false;
     };
@@ -297,6 +309,24 @@ export function AlertsWidget({ onCardClick }: AlertsWidgetProps) {
       });
     }
 
+    for (const c of certificates) {
+      const card = activeCards.get(c.card_id);
+      if (!card || !c.expires_on || parseDateStr(c.issued_on) > now) continue;
+      const daysLeft = Math.ceil((parseDateStr(c.expires_on).getTime() - now.getTime()) / (1000 * 60 * 60 * 24));
+      if (daysLeft < 0 || daysLeft > CERT_ALERT_DAYS) continue;
+      result.push({
+        type: "certificate",
+        cardId: card.id,
+        cardName: card.card_name,
+        lastDigits: card.last_digits,
+        profileName: profileMap[card.profile_id],
+        date: c.expires_on,
+        daysLeft,
+        certId: c.id,
+        certName: c.name,
+      });
+    }
+
     const visible = result.filter(
       (a) => !dismissed.has(alertKey(a)) && a.daysLeft >= OVERDUE_FLOOR_DAYS,
     );
@@ -307,7 +337,7 @@ export function AlertsWidget({ onCardClick }: AlertsWidgetProps) {
       overdue: visible.filter((a) => a.daysLeft < 0).sort((a, b) => b.daysLeft - a.daysLeft),
       upcoming: visible.filter((a) => a.daysLeft >= 0).sort((a, b) => a.daysLeft - b.daysLeft),
     };
-  }, [cards, benefits, profileMap, selectedProfileId, now, dismissed]);
+  }, [cards, benefits, certificates, profileMap, selectedProfileId, now, dismissed]);
 
   // Only worth labelling the groups once something is actually overdue;
   // otherwise the heading is chrome over a single list.

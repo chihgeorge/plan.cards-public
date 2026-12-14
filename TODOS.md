@@ -179,64 +179,16 @@ Items marked "Idea from perks-reminder" come from a review of https://github.com
 
 ## Annual-fee earn-back
 
-### Alert for certificates expiring within 30 days
+### Keep expired certificates expired when a fee date shifts
 
-**What:** Add a certificate alert type to the Alerts widget for unused certificates whose `expires_on` is within 30 days.
+**What:** In `_ensure`, skip re-dating an estimated certificate whose `expires_on` has already passed when a posted fee moves its fee year by up to 45 days.
 
-**Why:** A free night that expires unused is lost value, and today it only shows inside the card's earn-back section.
+**Why:** The re-key resets `issued_on` and `expires_on` from the new date, so an expired free night could count toward the earn-back again. The phantom-row move already keeps an expired row's dates; `_ensure` does not.
 
-**Context:** `backend/app/routers/alerts.py` (dismiss key pattern `type-cardId-date`), `card_certificates.expires_on`, `frontend/src/components/dashboard/alerts-widget.tsx`. Deferred from plan: docs/designs/fee-valuation.md (local-only design doc).
-
-**Effort:** S
-**Priority:** P1
-**Depends on:** None
-
-### Note certificates that expired unused
-
-**What:** Mark certificates whose `expires_on` passed with no `redeemed_on` as expired unused, and show them in the fee year's breakdown.
-
-**Why:** The plan asked for an `expired_unused` state so a lost award is visible; today it just drops out of "Not used yet".
-
-**Context:** `compute_card_value` in `backend/app/services/value_service.py` (the `in_hand` filter), `fee-value-section.tsx`. Deferred from plan: docs/designs/fee-valuation.md (local-only design doc).
-
-**Effort:** S
-**Priority:** P1
-**Depends on:** None
-
-### Show the expected fee before it posts
-
-**What:** When the current fee year has no fee event yet, show the fee as expected from `card.annual_fee` instead of counting it as posted.
-
-**Why:** The plan separates expected from posted fees; today a made-up fee year uses the card's fee with no label.
-
-**Context:** `fee_window` returns `start_event=None` for such years; surface that as a flag on `CardValueOut` and label it in the UI. Deferred from plan: docs/designs/fee-valuation.md (local-only design doc).
-
-**Effort:** S
-**Priority:** P1
-**Depends on:** None
-
-### Atmos Ascent companion fare as an award
-
-**What:** Add the Atmos Ascent $99 companion fare to `card_templates/boa/atmos_ascent/card.yaml` as a spend-threshold award with no value.
-
-**Why:** The plan lists it; the template's threshold has no `awards:` yet, so it never appears as a certificate.
-
-**Context:** Follow the Atmos Summit template's `awards:` block; leave `value_cents` empty because the fare has no published value. Deferred from plan: docs/designs/fee-valuation.md (local-only design doc).
+**Context:** `backend/app/services/value_service.py` `_ensure` (the `tolerance_days` branch); pass `today` in. Found in pre-landing review of the fee-anchor fix; hard to reach today because the move puts rows exactly on the fee date.
 
 **Effort:** XS
-**Priority:** P1
-**Depends on:** None
-
-### Late-posting delay on Chase anniversary awards
-
-**What:** Set `issue_delay_days: 56` on the Hyatt and Ritz-Carlton anniversary awards.
-
-**Why:** Chase posts these certificates weeks after the anniversary; the estimated issue date is early without it. The plan calls this optional.
-
-**Context:** The field already works in `ensure_certificates`; only the two templates need the line. Deferred from plan: docs/designs/fee-valuation.md (local-only design doc).
-
-**Effort:** XS
-**Priority:** P1
+**Priority:** P3
 **Depends on:** None
 
 ## Card templates
@@ -266,6 +218,76 @@ Items marked "Idea from perks-reminder" come from a review of https://github.com
 **Depends on:** None
 
 ## Completed
+
+### Atmos Ascent companion fare as an award
+
+**What:** Add the Atmos Ascent $99 companion fare to `card_templates/boa/atmos_ascent/card.yaml` as a spend-threshold award with no value.
+
+**Why:** The plan lists it; the template's threshold has no `awards:` yet, so it never appears as a certificate.
+
+**Context:** Follow the Atmos Summit template's `awards:` block; leave `value_cents` empty because the fare has no published value. Deferred from plan: docs/designs/fee-valuation.md (local-only design doc).
+
+**Effort:** XS
+**Priority:** P1
+**Depends on:** None
+
+**Completed:** 2026-12-10 (version stamped at merge)
+
+### Show the expected fee before it posts
+
+**What:** When the current fee year has no fee event yet, show the fee as expected from `card.annual_fee` instead of counting it as posted.
+
+**Why:** The plan separates expected from posted fees; today a made-up fee year uses the card's fee with no label.
+
+**Context:** `fee_window` returns `start_event=None` for such years; surface that as a flag on `CardValueOut` and label it in the UI. Deferred from plan: docs/designs/fee-valuation.md (local-only design doc).
+
+**Effort:** S
+**Priority:** P1
+**Depends on:** None
+
+**Completed:** 2026-12-10 (version stamped at merge)
+
+### Note certificates that expired unused
+
+**What:** Mark certificates whose `expires_on` passed with no `redeemed_on` as expired unused, and show them in the fee year's breakdown.
+
+**Why:** The plan asked for an `expired_unused` state so a lost award is visible; today it just drops out of "Not used yet".
+
+**Context:** `compute_card_value` in `backend/app/services/value_service.py` (the `in_hand` filter), `fee-value-section.tsx`. Deferred from plan: docs/designs/fee-valuation.md (local-only design doc).
+
+**Effort:** S
+**Priority:** P1
+**Depends on:** None
+
+**Completed:** 2026-12-10 (version stamped at merge)
+
+### Late-posting delay on Chase anniversary awards
+
+**What:** Set `issue_delay_days: 56` on the Hyatt and Ritz-Carlton anniversary awards.
+
+**Why:** Chase posts these certificates weeks after the anniversary; the estimated issue date is early without it. The plan calls this optional.
+
+**Context:** The field already works in `ensure_certificates`; only the two templates need the line. Deferred from plan: docs/designs/fee-valuation.md (local-only design doc).
+
+**Effort:** XS
+**Priority:** P1
+**Depends on:** None
+
+**Completed:** 2026-12-10 (version stamped at merge)
+
+### Alert for certificates expiring within 30 days
+
+**What:** Add a certificate alert type to the Alerts widget for unused certificates whose `expires_on` is within 30 days.
+
+**Why:** A free night that expires unused is lost value, and today it only shows inside the card's earn-back section.
+
+**Context:** `backend/app/routers/alerts.py` (dismiss key pattern `type-cardId-date`), `card_certificates.expires_on`, `frontend/src/components/dashboard/alerts-widget.tsx`. Deferred from plan: docs/designs/fee-valuation.md (local-only design doc).
+
+**Effort:** S
+**Priority:** P1
+**Depends on:** None
+
+**Completed:** 2026-12-10 (version stamped at merge)
 
 ### Unused credits ending soon in the alerts widget
 
@@ -336,3 +358,33 @@ Connect, import, daily sync, login required, reconnect and disconnect all ran ag
 Disconnect, profile delete and failed exchanges now call Plaid `/item/remove`; a concurrent exchange returns 409. There is no hard user delete (admins deactivate users), so no Plaid call is needed there.
 
 **Completed:** v1.7.0.0 (2026-12-03)
+
+## Dev workflow
+
+### Pin Python to the CI version
+
+**What:** Add `.python-version` with `3.12`, the version `ci.yaml` uses.
+
+**Why:** This Mac runs Python 3.14 and CI runs 3.12; local and CI results can differ (other projects lost time to Node 26 locally vs 22 in CI).
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### Daily live check of the hosted instance
+
+**What:** If a hosted instance has a public URL, a daily scheduled job that loads it and calls one API route, and fails if either is down.
+
+**Why:** hitster_online's host was gone for 5 days before anyone noticed; checks that run only after a deploy miss an outage between deploys.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** A public URL
+
+### Delete the local branch whose remote is gone
+
+**What:** `git fetch -p`, then delete the branch `git branch -vv` marks `gone`; turn on "Automatically delete head branches".
+
+**Effort:** S
+**Priority:** P4
+**Depends on:** None

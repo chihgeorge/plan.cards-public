@@ -19,6 +19,7 @@ benefits:
       value: 465
       value_source: "Frequent Miler RRV, 2026-12"
       expires_months: 12
+      issue_delay_days: 56
   bonus_categories:
     - category: Hotels participating in Marriott Bonvoy
       multiplier: 6x

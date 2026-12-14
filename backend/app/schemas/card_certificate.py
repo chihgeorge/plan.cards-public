@@ -63,7 +63,7 @@ class PointsItem(BaseModel):
 
 class CardValueOut(BaseModel):
     """One card's annual-fee earn-back for one fee year [window_start, window_end).
-    Cents throughout. realized = credits + redeemed certificates + cash signup bonus
+    Cents throughout. realized = credits + certificates (redeemed, or issued and unexpired) + cash signup bonus
     (facts, certificates at their published or entered value); points are estimates."""
     card_id: int
     card_name: str
@@ -74,6 +74,8 @@ class CardValueOut(BaseModel):
     is_current: bool
     days_left: int
     fee_cents: int
+    # Part or all of fee_cents is card.annual_fee for an anniversary with no fee event yet.
+    fee_expected: bool
     credits_cents: int
     certificates_cents: int
     signup_cash_cents: int
@@ -85,4 +87,6 @@ class CardValueOut(BaseModel):
     redeemed: list[CertificateOut]
     points_items: list[PointsItem]
     in_hand: list[CertificateOut]
+    # Issued in this window, never used, past expires_on: lost value, not counted in realized.
+    expired_unused: list[CertificateOut]
     programs_reviewed: str | None

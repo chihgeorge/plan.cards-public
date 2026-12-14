@@ -12,6 +12,10 @@ benefits:
       frequency: annual
       reset_type: cardiversary
       description: "Annual companion fare ($99 + taxes) after $6,000 spend in a cardmember year."
+      awards:
+        key: spend_companion_fare
+        kind: companion
+        name: $99 Companion Fare
   bonus_categories:
     - category: Alaska Airlines
       multiplier: 3x

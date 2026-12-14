@@ -16,17 +16,23 @@ const item = (over: Partial<BenefitSummaryItem>): BenefitSummaryItem => ({
 });
 
 const getAllBenefits = vi.hoisted(() => vi.fn());
+const getDismissedAlerts = vi.hoisted(() => vi.fn(async () => [] as string[]));
+const getCertificatesInHand = vi.hoisted(() => vi.fn(async () => [] as unknown[]));
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()),
   getAllBenefits,
-  getDismissedAlerts: vi.fn(async () => []),
+  getCertificatesInHand,
+  getDismissedAlerts,
 }));
 vi.mock("@/hooks/use-timezone", () => ({ useToday: () => new Date(2026, 11, 26) }));
 vi.mock("@/hooks/use-app-store", () => {
   const state = {
     selectedProfileId: "1",
     profiles: [{ id: 1, name: "Primary" }],
-    cards: [{ id: 7, profile_id: 1, card_name: "Test Card", status: "active", annual_fee: 0, bonuses: [] }],
+    cards: [
+      { id: 7, profile_id: 1, card_name: "Test Card", status: "active", annual_fee: 0, bonuses: [] },
+      { id: 8, profile_id: 1, card_name: "Closed Card", status: "closed", annual_fee: 0, bonuses: [] },
+    ],
   };
   return { useAppStore: () => state };
 });
@@ -44,4 +50,38 @@ test("an unused credit ending soon shows with its charge-by date; others stay ou
   expect(await screen.findByText("$5 left on Dining Credit")).toBeInTheDocument();
   expect(screen.getByText(/Charge by Dec 27, 2026/)).toBeInTheDocument();
   expect(screen.queryByText(/Hotel Credit|Used Credit|Spend Goal/)).not.toBeInTheDocument();
+});
+
+// protects=an unused certificate expiring within 30 days shows in Upcoming Alerts; fails_when=certificate alerts are
+// not built, ignore the 30-day window, or show one not issued yet; no_claim=redeemed ones (the API leaves them out)
+test("an issued certificate expiring within 30 days shows; later or not-yet-issued ones stay out", async () => {
+  getAllBenefits.mockResolvedValue([]);
+  const cert = (id: number, name: string, issued_on: string, expires_on: string) => ({
+    id, card_id: 7, name, issued_on, expires_on, kind: "free_night", redeemed_on: null,
+  });
+  getCertificatesInHand.mockResolvedValue([
+    cert(1, "Free Night Award", "2025-12-30", "2027-01-10"),
+    cert(2, "Later Night", "2026-06-01", "2027-06-01"),
+    cert(3, "Future Night", "2026-12-30", "2027-01-05"),
+  ]);
+  render(<AlertsWidget />);
+  expect(await screen.findByText("Free Night Award expires unused")).toBeInTheDocument();
+  expect(screen.getByText(/15d left/)).toBeInTheDocument();
+  expect(screen.queryByText(/Later Night|Future Night/)).not.toBeInTheDocument();
+});
+
+// protects=two certificates on one card with the same expiry dismiss separately, and a closed card's certificate never
+// alerts; fails_when=certId leaves the dismiss key or the active-card check goes; no_claim=server persistence (api mocked)
+test("a dismissed certificate hides only itself; a closed card's certificate stays out", async () => {
+  getAllBenefits.mockResolvedValue([]);
+  getDismissedAlerts.mockResolvedValue(["certificate-7-2027-01-10-1"]);
+  const cert = (id: number, card_id: number, name: string) => ({
+    id, card_id, name, issued_on: "2025-12-30", expires_on: "2027-01-10", kind: "free_night", redeemed_on: null,
+  });
+  getCertificatesInHand.mockResolvedValue([
+    cert(1, 7, "First Night"), cert(2, 7, "Second Night"), cert(3, 8, "Closed Night"),
+  ]);
+  render(<AlertsWidget />);
+  expect(await screen.findByText("Second Night expires unused")).toBeInTheDocument();
+  expect(screen.queryByText(/First Night|Closed Night/)).not.toBeInTheDocument();
 });

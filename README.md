@@ -5,8 +5,8 @@ Self-hosted credit card lifecycle tracker. Keep tabs on every card you open, clo
 ## Deploy
 
 ```bash
-git clone https://github.com/chihgeorge/plan.cards.git
-cd plan.cards
+git clone https://github.com/chihgeorge/plan.cards-public.git
+cd plan.cards-public
 docker compose up -d
 ```
 
@@ -215,7 +215,7 @@ What Claude sees: today's date and, for each unused credit, the card's name and 
 - **Card lifecycle tracking** — open dates, close dates, product changes, annual fee dates
 - **5/24 counter** — per-profile tracking with projected drop-off dates
 - **Benefits & credits tracking** — statement credits, spend thresholds, and usage per reset period. The card page shows each credit's use this year, and you can correct any period's amount or record an earlier one. From November 1 the dashboard's Credits widget lists the unused credits that reset on Dec 31, and the Portfolio Overview totals the credits used this calendar year against the year's estimated annual fees
-- **Annual-fee earn-back** — each card with a fee shows whether its current fee year has earned the fee back from used credits, certificates, anniversary points and the first year's signup bonus, and the Portfolio Overview counts the cards that have. A card whose credits all reset on the calendar is judged per calendar year instead, so a January–December credit counts once
+- **Annual-fee earn-back** — each card with a fee shows whether its current fee year has earned the fee back from used credits, certificates, anniversary points and the first year's signup bonus, and the Portfolio Overview counts the cards that have. A card whose credits all reset on the calendar is judged per calendar year instead, so a January–December credit counts once. A certificate from that year that expired without being used stays listed as expired unused, without counting toward the fee. The dashboard's Upcoming Alerts lists an unused free night or companion certificate in the 30 days before it expires
 - **Multiple profiles** — track cards for household members separately
 - **Bank sync (optional)** — annual fees and statement credits from your bank through Plaid
 - **Claude connector (optional)** — ask Claude which credits you haven't used yet, through a read-only connector signed in with a personal token

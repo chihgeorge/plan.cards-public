@@ -6,6 +6,58 @@ Each pull request adds a `changelog.d/` fragment instead of editing this file;
 just before the merge, `/gstack-ship` restamps the branch, folding the fragments
 into a new section and bumping the version (`changelog.d/README.md`).
 
+## [1.19.4.0] - 2026-12-14
+
+### Changed
+- TODOS lists three workflow follow-ups: pin the Python version, a live production check, and branch cleanup.
+
+## [1.19.3.0] - 2026-12-14
+
+### Changed
+- The README clone command points at the public repository, `chihgeorge/plan.cards-public`.
+- A CI comment no longer calls the repository private.
+
+## [1.19.2.0] - 2026-12-12
+
+### Changed
+- CI uses fewer Actions minutes: a new push to a pull request cancels its run still in progress, and a pull request runs only the backend, frontend and deploy jobs its changed files need. A push to main and a run by hand still test everything.
+
+## [1.19.1.0] - 2026-12-12
+
+### Added
+
+- An Atmos Ascent card now gets its $99 companion fare as a certificate once its $6,000 yearly spend is met. The fare has no published value, so it counts toward the earn-back only after you enter a price.
+
+## [1.19.0.0] - 2026-12-12
+
+### Added
+
+- The earn-back section says when the annual fee has not posted yet and the card's fee is used in its place, so an expected fee no longer looks like a charged one.
+
+## [1.18.0.0] - 2026-12-12
+
+### Added
+- The annual-fee earn-back section now lists free nights and companion certificates that expired without being used, so a lost award stays visible instead of disappearing.
+
+## [1.17.1.0] - 2026-12-11
+
+### Changed
+
+- A new Chase World of Hyatt or Ritz-Carlton anniversary free night is now dated eight weeks after the annual fee, when Chase usually posts it, so its expiry date and the expiry alert line up with the real certificate. It counts once that date arrives. A free night already on a card keeps its dates unless a posted fee moves its fee year.
+- On a card judged per calendar year, an anniversary free night now counts in its anniversary's year, alongside that year's fee, even when it is issued in January.
+
+## [1.17.0.0] - 2026-12-10
+
+### Added
+- Upcoming Alerts now lists a free night or companion certificate that expires within 30 days and has not been used yet.
+
+## [1.16.3.0] - 2026-12-10
+
+### Fixed
+- A card whose issuer bills the annual fee on a date far from its opening anniversary is no longer charged a second, phantom fee in the same year. The next fee is now a year after the last one posted.
+- A free night or companion certificate counts toward the earn-back as soon as it is issued, at its published value. It stops counting if it expires unused. Before, it counted only once you marked it used.
+- A free night an older version filed under that phantom anniversary moves to the nearest fee you actually paid, so one fee year no longer counts two free nights for one fee.
+
 ## [1.16.2.0] - 2026-12-10
 
 ### Fixed

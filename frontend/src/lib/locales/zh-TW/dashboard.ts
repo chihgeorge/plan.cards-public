@@ -41,6 +41,8 @@ export const dashboard: Record<string, string> = {
   // Bank credits review
   "Review bank credits": "確認銀行回饋額度",
   "credit": "回饋額度",
+  "certificate": "券",
+  "{name} expires unused": "{name} 快過期還沒用",
   "Benefit for {name}": "{name} 對應的福利",
   "Which benefit?": "哪一項福利？",
   "Not a benefit": "不是福利",
