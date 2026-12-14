@@ -6,6 +6,11 @@ Each pull request adds a `changelog.d/` fragment instead of editing this file;
 just before the merge, `/gstack-ship` restamps the branch, folding the fragments
 into a new section and bumping the version (`changelog.d/README.md`).
 
+## [1.22.0.0] - 2026-12-14
+
+### Changed
+- Uber Cash, Bilt Cash, DoorDash and Lyft credits now count as used as soon as each period starts, because the issuer deposits them into your account by itself. They no longer show in the "reset on Dec 31" list, in credit reminders or as unused.
+
 ## [1.21.0.0] - 2026-12-14
 
 ### Added
