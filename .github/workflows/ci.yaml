@@ -9,16 +9,42 @@ on:
   # without pushing a throwaway commit just to re-trigger the checks.
   workflow_dispatch:
 
+# Actions minutes are billed on this private repo: a new push to a PR cancels that PR's run still in progress.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # A PR adds a changelog.d/ fragment and leaves VERSION and the released CHANGELOG.md sections alone, or is a gstack
   # stamp that folds its fragments into VERSION and CHANGELOG.md on the branch before the merge (changelog.d/README.md).
   changelog:
     runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.changes.outputs.backend }}
+      frontend: ${{ steps.changes.outputs.frontend }}
+      deploy: ${{ steps.changes.outputs.deploy }}
     steps:
       - uses: actions/checkout@v4
         with:
           # Full history: check_fragment diffs against the merge base with origin/<base>.
           fetch-depth: 0
+      # Which jobs a PR needs. A push to main and a run by hand test everything; a skipped job counts as passed.
+      # First in this job, so a failing fragment check still leaves the outputs set and the tests run.
+      - id: changes
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" != pull_request ]; then
+            files=.github/workflows/
+          else
+            # The merge ref's first parent is the base, so this is exactly the PR's change.
+            files=$(git diff --name-only HEAD^1 HEAD)
+          fi
+          echo "$files"
+          has() { grep -qE "$1" <<<"$files" && echo true || echo false; }
+          wf='^\.github/workflows/'
+          echo "backend=$(has "$wf|^backend/|^card_templates/")" >> "$GITHUB_OUTPUT"
+          echo "frontend=$(has "$wf|^frontend/")" >> "$GITHUB_OUTPUT"
+          echo "deploy=$(has "$wf|^backend/|^card_templates/|^deploy/|^docker-compose\.yaml$")" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -33,6 +59,8 @@ jobs:
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
 
   backend:
+    needs: changelog
+    if: ${{ !cancelled() && needs.changelog.outputs.backend == 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -53,6 +81,8 @@ jobs:
 
   # The hosted deployment stores data in Postgres. Same suite, real Postgres.
   backend-postgres:
+    needs: changelog
+    if: ${{ !cancelled() && needs.changelog.outputs.backend == 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -84,6 +114,8 @@ jobs:
           RATE_LIMIT_ENABLED: "false"
 
   frontend:
+    needs: changelog
+    if: ${{ !cancelled() && needs.changelog.outputs.frontend == 'true' }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -105,6 +137,8 @@ jobs:
   # Caddy and must answer only requests that carry the proxy secret. This is the
   # one place deploy/docker-compose.yaml and deploy/Caddyfile actually run.
   deploy:
+    needs: changelog
+    if: ${{ !cancelled() && needs.changelog.outputs.deploy == 'true' }}
     runs-on: ubuntu-latest
     env:
       API_DOMAIN: localhost
