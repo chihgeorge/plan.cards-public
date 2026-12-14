@@ -15,10 +15,11 @@ from app.models.card_secret import CardSecret
 from app.models.setting import Setting
 from app.models.bank_account import BankAccount
 from app.models.plaid import PlaidItem, PlaidTransaction, PlaidCreditRule
+from app.models.mcp_grant import MCPGrant
 
 __all__ = [
     "User", "UserSetting", "SystemConfig", "OAuthAccount", "OAuthProvider",
     "OAuthState", "Profile", "Card", "CardEvent", "CardBenefit", "BenefitUsagePeriod", "CardBonus", "CardCertificate",
     "CardBonusCategory", "CardSecret", "Setting", "BankAccount",
-    "PlaidItem", "PlaidTransaction", "PlaidCreditRule",
+    "PlaidItem", "PlaidTransaction", "PlaidCreditRule", "MCPGrant",
 ]

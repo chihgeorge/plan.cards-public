@@ -30,6 +30,7 @@ from app.services.auth_service import (
 )
 from app.rate_limit import limiter, login_throttle
 from app.services.bootstrap_token import BOOTSTRAP_TOKEN_HEADER, token_matches
+from app.services.mcp_tokens import mcp_enabled
 from app.services.plaid_service import plaid_configured, plaid_enabled
 from app.services.setup_service import get_system_config
 
@@ -176,6 +177,7 @@ def get_auth_mode(db: Session = Depends(get_db)):
         card_vault_enabled=settings.card_vault_enabled,
         plaid_enabled=plaid_enabled(auth_mode),
         plaid_needs_sign_in=auth_mode == "open" and plaid_configured(),
+        mcp_enabled=mcp_enabled(auth_mode),
     )
 
 

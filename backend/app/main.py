@@ -18,11 +18,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from slowapi.errors import RateLimitExceeded
 from sqlalchemy import inspect, text
+from starlette.routing import Route
 
 from app.config import settings
 from app.rate_limit import limiter
+from app.mcp_server import mcp_endpoint, mcp_lifespan
 from app.database import IS_SQLITE, Base, engine, SessionLocal
-from app.routers import auth, profiles, cards, card_secrets, events, templates, benefits, bonuses, bonus_categories, settings as settings_router, setup, users, admin, oauth, alerts, bank_accounts, plaid, cron, certificates
+from app.routers import auth, profiles, cards, card_secrets, events, templates, benefits, bonuses, bonus_categories, settings as settings_router, setup, users, admin, oauth, alerts, bank_accounts, plaid, cron, certificates, mcp_auth
 from app.services.bootstrap_token import log_bootstrap_token
 from app.services.setup_service import get_system_config
 from app.services.template_loader import invalidate_fingerprint, load_templates, reload_if_changed
@@ -327,7 +329,8 @@ async def lifespan(app: FastAPI):
             settings.template_reload_interval,
         )
 
-    yield
+    async with mcp_lifespan():
+        yield
 
     if reload_task:
         reload_task.cancel()
@@ -425,6 +428,12 @@ app.include_router(plaid.router)
 app.include_router(cron.router)
 app.include_router(certificates.router)
 app.include_router(certificates.summary_router)
+app.include_router(mcp_auth.router)
+# Both spellings: a trailing-slash redirect would drop a POST body in some clients.
+# Explicit methods: the streamable HTTP transport uses POST, GET (SSE) and DELETE.
+MCP_METHODS = ["GET", "POST", "DELETE"]
+app.router.routes.append(Route("/api/mcp", mcp_endpoint, methods=MCP_METHODS))
+app.router.routes.append(Route("/api/mcp/", mcp_endpoint, methods=MCP_METHODS))
 
 
 @app.middleware("http")

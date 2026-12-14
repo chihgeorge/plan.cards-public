@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     # When set, the setup wizard only completes for someone who types this
     # value. Without it, whoever opens a new instance first can configure it.
     setup_token: str = ""
+    # Claude connector at /api/mcp (personal tokens). Off unless true, and always
+    # off in open auth mode. See app/mcp_server.py.
+    mcp_enabled: bool = False
     access_token_expire_minutes: int = 1440  # 24 hours
     # Empty by default: the frontend proxies /api/* same-origin, so the browser
     # never issues a cross-origin request and no CORS headers are needed. The

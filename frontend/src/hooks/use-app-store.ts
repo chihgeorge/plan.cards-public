@@ -29,6 +29,7 @@ interface AppState {
   cardVaultEnabled: boolean;
   plaidEnabled: boolean;
   plaidNeedsSignIn: boolean;
+  mcpEnabled: boolean;
   oauthProviders: { name: string; display_name: string }[];
   authed: boolean;
   authLoading: boolean;
@@ -131,6 +132,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   cardVaultEnabled: true,
   plaidEnabled: false,
   plaidNeedsSignIn: false,
+  mcpEnabled: false,
   oauthProviders: [],
   authed: false,
   authLoading: true,
@@ -167,6 +169,7 @@ export const useAppStore = create<AppState>((set, get) => ({
         cardVaultEnabled: mode.card_vault_enabled !== false,
         plaidEnabled: mode.plaid_enabled === true,
         plaidNeedsSignIn: mode.plaid_needs_sign_in === true,
+        mcpEnabled: mode.mcp_enabled === true,
         oauthProviders: mode.oauth_providers,
       });
     } catch {

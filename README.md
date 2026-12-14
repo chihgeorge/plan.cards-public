@@ -200,6 +200,16 @@ An admin can connect a bank through [Plaid](https://plaid.com) and link its cred
 
 Disconnecting a bank, or deleting the profile it belongs to, also removes the connection at Plaid, so it stops counting toward your Plaid bill. Connecting the same bank again later starts a fresh history. (When a bank only asks you to sign in again, use **Reconnect**, which keeps the history.) The bank's access token is stored encrypted with the server's encryption key: a backup restored without `/data/.encryption_key` (or `ENCRYPTION_KEY`) has to reconnect every bank.
 
+## Connect Claude (optional)
+
+Claude can read your statement credits through a read-only connector: ask it "which credits haven't I used yet?" and it lists each credit with money left this period, soonest reset first. It cannot change anything.
+
+1. Set `MCP_ENABLED=true` on the backend. The connector stays off in open auth mode.
+2. Open the account menu. Under **Connected apps**, copy the connector URL (your site's address followed by `/api/mcp`) and create a personal token. The token is shown once; it works for 90 days and can be revoked there at any time. Changing your password or the auth mode also ends every token made before it.
+3. In Claude, add a custom connector with that URL and send the token as a bearer token in the `Authorization` header.
+
+What Claude sees: today's date and, for each unused credit, the card's name and issuer, the profile's name, the benefit's name and how often it resets, the amount, amount used and left, the period dates and days until reset, whether the card is bank-synced, and the app's internal ids for the benefit, card and profile. Your questions and those answers go to Anthropic under the terms of your Claude account. Card numbers, card notes, card details from the vault and bank data are never sent.
+
 ## Features
 
 - **Card lifecycle tracking** — open dates, close dates, product changes, annual fee dates
@@ -208,6 +218,7 @@ Disconnecting a bank, or deleting the profile it belongs to, also removes the co
 - **Annual-fee earn-back** — each card with a fee shows whether its current fee year has earned the fee back from used credits, certificates, anniversary points and the first year's signup bonus, and the Portfolio Overview counts the cards that have. A card whose credits all reset on the calendar is judged per calendar year instead, so a January–December credit counts once. A certificate from that year that expired without being used stays listed as expired unused, without counting toward the fee. The dashboard's Upcoming Alerts lists an unused free night or companion certificate in the 30 days before it expires
 - **Multiple profiles** — track cards for household members separately
 - **Bank sync (optional)** — annual fees and statement credits from your bank through Plaid
+- **Claude connector (optional)** — ask Claude which credits you haven't used yet, through a read-only connector signed in with a personal token
 - **Bank accounts & opening bonuses** — per-profile accounts with bonus requirement, deadline countdown, and safe-to-close date
 - **Three views** — list, calendar, and timeline
 - **Product change history** — full chain of product changes with event tracking

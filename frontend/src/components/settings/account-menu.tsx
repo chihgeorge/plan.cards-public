@@ -23,6 +23,7 @@ import {
 } from "@/lib/api";
 import { toast } from "sonner";
 import { useT } from "@/lib/i18n";
+import { ConnectedApps } from "./connected-apps";
 
 interface AccountMenuProps {
   onClose: () => void;
@@ -34,6 +35,7 @@ export function AccountMenu({ onClose }: AccountMenuProps) {
   const backdropPointerDown = useRef(false);
   const authMode = useAppStore((s) => s.authMode);
   const currentUser = useAppStore((s) => s.currentUser);
+  const mcpEnabled = useAppStore((s) => s.mcpEnabled);
 
   const [displayName, setDisplayName] = useState(currentUser?.display_name || "");
   const [saving, setSaving] = useState(false);
@@ -443,6 +445,13 @@ export function AccountMenu({ onClose }: AccountMenuProps) {
                   </>
                 )}
               </div>
+            </>
+          )}
+
+          {mcpEnabled && (
+            <>
+              <div className="h-px bg-border" />
+              <ConnectedApps />
             </>
           )}
         </div>
