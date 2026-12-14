@@ -18,7 +18,7 @@ vi.mock("@/lib/api", async (original) => ({
 vi.mock("@/lib/plaid-link", () => ({ openPlaidLink }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/hooks/use-app-store", () => {
-  const state = { profiles: [{ id: 1, name: "George" }], refresh: vi.fn() };
+  const state = { profiles: [{ id: 1, name: "George" }], cards: [], refresh: vi.fn() };
   return { useAppStore: (selector: (s: typeof state) => unknown) => selector(state) };
 });
 
