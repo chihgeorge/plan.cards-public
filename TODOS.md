@@ -308,3 +308,33 @@ Connect, import, daily sync, login required, reconnect and disconnect all ran ag
 Disconnect, profile delete and failed exchanges now call Plaid `/item/remove`; a concurrent exchange returns 409. There is no hard user delete (admins deactivate users), so no Plaid call is needed there.
 
 **Completed:** v1.7.0.0 (2026-12-03)
+
+## Dev workflow
+
+### Pin Python to the CI version
+
+**What:** Add `.python-version` with `3.12`, the version `ci.yaml` uses.
+
+**Why:** This Mac runs Python 3.14 and CI runs 3.12; local and CI results can differ (other projects lost time to Node 26 locally vs 22 in CI).
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** None
+
+### Daily live check of the hosted instance
+
+**What:** If a hosted instance has a public URL, a daily scheduled job that loads it and calls one API route, and fails if either is down.
+
+**Why:** hitster_online's host was gone for 5 days before anyone noticed; checks that run only after a deploy miss an outage between deploys.
+
+**Effort:** S
+**Priority:** P3
+**Depends on:** A public URL
+
+### Delete the local branch whose remote is gone
+
+**What:** `git fetch -p`, then delete the branch `git branch -vv` marks `gone`; turn on "Automatically delete head branches".
+
+**Effort:** S
+**Priority:** P4
+**Depends on:** None
