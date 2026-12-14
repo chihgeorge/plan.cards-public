@@ -35,3 +35,15 @@ test.each([
   await useAppStore.getState().checkSetup();
   expect(useAppStore.getState().setupTokenRequired).toBe(expected);
 });
+
+// Value: protects=the Connected apps section (gated on mcpEnabled) stays hidden unless the server says mcp_enabled is true; fails_when=the store copies a missing or false field as on; why_new=no test covered the MCP flag; seam=none; no_claim=the AccountMenu render itself
+test.each([
+  [{ mcp_enabled: true }, true],
+  [{ mcp_enabled: false }, false],
+  [{}, false],
+])("mcpEnabled from %j", async (extra, expected) => {
+  useAppStore.setState({ mcpEnabled: !expected });
+  getAuthMode.mockResolvedValue({ ...mode, ...extra });
+  await useAppStore.getState().fetchAuthMode();
+  expect(useAppStore.getState().mcpEnabled).toBe(expected);
+});

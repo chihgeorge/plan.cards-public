@@ -19,6 +19,18 @@ Items marked "Idea from perks-reminder" come from a review of https://github.com
 **Priority:** P2
 **Depends on:** None
 
+### Credits that arrive by themselves count as used
+
+**What:** A per-benefit "used automatically" switch: each period starts fully used, and the credit is left out of `list_unused_credits` and the reminders.
+
+**Why:** Uber Cash and similar credits land in the account on their own. Listing them as unused makes Claude remind the owner about money he already has.
+
+**Context:** Decided in the Claude connector eng review (D12, docs/designs/duet-mcp-connector.md, local-only). Touches `card_benefits` (a column and migration), `benefit_service._refresh_period` (start the period at the full amount), the benefit editor and `mcp_server.list_unused_credits`.
+
+**Effort:** S
+**Priority:** P2
+**Depends on:** None
+
 ### Add transaction_patterns to the owner's card templates
 
 **What:** Fill `transaction_patterns` on the statement credits of the card templates the owner holds, so bank sync applies them without a trip through the review list.
@@ -125,6 +137,44 @@ Items marked "Idea from perks-reminder" come from a review of https://github.com
 
 **Effort:** M
 **Priority:** P3
+**Depends on:** None
+
+## Claude connector
+
+### Write tool: record_credit_usage
+
+**What:** Add the connector's write tool, `record_credit_usage`, so Claude can log a credit as used. It needs `benefit_service.add_usage` (an atomic add with an `expected_period_start` check), an atomic `apply_credit` for bank sync, idempotency keys, and a cap of 20 writes per grant per day (local date). Until it lands, refuse `write: true` on `POST /api/mcp-auth/personal-tokens`, so no token carries `credits:write` with no tool behind it.
+
+**Why:** The connector is read-only today. Without the atomic add, a write from Claude racing a bank-sync credit or a page edit could lose usage.
+
+**Context:** Deferred from plan: docs/designs/duet-mcp-connector.md (local-only), slice 2. Tests the plan asks for: the write-path refusals (over the amount, below zero, another user's benefit, an unshared profile, a stale period, the 21st write), a concurrency test, and an `apply_credit` interleave test.
+
+**Effort:** M
+**Priority:** P1
+**Depends on:** MCP audit log
+
+### MCP audit log and recent writes
+
+**What:** Migration 2, `mcp_audit_log`: one row per write attempt, refused ones included, written in a second transaction after a rollback (a savepoint). Show recent writes in the Connected apps section.
+
+**Why:** The daily cap counts these rows, and the owner needs to see what Claude changed.
+
+**Context:** Deferred from plan: docs/designs/duet-mcp-connector.md (local-only), sections 5.2 and 7.3.
+
+**Effort:** S
+**Priority:** P1
+**Depends on:** None
+
+### Clean up expired MCP tokens
+
+**What:** Delete expired `mcp_grants` rows lazily when a token is issued, and in the Docker `_template_reload_loop` cleanup block.
+
+**Why:** Expired grants are refused but stay in the table forever.
+
+**Context:** Deferred from plan: docs/designs/duet-mcp-connector.md (local-only), slice 4. Vercel has no background loop, so the lazy path is the one that runs there.
+
+**Effort:** S
+**Priority:** P1
 **Depends on:** None
 
 ## Annual-fee earn-back

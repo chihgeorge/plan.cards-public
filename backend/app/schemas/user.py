@@ -50,3 +50,4 @@ class AuthModeResponse(BaseModel):
     card_vault_enabled: bool = True
     plaid_enabled: bool = False
     plaid_needs_sign_in: bool = False  # keys set, but open mode keeps bank sync off
+    mcp_enabled: bool = False  # Claude connector: MCP_ENABLED set and not open mode

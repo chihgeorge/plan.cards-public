@@ -14,6 +14,8 @@ services:
       - PLAID_CLIENT_ID=${PLAID_CLIENT_ID:-}
       - PLAID_SECRET=${PLAID_SECRET:-}
       - PLAID_ENV=${PLAID_ENV:-}
+      # Claude connector (optional, README "Connect Claude"): off unless true.
+      - MCP_ENABLED=${MCP_ENABLED:-false}
     volumes:
       - db-data:/data
       - ./card_templates:/card_templates:ro

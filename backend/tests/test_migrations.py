@@ -511,6 +511,40 @@ def test_plaid_migration_on_postgres():
             trans.rollback()
 
 
+def test_mcp_migration_on_postgres():
+    import importlib.util
+
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from sqlalchemy import inspect
+
+    from tests.conftest import engine
+
+    if engine.dialect.name != "postgresql":
+        pytest.skip("needs TEST_DATABASE_URL pointing at Postgres")
+    path = os.path.join(BACKEND_DIR, "alembic", "versions", "c6e2f8a4b913_add_mcp_grants.py")
+    spec = importlib.util.spec_from_file_location("mcp_migration", path)
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+
+    def mcp_objects(conn):
+        insp = inspect(conn)
+        if "mcp_grants" not in insp.get_table_names():
+            return None
+        return {i["name"]: i["unique"] for i in insp.get_indexes("mcp_grants")}
+
+    with engine.connect() as conn:
+        trans = conn.begin()
+        try:
+            with Operations.context(MigrationContext.configure(conn)):
+                migration.downgrade()
+                assert mcp_objects(conn) is None
+                migration.upgrade()
+                assert mcp_objects(conn) == {"ix_mcp_grants_token_hash": True, "ix_mcp_grants_user_id": False}
+        finally:
+            trans.rollback()
+
+
 # ── Pre-Alembic (legacy) databases ─────────────────────────────────────────
 
 
@@ -641,3 +675,38 @@ def test_benefit_usage_periods_migration_round_trip(db_path):
     assert "up_table=True" in out, out
     assert "ix_benefit_usage_periods_benefit_id" in out, out
     assert "down_table=False" in out, out
+
+
+# Value: protects=the mcp_grants migration leaves card data alone on SQLite and its downgrade
+# removes the table; fails_when=the migration rebuilds an existing table or downgrade leaves
+# mcp_grants behind; why_new=only the Postgres run covered c6e2f8a4b913; seam=none
+def test_mcp_migration_round_trip_keeps_card_data(db_path):
+    out = _run(
+        """
+        from alembic import command
+        from sqlalchemy import inspect
+        from app.main import _get_alembic_config
+        cfg = _get_alembic_config()
+        command.upgrade(cfg, "b9d4f2e6a1c3")
+        """,
+        CONNECT,
+        SEED,
+        """
+        db.close()
+        count = "SELECT (SELECT count(*) FROM cards), (SELECT count(*) FROM card_events)"
+        command.upgrade(cfg, "c6e2f8a4b913")
+        db = SessionLocal()
+        print("up=%s" % (db.execute(text(count)).one(),))
+        print("has=%s" % ("mcp_grants" in inspect(db.get_bind()).get_table_names()))
+        db.close()
+        command.downgrade(cfg, "b9d4f2e6a1c3")
+        db = SessionLocal()
+        print("down=%s" % (db.execute(text(count)).one(),))
+        print("gone=%s" % ("mcp_grants" not in inspect(db.get_bind()).get_table_names()))
+        """,
+        db_path=db_path,
+    )
+    assert "up=(1, 1)" in out, out
+    assert "has=True" in out, out
+    assert "down=(1, 1)" in out, out
+    assert "gone=True" in out, out

@@ -26,6 +26,8 @@ import type {
   SetupCompleteRequest,
   SetupCompleteResponse,
   AuthModeResponse,
+  McpGrant,
+  McpPersonalToken,
   TokenResponse,
   UserBrief,
   CardSecretMasked,
@@ -375,6 +377,13 @@ export async function verifyAuth(): Promise<{ ok: boolean; user?: UserBrief }> {
     return { ok: false };
   }
 }
+
+// Claude connector: personal tokens
+export const getMcpGrants = () => apiFetch<McpGrant[]>("/api/mcp-auth/grants");
+export const createMcpToken = (label: string) =>
+  apiFetch<McpPersonalToken>("/api/mcp-auth/personal-tokens", { method: "POST", body: JSON.stringify({ label }) });
+export const revokeMcpGrant = (id: number) =>
+  apiFetch<void>(`/api/mcp-auth/grants/${id}`, { method: "DELETE" });
 
 // Profiles
 export const getProfiles = () => apiFetch<Profile[]>("/api/profiles");

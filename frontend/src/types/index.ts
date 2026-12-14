@@ -355,6 +355,22 @@ export interface AuthModeResponse {
   card_vault_enabled?: boolean;
   plaid_enabled?: boolean;
   plaid_needs_sign_in?: boolean;
+  mcp_enabled?: boolean;
+}
+
+// Claude connector (backend routers/mcp_auth.py)
+export interface McpGrant {
+  id: number;
+  label: string;
+  scopes: string[];
+  profile_ids: number[] | null;
+  created_at: string;
+  expires_at: string;
+  last_used_at: string | null;
+}
+
+export interface McpPersonalToken extends McpGrant {
+  token: string;
 }
 
 // Plaid bank sync (admin only; see backend routers/plaid.py)
