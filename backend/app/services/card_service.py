@@ -153,6 +153,7 @@ def _populate_benefits_from_template(
                 reset_type=credit.reset_type,
                 template_key=credit.key,
                 from_template=True,
+                auto_deposited=credit.auto_deposited,
                 amount_used=0,
                 period_start=period_start,
             )

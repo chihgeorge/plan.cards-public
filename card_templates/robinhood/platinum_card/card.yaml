@@ -14,6 +14,7 @@ benefits:
   credits:
     - key: doordash_credit
       name: DoorDash Credit
+      auto_deposited: true
       amount: 10
       frequency: monthly
       reset_type: calendar

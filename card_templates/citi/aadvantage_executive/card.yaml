@@ -16,6 +16,7 @@ benefits:
       reset_type: calendar
     - key: lyft_credit
       name: Lyft Credit
+      auto_deposited: true
       amount: 15
       frequency: monthly
       reset_type: calendar

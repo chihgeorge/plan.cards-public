@@ -32,10 +32,12 @@ benefits:
       reset_type: calendar
     - key: doordash_credit
       name: DoorDash Credit
+      auto_deposited: true
       amount: 35
       frequency: monthly
       reset_type: calendar
     - name: Lyft Credit
+      auto_deposited: true
       amount: 10
       frequency: monthly
       reset_type: calendar

@@ -17,6 +17,7 @@ benefits:
       reset_type: calendar
     - key: bilt_cash_benefit
       name: Bilt Cash Benefit
+      auto_deposited: true
       amount: 200
       frequency: annual
       reset_type: calendar
