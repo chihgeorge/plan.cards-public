@@ -100,6 +100,11 @@ benefits:
                                       # Use lower_snake_case, unique within the card.
       name: Travel Credit             # Human-readable credit name (safe to change)
       amount: 300                     # Dollar amount per period (whole dollars)
+      auto_deposited: false           # Optional. true when the issuer deposits the credit
+                                      # into the owner's own account by itself, with no
+                                      # purchase needed (Uber Cash, Bilt Cash). It then
+                                      # counts as fully used every period and never shows
+                                      # in reminders.
       frequency: annual               # Reset frequency: monthly | quarterly | semi_annual | annual
                                       # These four values are the ONLY valid ones —
                                       # `yearly` is not one of them.

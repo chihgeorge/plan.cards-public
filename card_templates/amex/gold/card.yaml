@@ -9,6 +9,7 @@ version_id: amex_gold_2024_1
 benefits:
   credits:
     - name: Uber Cash
+      auto_deposited: true
       amount: 10
       frequency: monthly
       reset_type: calendar

@@ -12,6 +12,7 @@ benefits:
   credits:
     - key: uber_cash
       name: Uber Cash
+      auto_deposited: true
       amount: 15
       frequency: monthly
       reset_type: calendar

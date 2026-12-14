@@ -16,10 +16,12 @@ benefits:
       frequency: annual
       reset_type: cardiversary
     - name: DoorDash Credit
+      auto_deposited: true
       amount: 25
       frequency: monthly
       reset_type: calendar
     - name: Lyft Credit
+      auto_deposited: true
       amount: 10
       frequency: monthly
       reset_type: calendar

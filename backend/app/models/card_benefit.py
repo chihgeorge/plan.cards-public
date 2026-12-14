@@ -1,6 +1,6 @@
 from datetime import date, datetime, timezone
 
-from sqlalchemy import String, Text, Integer, Date, DateTime, ForeignKey, Boolean, UniqueConstraint
+from sqlalchemy import String, Text, Integer, Date, DateTime, ForeignKey, Boolean, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -25,6 +25,8 @@ class CardBenefit(Base):
     # it alone. Mirrors Card.annual_fee_user_modified.
     user_modified: Mapped[bool] = mapped_column(Boolean, default=False)
     retired: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Deposited by the issuer into the owner's own account (Uber Cash): counts as fully used.
+    auto_deposited: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false())
     amount_used: Mapped[int] = mapped_column(Integer, default=0)  # cents
     notes: Mapped[str | None] = mapped_column(Text, nullable=True)
     benefit_type: Mapped[str] = mapped_column(String(20), default="credit")  # credit | spend_threshold

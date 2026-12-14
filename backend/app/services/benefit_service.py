@@ -66,6 +66,13 @@ class StalePeriodError(ValueError):
 
 
 def _refresh_period(benefit: CardBenefit, card_open_date: date | None, today: date) -> None:
+    _reanchor_period(benefit, card_open_date, today)
+    # Deposited into the owner's own account by itself: used the moment it lands.
+    if benefit.auto_deposited and not benefit.retired:
+        benefit.amount_used = benefit.benefit_amount
+
+
+def _reanchor_period(benefit: CardBenefit, card_open_date: date | None, today: date) -> None:
     """Re-anchor the benefit to the current period, resetting usage if it lapsed.
 
     `today` MUST be the user's timezone-local date. Using the server's date
@@ -323,6 +330,7 @@ def populate_from_template(
             reset_type=credit.get("reset_type", "calendar"),
             benefit_type=credit.get("benefit_type", "credit"),
             from_template=True,
+            auto_deposited=bool(credit.get("auto_deposited", False)),
             amount_used=0,
             notes=credit.get("notes"),
             period_start=period_start,

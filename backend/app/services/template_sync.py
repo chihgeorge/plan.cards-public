@@ -176,8 +176,13 @@ def _sync_benefit_group(db, card, summary, template_entries, existing, benefit_t
         amount = (entry.amount if benefit_type == "credit" else entry.spend_required) * 100
         benefit = _find_existing(entry, by_key, by_name)
 
+        auto = benefit_type == "credit" and getattr(entry, "auto_deposited", False)
         if benefit is not None:
             matched.add(id(benefit))
+            # Template-owned bookkeeping, like the key backfill: kept even on user edits.
+            if benefit.auto_deposited != auto:
+                benefit.auto_deposited = auto
+                summary["benefits_updated"] += 1
             if benefit.user_modified:
                 # The user edited this benefit; the template no longer owns it.
                 summary["benefits_preserved"] += 1
@@ -202,6 +207,7 @@ def _sync_benefit_group(db, card, summary, template_entries, existing, benefit_t
             benefit_type=benefit_type,
             template_key=entry.key,
             from_template=True,
+            auto_deposited=auto,
             amount_used=0,
             notes=getattr(entry, "description", None),
             # Left unset so the first read anchors it in the user's timezone.

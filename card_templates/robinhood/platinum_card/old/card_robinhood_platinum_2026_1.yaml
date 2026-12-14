@@ -8,6 +8,7 @@ version_id: robinhood_platinum_2026_1
 benefits:
   credits:
     - name: DoorDash Credit
+      auto_deposited: true
       amount: 250
       frequency: annual
       reset_type: cardiversary

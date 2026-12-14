@@ -39,6 +39,9 @@ class TemplateCreditOut(BaseModel):
     # Case-insensitive substrings of a bank statement line that mark this
     # credit, for bank sync. Optional.
     transaction_patterns: list[str] = []
+    # The issuer deposits it into the owner's own account (Uber Cash, Bilt Cash)
+    # with no purchase needed, so it counts as fully used every period.
+    auto_deposited: bool = False
 
 
 class TemplateBonusCategoryOut(BaseModel):

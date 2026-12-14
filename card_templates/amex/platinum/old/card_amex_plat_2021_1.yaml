@@ -8,6 +8,7 @@ version_id: amex_plat_2021_1
 benefits:
   credits:
     - name: Uber Cash
+      auto_deposited: true
       amount: 15
       frequency: monthly
       reset_type: calendar
