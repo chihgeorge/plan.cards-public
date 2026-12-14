@@ -175,6 +175,8 @@ export const vaultBank: Record<string, string> = {
   "never": "從未",
   "Reconnect": "重新連結",
   "Link accounts": "連結帳戶",
+  "Find new cards": "尋找新卡",
+  "Couldn't look for new cards": "無法尋找新卡",
   "Disconnect": "中斷連結",
   "Disconnect bank": "中斷銀行連結",
   "Stop syncing {bank}? Its cards, fees and credits already recorded stay; the cards are just no longer linked. If you connect it again later, its recent credits come to Review bank credits instead of being counted again.":

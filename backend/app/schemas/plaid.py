@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 class LinkTokenIn(BaseModel):
     profile_id: int
     item_id: int | None = None  # set: a token for Link update mode ("Reconnect")
+    add_accounts: bool = False  # with item_id: also pick newly opened accounts ("Find new cards")
 
 
 class LinkTokenOut(BaseModel):

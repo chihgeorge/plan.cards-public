@@ -198,7 +198,7 @@ An admin can connect a bank through [Plaid](https://plaid.com) and link its cred
    - **Vercel backend:** set `CRON_SECRET` (`openssl rand -hex 32`) on the backend project. `backend/vercel.json` already schedules the call.
 3. Open **Admin → Banks → Connect a bank**, then choose for each account which card it is. A new card's open date can be left blank: the daily sync estimates it from the card's oldest transaction once the bank has sent its full history, and the card shows it as "(estimated)" until you save the card's edit form. Connections made before v1.8.0.0 still need the date typed in.
 
-Disconnecting a bank, or deleting the profile it belongs to, also removes the connection at Plaid, so it stops counting toward your Plaid bill. Connecting the same bank again later starts a fresh history. (When a bank only asks you to sign in again, use **Reconnect**, which keeps the history.) The bank's access token is stored encrypted with the server's encryption key: a backup restored without `/data/.encryption_key` (or `ENCRYPTION_KEY`) has to reconnect every bank.
+Disconnecting a bank, or deleting the profile it belongs to, also removes the connection at Plaid, so it stops counting toward your Plaid bill. Connecting the same bank again later starts a fresh history. (When a bank only asks you to sign in again, use **Reconnect**, which keeps the history.) A card opened after you connected a bank is not shared with Plaid yet: use **Find new cards** on that bank to pick it, then link it like the others. The bank's access token is stored encrypted with the server's encryption key: a backup restored without `/data/.encryption_key` (or `ENCRYPTION_KEY`) has to reconnect every bank.
 
 ## Connect Claude (optional)
 

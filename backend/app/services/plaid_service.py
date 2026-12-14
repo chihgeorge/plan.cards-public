@@ -70,9 +70,10 @@ def _post(path: str, body: dict) -> dict:
     return data
 
 
-def create_link_token(user_id: int, item: PlaidItem | None = None) -> str:
+def create_link_token(user_id: int, item: PlaidItem | None = None, add_accounts: bool = False) -> str:
     """With an item, the token opens Link in update mode to sign in to that
-    bank again; the access token stays the same, so nothing is exchanged."""
+    bank again; the access token stays the same, so nothing is exchanged.
+    add_accounts also lets the user share accounts opened since connecting."""
     body = {
         "client_name": "plan.cards",
         "language": "en",
@@ -81,6 +82,8 @@ def create_link_token(user_id: int, item: PlaidItem | None = None) -> str:
     }
     if item is not None:
         body["access_token"] = access_token_for(item)
+        if add_accounts:
+            body["update"] = {"account_selection_enabled": True}
     else:
         body["products"] = ["transactions"]
         # The first pull happens on the daily sync, not right after connecting (D10).

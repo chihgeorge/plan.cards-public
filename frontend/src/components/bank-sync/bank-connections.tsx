@@ -83,6 +83,23 @@ export function BankConnections() {
     }
   };
 
+  // Plaid only shares the accounts picked when connecting; this reopens the
+  // bank's account picker so a card opened since then can be linked.
+  const findNewCards = async (item: PlaidItem) => {
+    setBusy(`find-${item.id}`);
+    try {
+      const { link_token } = await createPlaidLinkToken(item.profile_id, item.id, true);
+      if (!(await openPlaidLink(link_token))) return;
+      await markPlaidReconnected(item.id);
+      setImporting(await getPlaidItemAccounts(item.id));
+    } catch (e) {
+      toast.error(errorText(e, t("Couldn't look for new cards")));
+      await load();
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const reconnect = async (item: PlaidItem) => {
     setBusy(`reconnect-${item.id}`);
     try {
@@ -163,6 +180,12 @@ export function BankConnections() {
                 <Button size="sm" variant="outline" onClick={() => linkAccounts(item)} disabled={busy !== null}>
                   {busy === `link-${item.id}` && <Loader2 className="h-4 w-4 animate-spin" />}
                   {t("Link accounts")}
+                </Button>
+              )}
+              {item.status !== "login_required" && (
+                <Button size="sm" variant="outline" onClick={() => findNewCards(item)} disabled={busy !== null}>
+                  {busy === `find-${item.id}` && <Loader2 className="h-4 w-4 animate-spin" />}
+                  {t("Find new cards")}
                 </Button>
               )}
               <Button size="sm" variant="ghost" onClick={() => setDisconnecting(item)} disabled={busy !== null}>

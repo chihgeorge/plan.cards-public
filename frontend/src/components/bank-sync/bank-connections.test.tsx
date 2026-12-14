@@ -10,8 +10,10 @@ const getPlaidItems = vi.hoisted(() => vi.fn());
 const createPlaidLinkToken = vi.hoisted(() => vi.fn(async () => ({ link_token: "link-update" })));
 const markPlaidReconnected = vi.hoisted(() => vi.fn(async () => undefined));
 const openPlaidLink = vi.hoisted(() => vi.fn());
+const getPlaidItemAccounts = vi.hoisted(() => vi.fn(async () => ({ item, accounts: [] })));
 vi.mock("@/lib/api", async (original) => ({
   ...(await original<typeof import("@/lib/api")>()), getPlaidItems, createPlaidLinkToken, markPlaidReconnected,
+  getPlaidItemAccounts,
 }));
 vi.mock("@/lib/plaid-link", () => ({ openPlaidLink }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
@@ -44,4 +46,15 @@ test("closing Link without finishing leaves the item as it was", async () => {
   await waitFor(() => expect(openPlaidLink).toHaveBeenCalled());
   await waitFor(() => expect(screen.getByRole("button", { name: "Reconnect" })).toBeEnabled());
   expect(markPlaidReconnected).not.toHaveBeenCalled();
+});
+
+// Value: protects=Find new cards asks Plaid to reopen account selection for that item, then lists its accounts; fails_when=add_accounts is dropped (Link only re-signs in, the new card never appears) or the account list is not refetched; why_new=a new BofA card was missing from Link accounts; seam=none; no_claim=Plaid Link itself
+test("find new cards reopens account selection, then lists the bank's accounts", async () => {
+  getPlaidItems.mockResolvedValue([{ ...item, status: "ok" }]);
+  openPlaidLink.mockResolvedValue({ publicToken: "public-unused", institutionName: "Chase" });
+  render(<BankConnections />);
+  fireEvent.click(await screen.findByRole("button", { name: "Find new cards" }));
+  await waitFor(() => expect(getPlaidItemAccounts).toHaveBeenCalledWith(4));
+  expect(createPlaidLinkToken).toHaveBeenCalledWith(1, 4, true);
+  expect(markPlaidReconnected).toHaveBeenCalledWith(4);
 });
