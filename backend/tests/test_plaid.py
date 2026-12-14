@@ -665,6 +665,34 @@ def test_reconnect_uses_update_mode_and_clears_login_required(
     assert r.status_code == 200 and r.json()["status"] == "ok"
 
 
+# Value: protects=a card opened after connecting can be shared without disconnecting; fails_when=the update-mode token omits account selection, or a plain Reconnect starts asking for accounts; why_new=a new BofA card never showed up under Link accounts; seam=plaid_service._post; no_claim=what Plaid Link shows the user
+def test_find_new_cards_turns_on_account_selection(client, auth_headers, fake_plaid, monkeypatch):
+    pid = _profile(client, auth_headers)
+    item_id = _connect(client, auth_headers, pid)["item"]["id"]
+    bodies = []
+    real = plaid_service._post
+
+    def _post(path, body):
+        if path == "/link/token/create":
+            bodies.append(body)
+            return {"link_token": "link-update-2"}
+        return real(path, body)
+
+    monkeypatch.setattr(plaid_service, "_post", _post)
+    r = client.post("/api/plaid/link-token", headers=auth_headers,
+                    json={"profile_id": pid, "item_id": item_id, "add_accounts": True})
+    assert r.status_code == 200
+    assert bodies[-1]["access_token"] == PLAID_ACCESS
+    assert bodies[-1]["update"] == {"account_selection_enabled": True}
+    assert "products" not in bodies[-1]
+
+    r = client.post("/api/plaid/link-token", headers=auth_headers, json={"profile_id": pid, "item_id": item_id})
+    assert r.status_code == 200 and "update" not in bodies[-1]
+
+    r = client.post("/api/plaid/link-token", headers=auth_headers, json={"profile_id": pid, "add_accounts": True})
+    assert r.status_code == 400
+
+
 # Value: protects=an unknown bank gets no template suggestion; fails_when=issuer names match inside other words ("platypus bank" has "us bank", "citizens" has "citi"); why_new=found in the Plaid sandbox walk-through; seam=none; no_claim=fuzzy name scoring
 def test_issuer_match_uses_whole_words():
     issuers = lambda name: {t.issuer for t in plaid_service.issuer_templates(name)}

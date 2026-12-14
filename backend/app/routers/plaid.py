@@ -99,8 +99,10 @@ def _accounts(db: Session, item: PlaidItem) -> list[dict]:
 def create_link_token(data: LinkTokenIn, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     _owned_profile(db, user, data.profile_id)
     item = _owned_item(db, user, data.item_id) if data.item_id is not None else None
+    if data.add_accounts and item is None:
+        raise HTTPException(status_code=400, detail="add_accounts needs item_id")
     try:
-        return LinkTokenOut(link_token=plaid_service.create_link_token(user.id, item))
+        return LinkTokenOut(link_token=plaid_service.create_link_token(user.id, item, data.add_accounts))
     except plaid_service.PlaidError as err:
         raise _plaid_http_error(db, None, err) from None
     except VaultDecryptionError:

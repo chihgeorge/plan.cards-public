@@ -743,10 +743,10 @@ export const deleteBankAccount = (id: number) =>
   apiFetch<void>(`/api/bank-accounts/${id}`, { method: "DELETE" });
 
 // Plaid bank sync. Admin only; every route 404s while the server has it off.
-export const createPlaidLinkToken = (profileId: number, itemId?: number) =>
+export const createPlaidLinkToken = (profileId: number, itemId?: number, addAccounts = false) =>
   apiFetch<{ link_token: string }>("/api/plaid/link-token", {
     method: "POST",
-    body: JSON.stringify({ profile_id: profileId, item_id: itemId ?? null }),
+    body: JSON.stringify({ profile_id: profileId, item_id: itemId ?? null, add_accounts: addAccounts }),
   });
 export const exchangePlaidToken = (data: { profile_id: number; public_token: string; institution_name: string | null }) =>
   apiFetch<PlaidItemAccounts>("/api/plaid/exchange", { method: "POST", body: JSON.stringify(data) });

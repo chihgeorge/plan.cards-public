@@ -6,6 +6,11 @@ Each pull request adds a `changelog.d/` fragment instead of editing this file;
 just before the merge, `/gstack-ship` restamps the branch, folding the fragments
 into a new section and bumping the version (`changelog.d/README.md`).
 
+## [1.21.0.0] - 2026-12-14
+
+### Added
+- Bank sync: **Find new cards** on a connected bank reopens Plaid's account picker, so a card opened after you connected the bank can be shared and linked without disconnecting. Before, a new card never showed up under Link accounts.
+
 ## [1.20.0.0] - 2026-12-14
 
 ### Added
