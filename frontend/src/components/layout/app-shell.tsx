@@ -12,6 +12,7 @@ import { Loader2, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { AppFooter } from "@/components/ui/app-footer";
 import { useLocaleStore, useT } from "@/lib/i18n";
+import { rememberReturnTo } from "@/lib/return-to";
 
 /**
  * Boot, auth-check and pre-redirect all used to render a bare centred spinner:
@@ -141,6 +142,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (authLoading || setupComplete !== true || authed) return;
     if (pathname === "/" || pathname === "/auth/callback") return;
+    rememberReturnTo(pathname + window.location.search);
     router.replace("/");
   }, [authLoading, setupComplete, authed, pathname, router]);
 

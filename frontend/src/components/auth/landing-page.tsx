@@ -6,6 +6,7 @@ import Link from "next/link";
 import { MotionConfig, motion, useMotionValue, useSpring } from "framer-motion";
 import { useAppStore } from "@/hooks/use-app-store";
 import { msg, useT } from "@/lib/i18n";
+import { takeReturnTo } from "@/lib/return-to";
 import { LanguageToggle } from "@/components/settings/language-toggle";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -274,7 +275,7 @@ function OpenLoginForm() {
     setError("");
     try {
       await login({});
-      router.push("/summary");
+      router.push(takeReturnTo("/summary"));
     } catch (e) {
       // The server explains itself now (rate limits, unreachable host); a flat
       // "Failed to connect" was wrong for most of the ways this fails.
@@ -318,7 +319,7 @@ function PasswordLoginForm() {
     setError("");
     try {
       await login({ password });
-      router.push("/summary");
+      router.push(takeReturnTo("/summary"));
     } catch (err) {
       // Not a flat "Invalid password": /api/auth/login answers a rate-limited
       // client with "Too many requests…", and telling that user to retype
@@ -404,7 +405,7 @@ function UsernamePasswordLoginForm() {
     setError("");
     try {
       await login({ username, password });
-      router.push("/summary");
+      router.push(takeReturnTo("/summary"));
     } catch (err) {
       // Not a flat "Invalid credentials": the backend rate-limits this
       // endpoint and its reply ("Too many requests…") is the one message the
@@ -439,7 +440,7 @@ function UsernamePasswordLoginForm() {
         display_name: regDisplayName || undefined,
         email: regEmail || undefined,
       });
-      router.push("/summary");
+      router.push(takeReturnTo("/summary"));
     } catch (err) {
       setError(err instanceof Error ? err.message : t("Registration failed"));
     } finally {

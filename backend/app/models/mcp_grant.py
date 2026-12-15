@@ -12,10 +12,12 @@ def utcnow() -> datetime:
 
 
 class MCPGrant(Base):
-    """One connection Claude may use: today a personal token the user created in settings.
+    """One connection Claude may use: a personal token the user created in
+    settings, or an OAuth connection (client_id set) approved on the consent page.
 
-    Only the SHA-256 of the token is stored. If an OAuth server is added later,
-    its tokens move to their own table (design D2)."""
+    Only SHA-256 hashes of tokens are stored. For OAuth, token_hash is the
+    current access token, which expires at access_expires_at; expires_at is the
+    refresh token's expiry and moves forward with each refresh."""
 
     __tablename__ = "mcp_grants"
 
@@ -29,3 +31,6 @@ class MCPGrant(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     last_used_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    client_id: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    refresh_hash: Mapped[str | None] = mapped_column(String(64), unique=True, index=True, nullable=True)
+    access_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

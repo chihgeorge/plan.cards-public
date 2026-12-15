@@ -53,20 +53,29 @@ def _naive_utc(dt: datetime) -> datetime:
     return dt.astimezone(timezone.utc).replace(tzinfo=None) if dt.tzinfo else dt
 
 
+def grant_usable(db: Session, grant: MCPGrant | None, now: datetime) -> bool:
+    """Not revoked, not past expires_at, and its user may still sign in."""
+    if grant is None or grant.revoked_at is not None or _naive_utc(grant.expires_at) <= now:
+        return False
+    user = db.get(User, grant.user_id)
+    if user is None or not user.is_active:
+        return False
+    # A password change or an auth mode change bumps password_changed_at:
+    # tokens made before it stop working, like the session JWT's pwd_ts check.
+    if user.password_changed_at and _naive_utc(grant.created_at) < _naive_utc(user.password_changed_at):
+        return False
+    return True
+
+
 def verify_token(db: Session, token: str | None) -> MCPGrant | None:
     """The grant a bearer token belongs to, or None. Never raises on bad input."""
     if not token or not token.startswith(TOKEN_PREFIX):
         return None
     grant = db.query(MCPGrant).filter(MCPGrant.token_hash == hash_token(token)).first()
     now = utcnow()
-    if grant is None or grant.revoked_at is not None or _naive_utc(grant.expires_at) <= now:
+    if not grant_usable(db, grant, now):
         return None
-    user = db.get(User, grant.user_id)
-    if user is None or not user.is_active:
-        return None
-    # A password change or an auth mode change bumps password_changed_at:
-    # tokens made before it stop working, like the session JWT's pwd_ts check.
-    if user.password_changed_at and _naive_utc(grant.created_at) < _naive_utc(user.password_changed_at):
+    if grant.access_expires_at is not None and _naive_utc(grant.access_expires_at) <= now:
         return None
     if grant.last_used_at is None or now - _naive_utc(grant.last_used_at) > timedelta(minutes=1):
         grant.last_used_at = now

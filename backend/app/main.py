@@ -23,8 +23,8 @@ from starlette.routing import Route
 from app.config import settings
 from app.rate_limit import limiter
 from app.mcp_server import mcp_endpoint, mcp_lifespan
-from app.database import IS_SQLITE, Base, engine, SessionLocal
-from app.routers import auth, profiles, cards, card_secrets, events, templates, benefits, bonuses, bonus_categories, settings as settings_router, setup, users, admin, oauth, alerts, bank_accounts, plaid, cron, certificates, mcp_auth
+from app.database import IS_SQLITE, Base, engine, SessionLocal, get_db
+from app.routers import auth, profiles, cards, card_secrets, events, templates, benefits, bonuses, bonus_categories, settings as settings_router, setup, users, admin, oauth, alerts, bank_accounts, plaid, cron, certificates, mcp_auth, mcp_oauth
 from app.services.bootstrap_token import log_bootstrap_token
 from app.services.setup_service import get_system_config
 from app.services.template_loader import invalidate_fingerprint, load_templates, reload_if_changed
@@ -434,6 +434,9 @@ app.include_router(mcp_auth.router)
 MCP_METHODS = ["GET", "POST", "DELETE"]
 app.router.routes.append(Route("/api/mcp", mcp_endpoint, methods=MCP_METHODS))
 app.router.routes.append(Route("/api/mcp/", mcp_endpoint, methods=MCP_METHODS))
+# OAuth for claude.ai connectors: discovery documents and the SDK's handlers.
+app.include_router(mcp_oauth.router)
+app.router.routes.extend(mcp_oauth.oauth_routes(lambda: app.dependency_overrides.get(get_db, get_db)))
 
 
 @app.middleware("http")

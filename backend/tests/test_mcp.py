@@ -176,7 +176,10 @@ def test_mcp_routes_take_post_get_delete(mc):
 @pytest.mark.parametrize("token", [None, "pcmp_unknown", "not-a-token"])
 def test_missing_or_unknown_token_is_401(mc, auth_headers, token):
     r = _rpc(mc, token, "tools/list")
-    assert r.status_code == 401 and r.headers["www-authenticate"] == "Bearer"
+    assert r.status_code == 401
+    assert r.headers["www-authenticate"] == (
+        'Bearer error="invalid_token", resource_metadata="http://testserver/.well-known/oauth-protected-resource/api/mcp"'
+    )
     if token:
         assert token not in r.text  # a refused token is never echoed back
 
