@@ -6,6 +6,7 @@ import Link from "next/link";
 import { API_BASE, adminLinkOAuth, userLinkOAuth, storeToken } from "@/lib/api";
 import { CreditCard, Loader2 } from "lucide-react";
 import { msg, tNow, useT } from "@/lib/i18n";
+import { takeReturnTo } from "@/lib/return-to";
 
 /** How long the exchange may run before we offer a way out of the spinner. */
 const SLOW_AFTER_MS = 10_000;
@@ -117,7 +118,7 @@ function OAuthCallbackContent() {
         })
         .then((data) => {
           storeToken(data.access_token);
-          window.location.href = "/";
+          window.location.href = takeReturnTo("/");
         })
         .catch((e) => {
           setError(friendlyMessage(e, LOGIN_FALLBACK));

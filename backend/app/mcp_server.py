@@ -29,6 +29,7 @@ from app.models.card_benefit import CardBenefit
 from app.models.mcp_audit_log import MCPAuditLog
 from app.models.profile import Profile
 from app.services.benefit_service import UsageRefused, add_usage, list_all_benefits
+from app.services.mcp_oauth import public_base, resource_metadata_url
 from app.services.mcp_tokens import READ_SCOPE, WRITE_SCOPE, mcp_enabled, verify_token
 from app.services.setup_service import get_system_config
 from app.utils.period_utils import period_end_for_start
@@ -263,7 +264,7 @@ async def mcp_lifespan():
             _inner[0] = None
 
 
-def _check(open_db: Callable[[], Iterator[Session]], token: str | None) -> JSONResponse | _Grant:
+def _check(open_db: Callable[[], Iterator[Session]], token: str | None, base: str) -> JSONResponse | _Grant:
     gen = open_db()
     db = next(gen)
     try:
@@ -271,7 +272,9 @@ def _check(open_db: Callable[[], Iterator[Session]], token: str | None) -> JSONR
             return JSONResponse({"detail": "Not Found"}, status_code=404)
         grant = verify_token(db, token)
         if grant is None:
-            return JSONResponse({"detail": "Not authenticated"}, status_code=401, headers={"WWW-Authenticate": "Bearer"})
+            # resource_metadata points OAuth clients (claude.ai) at the discovery document.
+            challenge = f'Bearer error="invalid_token", resource_metadata="{resource_metadata_url(base)}"'
+            return JSONResponse({"detail": "Not authenticated"}, status_code=401, headers={"WWW-Authenticate": challenge})
         return _Grant(
             grant_id=grant.id,
             label=grant.label,
@@ -287,10 +290,11 @@ def _check(open_db: Callable[[], Iterator[Session]], token: str | None) -> JSONR
 async def _serve(scope: Scope, receive: Receive, send: Send) -> None:
     # scope["app"] is the FastAPI app; tests override get_db on it.
     open_db = scope["app"].dependency_overrides.get(get_db, get_db)
-    auth = dict(scope.get("headers") or []).get(b"authorization", b"").decode("latin-1")
+    headers = {k.decode("latin-1"): v.decode("latin-1") for k, v in scope.get("headers") or []}
+    auth = headers.get("authorization", "")
     token = auth[7:].strip() if auth[:7].lower() == "bearer " else None
     # Sync DB work (and a last_used_at commit): keep it off the event loop.
-    result = await anyio.to_thread.run_sync(_check, open_db, token)
+    result = await anyio.to_thread.run_sync(_check, open_db, token, public_base(headers))
     if isinstance(result, JSONResponse):
         await result(scope, receive, send)
         return

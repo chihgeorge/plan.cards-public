@@ -17,10 +17,12 @@ from app.models.bank_account import BankAccount
 from app.models.plaid import PlaidItem, PlaidTransaction, PlaidCreditRule
 from app.models.mcp_grant import MCPGrant
 from app.models.mcp_audit_log import MCPAuditLog
+from app.models.mcp_oauth import MCPOAuthClient, MCPOAuthRequest
 
 __all__ = [
     "User", "UserSetting", "SystemConfig", "OAuthAccount", "OAuthProvider",
     "OAuthState", "Profile", "Card", "CardEvent", "CardBenefit", "BenefitUsagePeriod", "CardBonus", "CardCertificate",
     "CardBonusCategory", "CardSecret", "Setting", "BankAccount",
     "PlaidItem", "PlaidTransaction", "PlaidCreditRule", "MCPGrant", "MCPAuditLog",
+    "MCPOAuthClient", "MCPOAuthRequest",
 ]

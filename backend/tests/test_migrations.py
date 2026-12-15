@@ -531,6 +531,7 @@ def test_mcp_migration_on_postgres():
 
     migration = load("c6e2f8a4b913_add_mcp_grants.py")
     audit = load("a7d3e9c1f584_add_mcp_audit_log.py")  # references mcp_grants: down first, up last
+    oauth = load("c8e2a5f1d794_add_mcp_oauth.py")  # adds columns to mcp_grants: down before both
 
     def mcp_objects(conn):
         insp = inspect(conn)
@@ -542,6 +543,7 @@ def test_mcp_migration_on_postgres():
         trans = conn.begin()
         try:
             with Operations.context(MigrationContext.configure(conn)):
+                oauth.downgrade()
                 audit.downgrade()
                 migration.downgrade()
                 assert mcp_objects(conn) is None
@@ -553,6 +555,11 @@ def test_mcp_migration_on_postgres():
                 assert {i["name"] for i in insp.get_indexes("mcp_audit_log")} >= {
                     "ix_mcp_audit_log_grant_id", "ix_mcp_audit_log_user_id", "ix_mcp_audit_log_created_at"}
                 assert [u["name"] for u in insp.get_unique_constraints("mcp_audit_log")] == ["uq_mcp_audit_log_grant_key"]
+                oauth.upgrade()
+                assert mcp_objects(conn)["ix_mcp_grants_refresh_hash"] is True
+                insp = inspect(conn)
+                assert {"client_id", "refresh_hash", "access_expires_at"} <= {c["name"] for c in insp.get_columns("mcp_grants")}
+                assert [u["name"] for u in insp.get_unique_constraints("mcp_oauth_requests")] == ["uq_mcp_oauth_requests_code_hash"]
         finally:
             trans.rollback()
 

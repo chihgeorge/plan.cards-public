@@ -19,8 +19,14 @@ export function middleware(request: NextRequest) {
   const headers = new Headers(request.headers);
   // set(), not append(): a value the browser sent must never reach the backend.
   headers.set("x-proxy-secret", secret);
+  // OAuth discovery documents name this site, not the backend's own host.
+  headers.set("x-forwarded-host", request.nextUrl.host);
+  headers.set("x-forwarded-proto", request.nextUrl.protocol.replace(":", ""));
   const target = new URL(request.nextUrl.pathname + request.nextUrl.search, backend);
   return NextResponse.rewrite(target, { request: { headers } });
 }
 
-export const config = { matcher: "/api/:path*" };
+// The .well-known paths are the OAuth discovery documents for the Claude connector.
+export const config = {
+  matcher: ["/api/:path*", "/.well-known/oauth-protected-resource/:path*", "/.well-known/oauth-authorization-server"],
+};

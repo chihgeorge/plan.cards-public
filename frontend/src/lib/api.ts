@@ -384,6 +384,18 @@ export const createMcpToken = (label: string, write = false) =>
   apiFetch<McpPersonalToken>("/api/mcp-auth/personal-tokens", { method: "POST", body: JSON.stringify({ label, write }) });
 export const revokeMcpGrant = (id: number) =>
   apiFetch<void>(`/api/mcp-auth/grants/${id}`, { method: "DELETE" });
+export interface McpConsentRequest {
+  client_name: string;
+  redirect_host: string;
+  write_requested: boolean;
+}
+export const getMcpConsent = (requestId: string) =>
+  apiFetch<McpConsentRequest>(`/api/mcp-auth/oauth-requests/${encodeURIComponent(requestId)}`);
+export const answerMcpConsent = (requestId: string, approve: boolean, write: boolean) =>
+  apiFetch<{ redirect_url: string }>(`/api/mcp-auth/oauth-requests/${encodeURIComponent(requestId)}`, {
+    method: "POST",
+    body: JSON.stringify({ approve, write }),
+  });
 
 // Profiles
 export const getProfiles = () => apiFetch<Profile[]>("/api/profiles");

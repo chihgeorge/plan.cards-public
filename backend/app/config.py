@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     # Claude connector at /api/mcp (personal tokens). Off unless true, and always
     # off in open auth mode. See app/mcp_server.py.
     mcp_enabled: bool = False
+    # The site's public origin, e.g. https://cards.example.com. Optional: OAuth
+    # discovery otherwise uses the forwarded Host the request came in on.
+    public_url: str = ""
     access_token_expire_minutes: int = 1440  # 24 hours
     # Empty by default: the frontend proxies /api/* same-origin, so the browser
     # never issues a cross-origin request and no CORS headers are needed. The

@@ -29,4 +29,10 @@ export const connectors: Record<string, string> = {
   "Also let it record credit usage you report": "也允許它記錄你回報的使用金額",
   "{count} writes in the last 7 days": "過去 7 天記錄了 {count} 筆",
   "Deleted credit": "已刪除的額度",
+  "Connect {name} to plan.cards": "把 {name} 連結到 plan.cards",
+  "{name} will be able to see your statement credits and what is left of each.": "{name} 將可以看到你的帳單額度，以及每項還剩多少。",
+  "You'll go back to {host} afterwards.": "完成後會回到 {host}。",
+  "Allow": "允許",
+  "This connection request has expired. Start again from Claude.": "這個連結請求已經過期，請從 Claude 重新開始。",
+  "Couldn't answer the request. Try again.": "無法送出回覆，請再試一次。",
 };

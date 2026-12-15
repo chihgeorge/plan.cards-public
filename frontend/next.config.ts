@@ -22,6 +22,15 @@ const nextConfig: NextConfig = {
         source: "/api/:path*",
         destination: `${backendUrl}/api/:path*`,
       },
+      // OAuth discovery for the Claude connector (claude.ai looks for these at the site root).
+      {
+        source: "/.well-known/oauth-protected-resource/:path*",
+        destination: `${backendUrl}/.well-known/oauth-protected-resource/:path*`,
+      },
+      {
+        source: "/.well-known/oauth-authorization-server",
+        destination: `${backendUrl}/.well-known/oauth-authorization-server`,
+      },
     ];
   },
   async headers() {
