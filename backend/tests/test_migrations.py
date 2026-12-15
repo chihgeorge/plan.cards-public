@@ -549,7 +549,8 @@ def test_mcp_migration_on_postgres():
                 assert mcp_objects(conn) == {"ix_mcp_grants_token_hash": True, "ix_mcp_grants_user_id": False}
                 audit.upgrade()
                 insp = inspect(conn)
-                assert {i["name"] for i in insp.get_indexes("mcp_audit_log")} == {
+                # Postgres also lists the unique constraint's own index here.
+                assert {i["name"] for i in insp.get_indexes("mcp_audit_log")} >= {
                     "ix_mcp_audit_log_grant_id", "ix_mcp_audit_log_user_id", "ix_mcp_audit_log_created_at"}
                 assert [u["name"] for u in insp.get_unique_constraints("mcp_audit_log")] == ["uq_mcp_audit_log_grant_key"]
         finally:
