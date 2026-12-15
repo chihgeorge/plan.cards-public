@@ -6,6 +6,11 @@ Each pull request adds a `changelog.d/` fragment instead of editing this file;
 just before the merge, `/gstack-ship` restamps the branch, folding the fragments
 into a new section and bumping the version (`changelog.d/README.md`).
 
+## [1.22.1.0] - 2026-12-15
+
+### Changed
+- TODOS drops "Credits that arrive by themselves count as used", shipped in 1.22.0.0.
+
 ## [1.22.0.0] - 2026-12-14
 
 ### Changed
