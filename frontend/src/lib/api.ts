@@ -380,8 +380,8 @@ export async function verifyAuth(): Promise<{ ok: boolean; user?: UserBrief }> {
 
 // Claude connector: personal tokens
 export const getMcpGrants = () => apiFetch<McpGrant[]>("/api/mcp-auth/grants");
-export const createMcpToken = (label: string) =>
-  apiFetch<McpPersonalToken>("/api/mcp-auth/personal-tokens", { method: "POST", body: JSON.stringify({ label }) });
+export const createMcpToken = (label: string, write = false) =>
+  apiFetch<McpPersonalToken>("/api/mcp-auth/personal-tokens", { method: "POST", body: JSON.stringify({ label, write }) });
 export const revokeMcpGrant = (id: number) =>
   apiFetch<void>(`/api/mcp-auth/grants/${id}`, { method: "DELETE" });
 

@@ -9,6 +9,7 @@ from app.main import app
 from app.mcp_server import mcp_lifespan
 from app.models.card import Card
 from app.models.card_benefit import CardBenefit
+from app.models.mcp_audit_log import MCPAuditLog
 from app.models.mcp_grant import MCPGrant
 from app.models.user import User
 
@@ -157,8 +158,9 @@ def test_tools_list_and_both_paths(mc, auth_headers):
         r = _rpc(mc, token, "tools/list", path=path)
         assert r.status_code == 200, (path, r.text)
         tools = r.json()["result"]["tools"]
-        assert [t["name"] for t in tools] == ["list_unused_credits"]
-        assert tools[0]["annotations"]["readOnlyHint"] is True
+        assert sorted(t["name"] for t in tools) == ["list_unused_credits", "record_credit_usage"]
+        hints = {t["name"]: t["annotations"]["readOnlyHint"] for t in tools}
+        assert hints == {"list_unused_credits": True, "record_credit_usage": False}
 
 
 def test_mcp_routes_take_post_get_delete(mc):
@@ -350,3 +352,180 @@ def test_a_lapsed_period_rolls_over(mc, auth_headers, db_session):
     state["today"] = date(2027, 1, 3)
     credit = _list(mc, token)["credits"][0]
     assert (credit["period_start"], credit["used_cents"]) == ("2027-01-01", 0)
+
+
+# ── record_credit_usage ────────────────────────────────────────────────────
+
+
+def _record(c, token, **args):
+    r = _rpc(c, token, "tools/call", {"name": "record_credit_usage", "arguments": args})
+    assert r.status_code == 200, r.text
+    return r.json()["result"]
+
+
+def _ok(c, token, **args):
+    result = _record(c, token, **args)
+    assert not result["isError"], result
+    return result["structuredContent"]
+
+
+def _refused(c, token, message, **args):
+    result = _record(c, token, **args)
+    assert result["isError"] is True, result
+    assert message in result["content"][0]["text"], result
+    return result
+
+
+def _write_setup(c, h, **card_kw):
+    card = _card(c, h, _profile(c, h), **card_kw)
+    token = _token(c, h, write=True)["token"]
+    credit = _list(c, token)["credits"][0]
+    return card, token, credit
+
+
+def _outcomes(db):
+    db.expire_all()
+    return [r.outcome for r in db.query(MCPAuditLog).order_by(MCPAuditLog.id)]
+
+
+def test_record_adds_and_a_negative_amount_corrects(mc, auth_headers, db_session):
+    _, token, credit = _write_setup(mc, auth_headers)
+    out = _ok(mc, token, benefit_id=credit["benefit_id"], amount_cents=1000, expected_period_start=credit["period_start"])
+    assert (out["used_cents"], out["remaining_cents"], out["replayed"], out["warning"]) == (1000, 500, False, None)
+    assert (out["period_start"], out["period_end"]) == ("2026-12-01", "2026-12-31")
+    assert _ok(mc, token, benefit_id=credit["benefit_id"], amount_cents=-400)["used_cents"] == 600
+    assert db_session.get(CardBenefit, credit["benefit_id"]).amount_used == 600
+    log = db_session.get(MCPAuditLog, out["audit_id"])
+    assert (log.before_cents, log.after_cents, log.benefit_name, log.client_name) == (0, 1000, "Uber Cash", "Claude")
+    assert _outcomes(db_session) == ["ok", "ok"]
+
+
+def test_read_only_token_cannot_record(mc, auth_headers, db_session):
+    _card(mc, auth_headers, _profile(mc, auth_headers))
+    token = _token(mc, auth_headers)["token"]
+    credit = _list(mc, token)["credits"][0]
+    _refused(mc, token, "may only read", benefit_id=credit["benefit_id"], amount_cents=100)
+    assert db_session.get(CardBenefit, credit["benefit_id"]).amount_used == 0
+
+
+@pytest.mark.parametrize("amount, message, outcome", [
+    (1600, "That would use $16.00 of a $15.00 credit", "over_amount"),
+    (-1, "below $0", "below_zero"),
+])
+def test_record_refuses_out_of_range_totals_and_logs_them(mc, auth_headers, db_session, amount, message, outcome):
+    _, token, credit = _write_setup(mc, auth_headers)
+    _refused(mc, token, message, benefit_id=credit["benefit_id"], amount_cents=amount)
+    assert db_session.get(CardBenefit, credit["benefit_id"]).amount_used == 0
+    # The refused attempt survives the rollback, in its own transaction.
+    assert _outcomes(db_session) == [outcome]
+
+
+def test_record_refuses_a_spend_threshold(mc, auth_headers, db_session):
+    card = _card(mc, auth_headers, _profile(mc, auth_headers), benefits=(("Spend $4k", 400000, "annual", "spend_threshold"),))
+    token = _token(mc, auth_headers, write=True)["token"]
+    bid = db_session.query(CardBenefit.id).filter(CardBenefit.card_id == card["id"]).scalar()
+    _refused(mc, token, "spend threshold", benefit_id=bid, amount_cents=100)
+    assert _outcomes(db_session) == ["not_a_credit"]
+
+
+def test_record_refuses_credits_outside_the_grant(mc, multi_user_headers, db_session):
+    mc.post("/api/admin/users", json={"username": "kid", "password": "kidpass123"}, headers=multi_user_headers)
+    kid_h = {"Authorization": "Bearer " + mc.post("/api/auth/login", json={"username": "kid", "password": "kidpass123"}).json()["access_token"]}
+    kid_card = _card(mc, kid_h, _profile(mc, kid_h, "Kid"))
+    mine, family = _profile(mc, multi_user_headers, "Me"), _profile(mc, multi_user_headers, "Family")
+    _card(mc, multi_user_headers, mine)
+    family_card = _card(mc, multi_user_headers, family, name="Family card")
+    token = _token(mc, multi_user_headers, write=True, profile_ids=[mine["id"]])["token"]
+    ids = {cid: db_session.query(CardBenefit.id).filter(CardBenefit.card_id == cid).scalar()
+           for cid in (kid_card["id"], family_card["id"])}
+    for bid in [*ids.values(), 999999]:
+        _refused(mc, token, "No such credit.", benefit_id=bid, amount_cents=100)
+    assert all(db_session.get(CardBenefit, bid).amount_used == 0 for bid in ids.values())
+    db_session.expire_all()
+    logs = db_session.query(MCPAuditLog).all()
+    assert [r.outcome for r in logs] == ["not_found"] * 3 and {r.benefit_id for r in logs} == {None}
+
+
+def test_record_refuses_a_stale_period(mc, auth_headers, db_session):
+    _, token, credit = _write_setup(mc, auth_headers)
+    state["today"] = date(2027, 1, 3)  # the period rolled over between list and record
+    _refused(mc, token, "This credit reset on 2027-01-01",
+             benefit_id=credit["benefit_id"], amount_cents=500, expected_period_start=credit["period_start"])
+    assert _outcomes(db_session) == ["stale_period"]
+    now = _list(mc, token)["credits"][0]  # nothing landed in the new period
+    assert (now["period_start"], now["used_cents"]) == ("2027-01-01", 0)
+
+
+def test_idempotent_replay_adds_once(mc, auth_headers, db_session):
+    _, token, credit = _write_setup(mc, auth_headers)
+    first = _ok(mc, token, benefit_id=credit["benefit_id"], amount_cents=700, idempotency_key="k1")
+    again = _ok(mc, token, benefit_id=credit["benefit_id"], amount_cents=700, idempotency_key="k1")
+    assert (again["replayed"], again["audit_id"], again["used_cents"]) == (True, first["audit_id"], 700)
+    assert db_session.get(CardBenefit, credit["benefit_id"]).amount_used == 700
+    assert _outcomes(db_session) == ["ok"]
+
+
+def test_the_21st_write_of_the_day_is_refused(mc, auth_headers, db_session):
+    _, token, credit = _write_setup(mc, auth_headers)
+    for _ in range(19):
+        _ok(mc, token, benefit_id=credit["benefit_id"], amount_cents=1)
+    _refused(mc, token, "below $0", benefit_id=credit["benefit_id"], amount_cents=-100)  # refused calls count too
+    _refused(mc, token, "Write limit for today reached.", benefit_id=credit["benefit_id"], amount_cents=1)
+    assert db_session.get(CardBenefit, credit["benefit_id"]).amount_used == 19
+    state["today"] = date(2026, 12, 9)  # a new local day resets the count
+    assert _ok(mc, token, benefit_id=credit["benefit_id"], amount_cents=1)["used_cents"] == 20
+
+
+def test_record_on_a_bank_linked_card_warns(mc, auth_headers, db_session):
+    card, token, credit = _write_setup(mc, auth_headers)
+    db_session.get(Card, card["id"]).plaid_account_id = "acc-1"
+    db_session.commit()
+    assert "bank sync" in _ok(mc, token, benefit_id=credit["benefit_id"], amount_cents=100)["warning"]
+
+
+def test_grants_list_shows_recent_writes(mc, auth_headers):
+    _, token, credit = _write_setup(mc, auth_headers)
+    for cents in (100, 200):
+        _ok(mc, token, benefit_id=credit["benefit_id"], amount_cents=cents)
+    _refused(mc, token, "of a $15.00 credit", benefit_id=credit["benefit_id"], amount_cents=5000)
+    grant = mc.get("/api/mcp-auth/grants", headers=auth_headers).json()[0]
+    assert grant["writes_7d"] == 2
+    assert [(w["benefit_name"], w["delta_cents"]) for w in grant["recent_writes"]] == [("Uber Cash", 200), ("Uber Cash", 100)]
+
+
+def test_add_usage_uses_the_stored_amount_not_a_stale_copy(mc, auth_headers, db_session):
+    # Value: protects=no lost update when a write lands between another session's read and its add;
+    # fails_when=add_usage goes back to amount_used += delta on the loaded object; why_new=the connector
+    # writes beside page edits and bank sync; seam=two sessions; no_claim=true parallel threads
+    from app.services.benefit_service import add_usage
+    from tests.conftest import TestingSessionLocal
+
+    _, token, credit = _write_setup(mc, auth_headers)
+    stale = db_session.get(CardBenefit, credit["benefit_id"])
+    assert stale.amount_used == 0  # loaded before the other write
+    other = TestingSessionLocal()
+    try:
+        b = other.get(CardBenefit, credit["benefit_id"])
+        add_usage(other, b, other.get(Card, b.card_id), 500, None)
+        other.commit()
+    finally:
+        other.close()
+    before, after, _ = add_usage(db_session, stale, db_session.get(Card, stale.card_id), 500, None)
+    db_session.commit()
+    assert (before, after) == (500, 1000)
+
+
+def test_bank_credit_after_a_connector_write_keeps_both(mc, auth_headers, db_session):
+    # Value: protects=apply_credit reads the stored amount before adding; fails_when=the refresh in
+    # apply_credit is removed and it adds to a stale copy; why_new=apply_credit used read-modify-write;
+    # seam=two sessions; no_claim=Postgres row-lock timing
+    from app.models.plaid import PlaidTransaction
+    from app.services.plaid_sync import apply_credit
+
+    _, token, credit = _write_setup(mc, auth_headers)
+    stale = db_session.get(CardBenefit, credit["benefit_id"])
+    assert stale.amount_used == 0
+    _ok(mc, token, benefit_id=credit["benefit_id"], amount_cents=500)
+    row = PlaidTransaction(amount=300, posted_date=date(2026, 12, 5))
+    apply_credit(row, stale, db_session.get(Card, stale.card_id), date(2026, 12, 8))
+    assert (row.applied_amount, stale.amount_used) == (300, 800)

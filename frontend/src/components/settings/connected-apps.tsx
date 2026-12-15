@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label";
 import { API_BASE, createMcpToken, getMcpGrants, revokeMcpGrant } from "@/lib/api";
 import { copyToClipboard } from "@/lib/clipboard";
 import { useT } from "@/lib/i18n";
-import { formatDate } from "@/lib/utils";
+import { formatCents, formatDate } from "@/lib/utils";
 import type { McpGrant } from "@/types";
 
 // Server timestamps are datetimes; formatDate takes a YYYY-MM-DD date.
@@ -20,6 +20,7 @@ export function ConnectedApps() {
   const t = useT();
   const [grants, setGrants] = useState<McpGrant[] | null>(null);
   const [label, setLabel] = useState("Claude");
+  const [canWrite, setCanWrite] = useState(false);
   const [creating, setCreating] = useState(false);
   const [newToken, setNewToken] = useState<string | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<McpGrant | null>(null);
@@ -46,7 +47,7 @@ export function ConnectedApps() {
     e.preventDefault();
     setCreating(true);
     try {
-      const created = await createMcpToken(label.trim() || "Claude");
+      const created = await createMcpToken(label.trim() || "Claude", canWrite);
       setNewToken(created.token);
       await load();
     } catch {
@@ -114,6 +115,18 @@ export function ConnectedApps() {
                 </div>
                 <div>{t("Connected {date}", { date: day(g.created_at) })} · {t("Expires {date}", { date: day(g.expires_at) })}</div>
                 <div>{g.last_used_at ? t("Last used {date}", { date: day(g.last_used_at) }) : t("Never used")}</div>
+                {!!g.writes_7d && (
+                  <div className="pt-1 space-y-0.5">
+                    <div>{t("{count} writes in the last 7 days", { count: g.writes_7d })}</div>
+                    <ul data-testid={`recent-writes-${g.id}`}>
+                      {(g.recent_writes ?? []).map((w, i) => (
+                        <li key={i}>
+                          {w.benefit_name ?? t("Deleted credit")} {w.delta_cents > 0 ? "+" : ""}{formatCents(w.delta_cents)} · {day(w.created_at)}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
               </div>
               <Button variant="ghost" size="sm" className="shrink-0" onClick={() => setRevokeTarget(g)}>
                 {t("Revoke")}
@@ -123,14 +136,20 @@ export function ConnectedApps() {
         </ul>
       )}
 
-      <form className="flex items-end gap-2" onSubmit={handleCreate}>
-        <div className="flex-1 space-y-1">
-          <Label htmlFor="mcp-token-label">{t("Token label")}</Label>
-          <Input id="mcp-token-label" value={label} maxLength={100} onChange={(e) => setLabel(e.target.value)} />
+      <form className="space-y-2" onSubmit={handleCreate}>
+        <div className="flex items-end gap-2">
+          <div className="flex-1 space-y-1">
+            <Label htmlFor="mcp-token-label">{t("Token label")}</Label>
+            <Input id="mcp-token-label" value={label} maxLength={100} onChange={(e) => setLabel(e.target.value)} />
+          </div>
+          <Button type="submit" size="sm" disabled={creating}>
+            {creating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : t("Create personal token")}
+          </Button>
         </div>
-        <Button type="submit" size="sm" disabled={creating}>
-          {creating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : t("Create personal token")}
-        </Button>
+        <label className="flex items-center gap-2 text-xs">
+          <input type="checkbox" checked={canWrite} onChange={(e) => setCanWrite(e.target.checked)} />
+          {t("Also let it record credit usage you report")}
+        </label>
       </form>
 
       <ConfirmDialog

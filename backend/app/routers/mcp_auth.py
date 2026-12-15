@@ -1,12 +1,13 @@
 """Personal tokens for the Claude connector: create, list, revoke (settings page)."""
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.models.mcp_audit_log import MCPAuditLog
 from app.models.mcp_grant import MCPGrant, utcnow
 from app.models.profile import Profile
 from app.models.user import User
@@ -31,6 +32,12 @@ class PersonalTokenIn(BaseModel):
     profile_ids: list[int] | None = Field(default=None, min_length=1)
 
 
+class RecentWrite(BaseModel):
+    benefit_name: str | None
+    delta_cents: int
+    created_at: datetime
+
+
 class GrantOut(BaseModel):
     id: int
     label: str
@@ -39,6 +46,8 @@ class GrantOut(BaseModel):
     created_at: datetime
     expires_at: datetime
     last_used_at: datetime | None
+    writes_7d: int = 0
+    recent_writes: list[RecentWrite] = []
 
 
 class PersonalTokenOut(GrantOut):
@@ -72,7 +81,27 @@ def list_grants(user: User = Depends(require_auth), db: Session = Depends(get_db
         .order_by(MCPGrant.created_at.desc())
         .all()
     )
-    return [_out(g) for g in grants]
+    since = utcnow() - timedelta(days=7)
+    writes: dict[int, list[MCPAuditLog]] = {}
+    if grants:
+        for row in (
+            db.query(MCPAuditLog)
+            .filter(MCPAuditLog.grant_id.in_([g.id for g in grants]), MCPAuditLog.outcome == "ok",
+                    MCPAuditLog.created_at >= since)
+            .order_by(MCPAuditLog.created_at.desc(), MCPAuditLog.id.desc())
+        ):
+            writes.setdefault(row.grant_id, []).append(row)
+    return [
+        {
+            **_out(g),
+            "writes_7d": len(writes.get(g.id, [])),
+            "recent_writes": [
+                {"benefit_name": w.benefit_name, "delta_cents": w.delta_cents, "created_at": w.created_at}
+                for w in writes.get(g.id, [])[:5]
+            ],
+        }
+        for g in grants
+    ]
 
 
 @router.delete("/grants/{grant_id}", status_code=204, dependencies=[Depends(require_mcp)])

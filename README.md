@@ -202,13 +202,15 @@ Disconnecting a bank, or deleting the profile it belongs to, also removes the co
 
 ## Connect Claude (optional)
 
-Claude can read your statement credits through a read-only connector: ask it "which credits haven't I used yet?" and it lists each credit with money left this period, soonest reset first. It cannot change anything.
+Claude can read your statement credits through a connector: ask it "which credits haven't I used yet?" and it lists each credit with money left this period, soonest reset first. With a token that may record usage, you can also tell it "I used $15 of Uber Cash" and it adds that to the credit's current period.
 
 1. Set `MCP_ENABLED=true` on the backend. The connector stays off in open auth mode.
-2. Open the account menu. Under **Connected apps**, copy the connector URL (your site's address followed by `/api/mcp`) and create a personal token. The token is shown once; it works for 90 days and can be revoked there at any time. Changing your password or the auth mode also ends every token made before it.
+2. Open the account menu. Under **Connected apps**, copy the connector URL (your site's address followed by `/api/mcp`) and create a personal token. Tick **Also let it record credit usage you report** if Claude may record usage; leave it off for a read-only connection. The token is shown once; it works for 90 days and can be revoked there at any time. Changing your password or the auth mode also ends every token made before it.
 3. In Claude, add a custom connector with that URL and send the token as a bearer token in the `Authorization` header.
 
 What Claude sees: today's date and, for each unused credit, the card's name and issuer, the profile's name, the benefit's name and how often it resets, the amount, amount used and left, the period dates and days until reset, whether the card is bank-synced, and the app's internal ids for the benefit, card and profile. Your questions and those answers go to Anthropic under the terms of your Claude account. Card numbers, card notes, card details from the vault and bank data are never sent.
+
+What Claude can change: only the amount used in a credit's current period, one credit per call. The total must stay between $0 and the credit's amount, and a token may make at most 20 such calls a day (refused ones count). Every call is logged, and the last week's writes are listed under the token in **Connected apps**; a wrong entry is undone with a negative amount or on the card page. If the card is bank-synced, Claude is told that the bank may add the same credit again when it posts.
 
 ## Features
 
@@ -218,7 +220,7 @@ What Claude sees: today's date and, for each unused credit, the card's name and 
 - **Annual-fee earn-back** — each card with a fee shows whether its current fee year has earned the fee back from used credits, certificates, anniversary points and the first year's signup bonus, and the Portfolio Overview counts the cards that have. A card whose credits all reset on the calendar is judged per calendar year instead, so a January–December credit counts once. A certificate from that year that expired without being used stays listed as expired unused, without counting toward the fee. The dashboard's Upcoming Alerts lists an unused free night or companion certificate in the 30 days before it expires
 - **Multiple profiles** — track cards for household members separately
 - **Bank sync (optional)** — annual fees and statement credits from your bank through Plaid
-- **Claude connector (optional)** — ask Claude which credits you haven't used yet, through a read-only connector signed in with a personal token
+- **Claude connector (optional)** — ask Claude which credits you haven't used yet, and tell it what you used, through a connector signed in with a personal token
 - **Bank accounts & opening bonuses** — per-profile accounts with bonus requirement, deadline countdown, and safe-to-close date
 - **Three views** — list, calendar, and timeline
 - **Product change history** — full chain of product changes with event tracking
