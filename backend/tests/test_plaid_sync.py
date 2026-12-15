@@ -4,7 +4,7 @@ Plaid amounts: positive = charge, negative = credit or payment.
 """
 import logging
 import secrets
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -342,7 +342,9 @@ def test_real_fee_replaces_the_approximate_event_and_reversal_recalculates(
     approx = [e for e in before if (e.metadata_json or {}).get("approximate_date")][-1]
     approx_id, approx_date = approx.id, approx.event_date
 
-    posted = approx_date.replace(day=min(approx_date.day + 3, 28))
+    # A few days before the estimate, never after today: a fee dated in the future
+    # anchors the next fee date on itself (the run failed on Dec 15 when approx was today).
+    posted = approx_date - timedelta(days=3)
     _sync(client, plaid, {"added": [_txn("fee", 95.0, "ANNUAL MEMBERSHIP FEE", day=posted.isoformat())]})
     events = _fee_events(db_session, linked["card_id"])
     real = [e for e in events if e.event_date == posted]
