@@ -19,18 +19,6 @@ Items marked "Idea from perks-reminder" come from a review of https://github.com
 **Priority:** P2
 **Depends on:** None
 
-### Credits that arrive by themselves count as used
-
-**What:** A per-benefit "used automatically" switch: each period starts fully used, and the credit is left out of `list_unused_credits` and the reminders.
-
-**Why:** Uber Cash and similar credits land in the account on their own. Listing them as unused makes Claude remind the owner about money he already has.
-
-**Context:** Decided in the Claude connector eng review (D12, docs/designs/duet-mcp-connector.md, local-only). Touches `card_benefits` (a column and migration), `benefit_service._refresh_period` (start the period at the full amount), the benefit editor and `mcp_server.list_unused_credits`.
-
-**Effort:** S
-**Priority:** P2
-**Depends on:** None
-
 ### Add transaction_patterns to the owner's card templates
 
 **What:** Fill `transaction_patterns` on the statement credits of the card templates the owner holds, so bank sync applies them without a trip through the review list.
