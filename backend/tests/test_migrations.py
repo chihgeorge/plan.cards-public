@@ -522,10 +522,15 @@ def test_mcp_migration_on_postgres():
 
     if engine.dialect.name != "postgresql":
         pytest.skip("needs TEST_DATABASE_URL pointing at Postgres")
-    path = os.path.join(BACKEND_DIR, "alembic", "versions", "c6e2f8a4b913_add_mcp_grants.py")
-    spec = importlib.util.spec_from_file_location("mcp_migration", path)
-    migration = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(migration)
+    def load(name):
+        path = os.path.join(BACKEND_DIR, "alembic", "versions", name)
+        spec = importlib.util.spec_from_file_location(name[:-3], path)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        return module
+
+    migration = load("c6e2f8a4b913_add_mcp_grants.py")
+    audit = load("a7d3e9c1f584_add_mcp_audit_log.py")  # references mcp_grants: down first, up last
 
     def mcp_objects(conn):
         insp = inspect(conn)
@@ -537,10 +542,17 @@ def test_mcp_migration_on_postgres():
         trans = conn.begin()
         try:
             with Operations.context(MigrationContext.configure(conn)):
+                audit.downgrade()
                 migration.downgrade()
                 assert mcp_objects(conn) is None
                 migration.upgrade()
                 assert mcp_objects(conn) == {"ix_mcp_grants_token_hash": True, "ix_mcp_grants_user_id": False}
+                audit.upgrade()
+                insp = inspect(conn)
+                # Postgres also lists the unique constraint's own index here.
+                assert {i["name"] for i in insp.get_indexes("mcp_audit_log")} >= {
+                    "ix_mcp_audit_log_grant_id", "ix_mcp_audit_log_user_id", "ix_mcp_audit_log_created_at"}
+                assert [u["name"] for u in insp.get_unique_constraints("mcp_audit_log")] == ["uq_mcp_audit_log_grant_key"]
         finally:
             trans.rollback()
 

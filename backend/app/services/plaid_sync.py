@@ -10,7 +10,7 @@ import logging
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app.models.card import Card
 from app.models.card_benefit import CardBenefit
@@ -89,6 +89,11 @@ def apply_credit(row: PlaidTransaction, benefit: CardBenefit, card: Card, today:
     capped at what is left. Records what was applied, for exact reversal."""
     row.kind = "credit"
     row.applied_benefit_id = benefit.id
+    # Read amount_used fresh and lock the row (Postgres), so a connector write
+    # committed since this benefit was loaded is not overwritten below.
+    db = object_session(benefit)
+    db.flush()
+    db.refresh(benefit, with_for_update=True)
     _refresh_period(benefit, card.open_date, today)
     start = benefit.period_start
     if benefit.retired or start is None or not (start <= row.posted_date <= period_end_for_start(benefit.frequency, start)):

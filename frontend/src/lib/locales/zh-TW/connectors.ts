@@ -26,4 +26,7 @@ export const connectors: Record<string, string> = {
   "Couldn't create the token.": "無法建立權杖。",
   "Couldn't revoke access.": "無法撤銷存取權。",
   "Loading...": "載入中…",
+  "Also let it record credit usage you report": "也允許它記錄你回報的使用金額",
+  "{count} writes in the last 7 days": "過去 7 天記錄了 {count} 筆",
+  "Deleted credit": "已刪除的額度",
 };

@@ -367,6 +367,14 @@ export interface McpGrant {
   created_at: string;
   expires_at: string;
   last_used_at: string | null;
+  writes_7d?: number;
+  recent_writes?: McpRecentWrite[];
+}
+
+export interface McpRecentWrite {
+  benefit_name: string | null;
+  delta_cents: number;
+  created_at: string;
 }
 
 export interface McpPersonalToken extends McpGrant {

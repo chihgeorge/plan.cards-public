@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 
+from sqlalchemy import update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -341,6 +342,62 @@ def populate_from_template(
     for b in results:
         db.refresh(b)
     return [_benefit_to_out(b, card.open_date, today) for b in results]
+
+
+class UsageRefused(ValueError):
+    """add_usage refused the write; `code` goes in the audit log, the message to the caller."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+def _dollars(cents: int) -> str:
+    return f"${cents / 100:,.2f}"
+
+
+def add_usage(
+    db: Session, benefit: CardBenefit, card: Card, delta: int, user_id: int | None,
+    expected_period_start: date | None = None,
+) -> tuple[int, int, date]:
+    """Add `delta` cents to the current period in one UPDATE, so a bank sync or
+    a page edit landing at the same time cannot lose it. Returns (before, after,
+    period_start). Raises UsageRefused; the caller commits or rolls back."""
+    today = get_today(db, user_id)
+    _refresh_period(benefit, card.open_date, today)
+    if benefit.period_start is None:
+        benefit.period_start, _ = get_current_period(benefit.frequency, benefit.reset_type, card.open_date, today)
+    db.flush()  # the rollover first, as update_usage does
+    start = benefit.period_start
+    if expected_period_start is not None and expected_period_start != start:
+        raise UsageRefused(
+            "stale_period",
+            f"This credit reset on {start.isoformat()}. Ask the user which period they meant; "
+            "earlier periods are edited in the web app.",
+        )
+    result = db.execute(
+        update(CardBenefit)
+        .where(
+            CardBenefit.id == benefit.id,
+            CardBenefit.period_start == start,
+            CardBenefit.amount_used + delta >= 0,
+            CardBenefit.amount_used + delta <= CardBenefit.benefit_amount,
+        )
+        .values(amount_used=CardBenefit.amount_used + delta)
+        .execution_options(synchronize_session=False)
+    )
+    db.refresh(benefit)
+    if result.rowcount != 1:
+        if benefit.period_start != start:
+            raise UsageRefused("stale_period", "This credit just reset. List the credits again.")
+        if benefit.amount_used + delta < 0:
+            raise UsageRefused("below_zero", "That would bring usage below $0.")
+        raise UsageRefused(
+            "over_amount",
+            f"That would use {_dollars(benefit.amount_used + delta)} of a {_dollars(benefit.benefit_amount)} credit. "
+            "Ask the user to check the amount or the credit.",
+        )
+    return benefit.amount_used - delta, benefit.amount_used, start
 
 
 def list_all_benefits(

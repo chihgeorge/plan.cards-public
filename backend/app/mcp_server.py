@@ -14,23 +14,31 @@ from typing import Annotated
 
 import anyio.to_thread
 from mcp.server import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 from pydantic import BaseModel, Field
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.database import get_db
 from app.models.card import Card
-from app.services.benefit_service import list_all_benefits
-from app.services.mcp_tokens import READ_SCOPE, mcp_enabled, verify_token
+from app.models.card_benefit import CardBenefit
+from app.models.mcp_audit_log import MCPAuditLog
+from app.models.profile import Profile
+from app.services.benefit_service import UsageRefused, add_usage, list_all_benefits
+from app.services.mcp_tokens import READ_SCOPE, WRITE_SCOPE, mcp_enabled, verify_token
 from app.services.setup_service import get_system_config
+from app.utils.period_utils import period_end_for_start
 from app.utils.timezone import get_today
 
 
 @dataclass(frozen=True)
 class _Grant:
+    grant_id: int
+    label: str
     user_id: int
     scopes: frozenset[str]
     profile_ids: frozenset[int] | None
@@ -111,6 +119,127 @@ def list_unused_credits(
     ])
 
 
+WRITES_PER_DAY = 20
+BANK_SYNC_WARNING = (
+    "This card's statement credits also come in from the bank sync, "
+    "which may add this same credit again when it posts."
+)
+
+
+class RecordedUsage(BaseModel):
+    benefit_id: int
+    benefit_name: str
+    card_name: str
+    amount_cents: int
+    used_cents: int
+    remaining_cents: int
+    period_start: date
+    period_end: date | None
+    audit_id: int
+    replayed: bool
+    warning: str | None
+
+
+def _owned_benefit(db: Session, grant: _Grant, benefit_id: int) -> tuple[CardBenefit, Card] | None:
+    row = (
+        db.query(CardBenefit, Card)
+        .join(Card, CardBenefit.card_id == Card.id)
+        .join(Profile, Card.profile_id == Profile.id)
+        .filter(
+            CardBenefit.id == benefit_id, Profile.user_id == grant.user_id,
+            Card.deleted_at.is_(None), Card.status == "active", CardBenefit.retired.is_(False),
+        )
+        .first()
+    )
+    if row is None or (grant.profile_ids is not None and row[1].profile_id not in grant.profile_ids):
+        return None
+    return row[0], row[1]
+
+
+def _result(db: Session, log: MCPAuditLog, benefit: CardBenefit, card: Card, replayed: bool) -> RecordedUsage:
+    return RecordedUsage(
+        benefit_id=benefit.id, benefit_name=benefit.benefit_name, card_name=card.card_name,
+        amount_cents=log.delta_cents, used_cents=log.after_cents,
+        remaining_cents=max(benefit.benefit_amount - log.after_cents, 0),
+        period_start=log.period_start, period_end=period_end_for_start(benefit.frequency, log.period_start),
+        audit_id=log.id, replayed=replayed,
+        warning=BANK_SYNC_WARNING if card.plaid_account_id else None,
+    )
+
+
+def _record(db: Session, grant: _Grant, benefit_id: int, delta: int, expected: date | None, key: str | None,
+            log: MCPAuditLog) -> RecordedUsage:
+    if key is not None:
+        done = db.query(MCPAuditLog).filter(MCPAuditLog.grant_id == grant.grant_id, MCPAuditLog.idempotency_key == key).first()
+        if done is not None:
+            owned = _owned_benefit(db, grant, done.benefit_id) if done.benefit_id else None
+            if owned is None:
+                raise UsageRefused("not_found", "No such credit.")
+            return _result(db, done, *owned, replayed=True)
+    writes = db.query(MCPAuditLog).filter(
+        MCPAuditLog.grant_id == grant.grant_id, MCPAuditLog.local_date == log.local_date).count()
+    if writes >= WRITES_PER_DAY:
+        raise UsageRefused("daily_cap", "Write limit for today reached.")
+    owned = _owned_benefit(db, grant, benefit_id)
+    if owned is None:
+        raise UsageRefused("not_found", "No such credit.")
+    benefit, card = owned
+    log.benefit_id, log.benefit_name = benefit.id, benefit.benefit_name
+    if benefit.benefit_type != "credit":
+        raise UsageRefused("not_a_credit", "That is a spend threshold, not a credit.")
+    before, after, start = add_usage(db, benefit, card, delta, grant.user_id, expected)
+    log.before_cents, log.after_cents, log.period_start = before, after, start
+    log.outcome, log.idempotency_key = "ok", key
+    db.add(log)
+    db.commit()
+    return _result(db, log, benefit, card, replayed=False)
+
+
+@mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False))
+def record_credit_usage(
+    benefit_id: int,
+    amount_cents: Annotated[int, Field(ge=-99_999_999, le=99_999_999, description="Cents to add. Negative to correct an earlier entry.")],
+    expected_period_start: Annotated[date | None, Field(description="period_start from list_unused_credits. The call is refused if the period has rolled over since.")] = None,
+    idempotency_key: Annotated[str | None, Field(max_length=64, description="Same key on a retry, so the amount is added only once.")] = None,
+) -> RecordedUsage:
+    """Add an amount the user says they used to one credit's current period. Use a negative amount to correct an earlier entry. Only call this after the user states the amount. If more than one credit matches what they said, ask them which one. Pass the period_start you saw in list_unused_credits."""
+    grant = _grant.get()
+    if WRITE_SCOPE not in grant.scopes:
+        raise ToolError("This connection may only read credits. Create a token that can record usage.")
+    if amount_cents == 0:
+        raise ToolError("amount_cents must not be 0.")
+    gen = grant.open_db()
+    db = next(gen)
+    try:
+        def new_log() -> MCPAuditLog:
+            return MCPAuditLog(
+                grant_id=grant.grant_id, user_id=grant.user_id, client_name=grant.label,
+                tool="record_credit_usage", delta_cents=amount_cents, local_date=get_today(db, grant.user_id),
+            )
+        try:
+            try:
+                return _record(db, grant, benefit_id, amount_cents, expected_period_start, idempotency_key, new_log())
+            except IntegrityError:
+                # A rollover race (benefit history) or the same idempotency key
+                # committed by a concurrent call: run again on the fresh rows.
+                db.rollback()
+                return _record(db, grant, benefit_id, amount_cents, expected_period_start, idempotency_key, new_log())
+        except UsageRefused as refused:
+            db.rollback()
+            # A second transaction: the refused attempt is logged and counts toward the cap.
+            log = new_log()
+            if refused.code != "not_found":
+                owned = _owned_benefit(db, grant, benefit_id)
+                if owned:
+                    log.benefit_id, log.benefit_name = owned[0].id, owned[0].benefit_name
+            log.outcome = refused.code
+            db.add(log)
+            db.commit()
+            raise ToolError(str(refused)) from None
+    finally:
+        gen.close()
+
+
 # Set by mcp_lifespan; None while the app is not running.
 _inner: list[ASGIApp | None] = [None]
 
@@ -144,6 +273,8 @@ def _check(open_db: Callable[[], Iterator[Session]], token: str | None) -> JSONR
         if grant is None:
             return JSONResponse({"detail": "Not authenticated"}, status_code=401, headers={"WWW-Authenticate": "Bearer"})
         return _Grant(
+            grant_id=grant.id,
+            label=grant.label,
             user_id=grant.user_id,
             scopes=frozenset(grant.scopes.split()),
             profile_ids=None if grant.profile_ids is None else frozenset(grant.profile_ids),

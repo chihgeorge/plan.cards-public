@@ -31,7 +31,7 @@ test("empty state, then a created token is shown once", async () => {
   render(<ConnectedApps />);
   expect(await screen.findByText("No apps connected yet.")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "Create personal token" }));
-  expect(api.createMcpToken).toHaveBeenCalledWith("Claude");
+  expect(api.createMcpToken).toHaveBeenCalledWith("Claude", false);
   expect(await screen.findByTestId("new-token")).toHaveTextContent("pcmp_abc");
   expect(screen.getByText("This token is shown only now. Copy it into Claude.")).toBeInTheDocument();
   expect(await screen.findByText("Never used")).toBeInTheDocument();
@@ -84,4 +84,29 @@ test("connector URL uses API_BASE when the backend has its own origin", async ()
   } finally {
     api.API_BASE = "";
   }
+});
+
+test("the checkbox asks for a token that can record usage", async () => {
+  api.getMcpGrants.mockResolvedValue([]);
+  api.createMcpToken.mockResolvedValue({ ...grant(), token: "pcmp_w" });
+  render(<ConnectedApps />);
+  await screen.findByText("No apps connected yet.");
+  await userEvent.click(screen.getByRole("checkbox", { name: "Also let it record credit usage you report" }));
+  await userEvent.click(screen.getByRole("button", { name: "Create personal token" }));
+  expect(api.createMcpToken).toHaveBeenCalledWith("Claude", true);
+});
+
+test("shows the week's writes, newest first", async () => {
+  api.getMcpGrants.mockResolvedValue([grant({
+    scopes: ["credits:read", "credits:write"], writes_7d: 2,
+    recent_writes: [
+      { benefit_name: "Uber Cash", delta_cents: 1500, created_at: "2026-12-08T09:00:00" },
+      { benefit_name: null, delta_cents: -250, created_at: "2026-12-07T09:00:00" },
+    ],
+  })]);
+  render(<ConnectedApps />);
+  expect(await screen.findByText("2 writes in the last 7 days")).toBeInTheDocument();
+  const items = screen.getByTestId("recent-writes-1").querySelectorAll("li");
+  expect(items[0].textContent).toContain("Uber Cash +$15");
+  expect(items[1].textContent).toContain("Deleted credit -$2.50");
 });
