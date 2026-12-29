@@ -1,3 +1,0 @@
-### Fixed
-- The hosted backend on Vercel starts faster and uses less CPU. Its bundle was over the Python builder's 225 MiB limit, so every cold start reinstalled 56 packages before it could answer. The Vercel build now recompresses the card images losslessly and drops byte-identical duplicates (served from the copy it keeps), and Uvicorn's optional speedups moved to `backend/requirements-server.txt` (Docker and local dev only). The bundle went from 251.93 MiB to under the limit; card images look the same.
-- `GET /api/mcp` now answers 405 at once. The connector server never sends messages on its own, so the event stream a GET opened sat idle until the 5-minute platform timeout, and each reconnect could start a new instance.
