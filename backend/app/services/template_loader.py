@@ -1,4 +1,5 @@
 import hashlib
+import json
 import logging
 import math
 import os
@@ -190,6 +191,30 @@ def _compute_fingerprint() -> str:
     return digest.hexdigest()
 
 
+DEDUP_MANIFEST = "_dedup.json"
+
+
+def _load_dedup(templates_dir: Path) -> dict[Path, Path]:
+    """Map each image the Vercel build emptied as a duplicate to the identical file it kept.
+
+    backend/scripts/shrink_card_images.py writes the manifest into the copy it bundles; a
+    checkout has none, so this is empty there.
+    """
+    manifest = templates_dir / DEDUP_MANIFEST
+    if not manifest.is_file():
+        return {}
+    try:
+        raw = json.loads(manifest.read_text())
+    except (OSError, ValueError) as exc:
+        logger.warning("Ignoring %s: %s", manifest, exc)
+        return {}
+    return {
+        templates_dir / dup: templates_dir / keep
+        for dup, keep in raw.items()
+        if ".." not in dup and ".." not in keep
+    }
+
+
 def load_templates() -> None:
     """Load all YAML card templates from the templates directory.
 
@@ -288,6 +313,13 @@ def load_templates() -> None:
             )
 
     new_programs = _load_programs(templates_dir / "_programs.yaml", new_errors)
+
+    dedup = _load_dedup(templates_dir)
+    if dedup:
+        new_image_paths = {k: dedup.get(v, v) for k, v in new_image_paths.items()}
+        for maps in (new_image_file_paths, new_old_image_paths):
+            for tid, files in maps.items():
+                maps[tid] = {name: dedup.get(path, path) for name, path in files.items()}
 
     # Atomic swap
     _programs = new_programs
