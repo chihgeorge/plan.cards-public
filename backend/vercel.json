@@ -11,5 +11,10 @@
       "path": "/api/cron/plaid-sync",
       "schedule": "0 11 * * *"
     }
-  ]
+  ],
+  "build": {
+    "env": {
+      "VERCEL_ANALYZE_BUILD_OUTPUT": "1"
+    }
+  }
 }
