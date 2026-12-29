@@ -1,6 +1,6 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "cp -r ../card_templates ./card_templates && { python3 -m pip install -q --target /tmp/oxipng pyoxipng==9.1.1 && PYTHONPATH=/tmp/oxipng python3 scripts/shrink_card_images.py card_templates || echo 'WARNING: card images not recompressed; the bundle may exceed 250 MB'; }",
+  "buildCommand": "sh scripts/vercel_build.sh",
   "functions": {
     "app/main.py": {
       "excludeFiles": "{tests/**,scripts/**,venv/**,*.db,*.db-*,card_templates/**/forum_img_*}"
