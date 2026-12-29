@@ -6,6 +6,12 @@ Each pull request adds a `changelog.d/` fragment instead of editing this file;
 just before the merge, `/gstack-ship` restamps the branch, folding the fragments
 into a new section and bumping the version (`changelog.d/README.md`).
 
+## [1.24.1.0] - 2026-12-29
+
+### Fixed
+- The hosted backend on Vercel starts faster and uses less CPU. Its bundle was over the Python builder's 225 MiB limit, so every cold start reinstalled 56 packages before it could answer. The Vercel build now recompresses the card images losslessly and drops byte-identical duplicates (served from the copy it keeps), and Uvicorn's optional speedups moved to `backend/requirements-server.txt` (Docker and local dev only). The bundle went from 251.93 MiB to under the limit; card images look the same.
+- `GET /api/mcp` now answers 405 at once. The connector server never sends messages on its own, so the event stream a GET opened sat idle until the 5-minute platform timeout, and each reconnect could start a new instance.
+
 ## [1.24.0.0] - 2026-12-15
 
 ### Added

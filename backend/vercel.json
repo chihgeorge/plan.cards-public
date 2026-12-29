@@ -1,9 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "cp -r ../card_templates ./card_templates",
+  "buildCommand": "sh scripts/vercel_build.sh",
   "functions": {
     "app/main.py": {
-      "excludeFiles": "{tests/**,venv/**,*.db,*.db-*,card_templates/**/forum_img_*}"
+      "excludeFiles": "{tests/**,scripts/**,venv/**,*.db,*.db-*,card_templates/**/forum_img_*}"
     }
   },
   "crons": [

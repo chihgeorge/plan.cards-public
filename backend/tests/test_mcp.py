@@ -163,14 +163,17 @@ def test_tools_list_and_both_paths(mc, auth_headers):
         assert hints == {"list_unused_credits": True, "record_credit_usage": False}
 
 
-def test_mcp_routes_take_post_get_delete(mc):
-    # Value: protects=the transport's three methods reach the MCP app on both paths; fails_when=the
-    # routes' methods list drops one (405); why_new=Codex read Route's GET-only default as applying here;
-    # seam=none; no_claim=what the SDK answers for GET or DELETE without a session
+def test_mcp_routes_take_post_delete_and_refuse_get(mc):
+    # Value: protects=POST and DELETE reach the MCP app on both paths, and GET is refused at once
+    # instead of opening an idle event stream that holds a Vercel function for minutes;
+    # fails_when=the methods list drops POST or DELETE, or takes GET back
     for path in ("/api/mcp", "/api/mcp/"):
-        for method in ("POST", "GET", "DELETE"):
+        for method in ("POST", "DELETE"):
             assert mc.request(method, path).status_code != 405, (method, path)
-        assert mc.request("PUT", path).status_code == 405, path
+        for method in ("GET", "PUT"):
+            r = mc.request(method, path)
+            assert r.status_code == 405, (method, path)
+            assert "GET" not in r.headers["allow"]
 
 
 @pytest.mark.parametrize("token", [None, "pcmp_unknown", "not-a-token"])

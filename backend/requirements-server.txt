@@ -1,0 +1,4 @@
+# Uvicorn with its speedups (uvloop, httptools, websockets, watchfiles) only for
+# Docker and local dev. Vercel runs the app itself, and the extra ~20 MB pushed its
+# bundle past 250 MB, which made every cold start reinstall the packages.
+uvicorn[standard]==0.34.0
