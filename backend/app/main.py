@@ -430,8 +430,9 @@ app.include_router(certificates.router)
 app.include_router(certificates.summary_router)
 app.include_router(mcp_auth.router)
 # Both spellings: a trailing-slash redirect would drop a POST body in some clients.
-# Explicit methods: the streamable HTTP transport uses POST, GET (SSE) and DELETE.
-MCP_METHODS = ["GET", "POST", "DELETE"]
+# No GET: the server is stateless and never pushes, so a GET stream would only sit
+# open until the platform timeout and bill CPU. The MCP spec lets a server answer 405.
+MCP_METHODS = ["POST", "DELETE"]
 app.router.routes.append(Route("/api/mcp", mcp_endpoint, methods=MCP_METHODS))
 app.router.routes.append(Route("/api/mcp/", mcp_endpoint, methods=MCP_METHODS))
 # OAuth for claude.ai connectors: discovery documents and the SDK's handlers.
